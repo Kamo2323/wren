@@ -172,6 +172,11 @@ pub fn similar(a: &str, b: &str) -> bool {
 
 /// Where the pasted text sits in the box: a char range of `normalise(field)`. The last occurrence
 /// wins (a dictation usually lands at the end of a draft).
+///
+/// Rich-text composers reformat a paste: TipTap (T3 Code) turns `` `code` `` into inline code
+/// without the backticks, and shows a blank line between paragraphs as one line break. When the
+/// exact text is not in the box, it is looked for without backticks and with each run of whitespace
+/// as one space; the range then covers the box's own version of the dictation.
 pub fn locate(field: &str, pasted: &str) -> Option<std::ops::Range<usize>> {
     let needle = normalise(pasted);
     let needle = needle.trim();
@@ -179,9 +184,45 @@ pub fn locate(field: &str, pasted: &str) -> Option<std::ops::Range<usize>> {
         return None;
     }
     let hay = normalise(field);
-    let byte = hay.rfind(needle)?;
-    let start = hay[..byte].chars().count();
-    Some(start..start + needle.chars().count())
+    if let Some(byte) = hay.rfind(needle) {
+        let start = hay[..byte].chars().count();
+        return Some(start..start + needle.chars().count());
+    }
+    let (loose_needle, _) = loosen(needle);
+    let loose_needle = loose_needle.trim();
+    let (loose_hay, at) = loosen(&hay);
+    if loose_needle.is_empty() {
+        return None;
+    }
+    let byte = loose_hay.rfind(loose_needle)?;
+    let first = loose_hay[..byte].chars().count();
+    let last = first + loose_needle.chars().count() - 1;
+    Some(at[first]..at[last] + 1)
+}
+
+/// `s` without backticks and with each whitespace run as one space, and for each char of that the
+/// index of the char of `s` it came from.
+fn loosen(s: &str) -> (String, Vec<usize>) {
+    let mut out = String::with_capacity(s.len());
+    let mut at = Vec::new();
+    let mut in_space = false;
+    for (i, c) in s.chars().enumerate() {
+        if c == '`' {
+            continue;
+        }
+        if c.is_whitespace() {
+            if in_space {
+                continue;
+            }
+            in_space = true;
+            out.push(' ');
+        } else {
+            in_space = false;
+            out.push(c);
+        }
+        at.push(i);
+    }
+    (out, at)
 }
 
 /// The span's text in `now` (both fields normalised), found from what is unchanged around it: the
@@ -440,6 +481,28 @@ mod tests {
         assert_eq!(times[0], WATCH_FIRST_READ_MS);
         assert_eq!(times[1] - times[0], WATCH_POLL_MS);
         assert_eq!(end.reads as usize, times.len());
+    }
+
+    #[test]
+    fn a_rich_text_composer_that_reformats_the_paste_still_learns() {
+        // What a TipTap composer (T3 Code) shows for Wren's paste, read on macOS: inline code
+        // loses its backticks and a blank line between paragraphs reads back as one line break.
+        let pasted = "Can you rename the `klode` helper today?\n\nThen check the build.";
+        let shown = "Can you rename the klode helper today?\nThen check the build.";
+        let fixed = "Can you rename the Claude helper today?\nThen check the build.";
+        let (end, _) = run(pasted, None, |t| match t {
+            ..2_000 => text(shown),
+            2_000..4_000 => text(fixed),
+            _ => text("\n"),
+        });
+        assert_eq!(end.reason, EndReason::Emptied);
+        assert_eq!(end.pasted_span.as_deref(), Some(shown));
+        assert_eq!(end.edited_span.as_deref(), Some(fixed));
+        // Inside a draft, the span is only the dictation's part of the box.
+        let field = "Draft first.\nCan you rename the klode helper today?\nThen check the build.\nThanks";
+        let span = locate(field, pasted).unwrap();
+        let n: Vec<char> = normalise(field).chars().collect();
+        assert_eq!(n[span].iter().collect::<String>(), shown);
     }
 
     #[test]
