@@ -1,6 +1,10 @@
 // Enhanced notes: Short / Medium / Long written by Claude. Streams while writing; a note is only kept once
 // it finished. Errors say what to do; "Notes changed" offers a rewrite after edits (spec §5.4, §6.3).
+// C2 (ticket 07): the length choice sits in the meeting panel's head (`tools`), the notes read in a centred
+// column, and the export bar (model and cost, Copy, Share or Email, PDF, Word, Regenerate) stays at the
+// panel's foot, so a long note never hides it.
 import { useMemo, useState, type MouseEvent, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import { Marked } from "marked";
 import DOMPurify from "dompurify";
 import type { Length, NoteErrorKind, NoteRow } from "../../lib/meetings";
@@ -10,8 +14,9 @@ import { errorText } from "../../lib/meetings";
 import { buildDocx, emailHtml, exportFileName, pdfDocument, plainText, type NoteMeta } from "../../lib/notesExport";
 import { useConstants } from "../../lib/useConstants";
 import { Button } from "../../components/Button";
+import { EmptyState } from "../../components/Empty";
 import { useToast } from "../../components/Toast";
-import { Copy, FileDown, FileText, KeyRound, Mail, RotateCw, Share, Sparkles } from "../../components/Icon";
+import { CircleAlert, Copy, FileDown, FileText, KeyRound, Mail, RotateCw, Share, Sparkles } from "../../components/Icon";
 
 export interface NoteError {
   kind: NoteErrorKind;
@@ -146,7 +151,10 @@ export function EnhancedTab({
   startedAtUtc,
   onGenerate,
   onOpenSettings,
+  tools,
 }: {
+  /** The panel head's tool slot: the Short / Medium / Long choice goes there. */
+  tools: HTMLElement | null;
   notes: NoteRow[];
   streams: Partial<Record<Length, string>>;
   writing: Length[];
@@ -174,31 +182,49 @@ export function EnhancedTab({
   }
 
   let body;
+  /** The panel's foot: what's being written, or the finished note's model, cost and export actions. */
+  let bar: ReactNode = null;
   if (isWriting) {
-    body = (
-      <>
-        {stream ? <Markdown md={stream} /> : <p className="enh-wait">Reading the transcript…</p>}
-        <p className="enh-writing" role="status">
-          <span className="spinner" aria-hidden="true" /> Writing {len} notes…
-        </p>
-      </>
+    body = stream ? (
+      <Markdown md={stream} />
+    ) : (
+      <div className="enh-wait">
+        <p className="enh-wait__text">Reading the transcript…</p>
+        <span className="sk sk--line" aria-hidden="true" />
+        <span className="sk sk--line" aria-hidden="true" />
+        <span className="sk sk--line sk--short" aria-hidden="true" />
+      </div>
+    );
+    bar = (
+      <p className="enh-writing" role="status">
+        <span className="spinner spinner--indigo" aria-hidden="true" /> Writing {len} notes…
+      </p>
     );
   } else if (error) {
-    body = (
+    const fix = keyProblem ? (
+      <Button size={note ? "sm" : "md"} variant="primary" icon={<KeyRound size={13} strokeWidth={2} />} onClick={onOpenSettings}>
+        Open Settings
+      </Button>
+    ) : (
+      <Button size={note ? "sm" : "md"} variant="primary" icon={<RotateCw size={13} strokeWidth={2} />} onClick={() => onGenerate(len, true)}>
+        Retry
+      </Button>
+    );
+    // Over an earlier note: a bar above it, so the note stays readable. With nothing to show: the panel's state.
+    body = note ? (
       <div className="enh-error" role="alert">
-        <p>{errorAdvice(error)}</p>
-        <div className="enh-actions">
-          {keyProblem ? (
-            <Button variant="primary" icon={<KeyRound size={14} strokeWidth={2.2} />} onClick={onOpenSettings}>
-              Open Settings
-            </Button>
-          ) : (
-            <Button variant="primary" icon={<RotateCw size={14} strokeWidth={2.2} />} onClick={() => onGenerate(len, true)}>
-              Retry
-            </Button>
-          )}
+        <div className="enh-error__box">
+          <CircleAlert size={16} strokeWidth={2} aria-hidden="true" className="enh-error__icon" />
+          <p className="enh-error__text">{errorAdvice(error)}</p>
+          {fix}
         </div>
-        {note && <Markdown md={note.markdown} />}
+        <Markdown md={note.markdown} />
+      </div>
+    ) : (
+      <div className="enh-error enh-error--alone enh-empty" role="alert">
+        <EmptyState plain icon={<CircleAlert size={20} strokeWidth={1.75} />} title={`Couldn't write the ${len} notes`} action={fix}>
+          {errorAdvice(error)}
+        </EmptyState>
       </div>
     );
   } else if (note) {
@@ -207,55 +233,86 @@ export function EnhancedTab({
         {note.stale && (
           <div className="enh-stale">
             <span>Notes changed since these were written.</span>
-            <Button size="sm" variant="secondary" icon={<RotateCw size={13} strokeWidth={2.2} />} onClick={() => onGenerate(len, true)}>
+            <Button size="sm" variant="secondary" icon={<RotateCw size={13} strokeWidth={2} />} onClick={() => onGenerate(len, true)}>
               Regenerate
             </Button>
           </div>
         )}
         <Markdown md={note.markdown} />
-        <div className="enh-bar">
-          <span className="enh-footer num">{footerLabel(note)}</span>
-          <NoteActions
-            md={note.markdown}
-            meta={{ title, startedAtUtc, lengthLabel: LENGTHS.find((l) => l.id === len)?.label ?? "Medium" }}
-            onRegenerate={() => onGenerate(len, true)}
-          />
-        </div>
+      </>
+    );
+    bar = (
+      <>
+        <span className="enh-footer num">{footerLabel(note)}</span>
+        <NoteActions
+          md={note.markdown}
+          meta={{ title, startedAtUtc, lengthLabel: LENGTHS.find((l) => l.id === len)?.label ?? "Medium" }}
+          onRegenerate={() => onGenerate(len, true)}
+        />
       </>
     );
   } else if (live) {
-    body = <p className="enh-empty">Notes are written when the meeting ends. Press Stop when you're done.</p>;
+    body = (
+      <div className="enh-empty">
+        <EmptyState plain icon={<Sparkles size={20} strokeWidth={1.75} />} title="Notes are written when the meeting ends">
+          Press Stop when you're done. Claude reads the transcript and your notes.
+        </EmptyState>
+      </div>
+    );
   } else if (!hasKey) {
     body = (
       <div className="enh-empty">
-        <p>Add your Claude API key in Settings to write notes from this meeting.</p>
-        <Button variant="primary" icon={<KeyRound size={14} strokeWidth={2.2} />} onClick={onOpenSettings}>
-          Open Settings
-        </Button>
+        <EmptyState
+          plain
+          icon={<KeyRound size={20} strokeWidth={1.75} />}
+          title="Claude writes these notes"
+          action={
+            <Button variant="primary" icon={<KeyRound size={14} strokeWidth={2} />} onClick={onOpenSettings}>
+              Open Settings
+            </Button>
+          }
+        >
+          Add your Claude API key in Settings to write notes from this meeting.
+        </EmptyState>
       </div>
     );
   } else {
     body = (
       <div className="enh-empty">
-        <p>No {len} notes yet.</p>
-        <Button variant="primary" icon={<Sparkles size={14} strokeWidth={2.2} />} onClick={() => onGenerate(len, false)}>
-          Write notes
-        </Button>
+        <EmptyState
+          plain
+          icon={<Sparkles size={20} strokeWidth={1.75} />}
+          title={`No ${len} notes yet`}
+          action={
+            <Button variant="primary" icon={<Sparkles size={14} strokeWidth={2} />} onClick={() => onGenerate(len, false)}>
+              Write notes
+            </Button>
+          }
+        >
+          Claude writes them from the transcript and your own notes.
+        </EmptyState>
       </div>
     );
   }
 
+  const lengths = (
+    <div className="enh-lengths" role="group" aria-label="Length">
+      {LENGTHS.map((l) => (
+        <button key={l.id} type="button" className="enh-len" aria-pressed={len === l.id} onClick={() => pick(l.id)}>
+          {l.label}
+          {writing.includes(l.id) && <span className="seg-dot" aria-hidden="true" />}
+        </button>
+      ))}
+    </div>
+  );
+
   return (
     <div className="enhanced">
-      <div className="segments enh-lengths" role="group" aria-label="Length">
-        {LENGTHS.map((l) => (
-          <button key={l.id} type="button" className="segments__btn" aria-pressed={len === l.id} onClick={() => pick(l.id)}>
-            {l.label}
-            {writing.includes(l.id) && <span className="seg-dot" aria-hidden="true" />}
-          </button>
-        ))}
+      {tools && createPortal(lengths, tools)}
+      <div className="enh-body mdoc__scroll">
+        <div className="mdoc__col">{body}</div>
       </div>
-      <div className="enh-body">{body}</div>
+      {bar && <div className="enh-bar">{bar}</div>}
     </div>
   );
 }

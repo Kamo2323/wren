@@ -1,5 +1,8 @@
 // My notes: a simple Notion-like editor (headings, bullets, checkboxes, bold), autosaved as TipTap JSON.
+// C2 (ticket 07): the formatting tools and the save status sit in the meeting panel's head (`tools`); the
+// text is a centred reading column that fills the panel, so a click anywhere below the notes keeps typing.
 import { useEffect, useRef, useState, type MutableRefObject } from "react";
+import { createPortal } from "react-dom";
 import { EditorContent, useEditor, useEditorState } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
 import TaskList from "@tiptap/extension-task-list";
@@ -24,8 +27,11 @@ export function NotesTab({
   initial,
   save,
   flushRef,
+  tools,
 }: {
   meetingId: string;
+  /** The panel head's tool slot: the formatting toolbar goes there. */
+  tools: HTMLElement | null;
   /** The latest notes (the meeting view keeps it current). */
   initial: string;
   /** Save the latest draft on the meeting's ordered save queue. */
@@ -100,24 +106,30 @@ export function NotesTab({
     </button>
   );
 
+  const toolbar = (
+    <div className="notes-toolbar" role="toolbar" aria-label="Formatting">
+      <span className={`notes-saved notes-saved--${saved}`} aria-live="polite">
+        {saved === "saving" ? "Saving…" : saved === "saved" ? "Saved" : saved === "failed" ? "Couldn't save" : ""}
+      </span>
+      {tool("Heading", state?.h, () => editor?.chain().focus().toggleHeading({ level: 2 }).run(), <Heading2 size={16} strokeWidth={1.75} />)}
+      {tool("Bullet list", state?.bullet, () => editor?.chain().focus().toggleBulletList().run(), <List size={16} strokeWidth={1.75} />)}
+      {tool("Checklist", state?.task, () => editor?.chain().focus().toggleTaskList().run(), <ListChecks size={16} strokeWidth={1.75} />)}
+      {tool("Bold", state?.bold, () => editor?.chain().focus().toggleBold().run(), <Bold size={15} strokeWidth={2} />)}
+    </div>
+  );
+
   return (
     <div className="notes">
-      <div className="notes-toolbar" role="toolbar" aria-label="Formatting">
-        {tool("Heading", state?.h, () => editor?.chain().focus().toggleHeading({ level: 2 }).run(), <Heading2 size={16} strokeWidth={2} />)}
-        {tool("Bullet list", state?.bullet, () => editor?.chain().focus().toggleBulletList().run(), <List size={16} strokeWidth={2} />)}
-        {tool("Checklist", state?.task, () => editor?.chain().focus().toggleTaskList().run(), <ListChecks size={16} strokeWidth={2} />)}
-        {tool("Bold", state?.bold, () => editor?.chain().focus().toggleBold().run(), <Bold size={15} strokeWidth={2.2} />)}
-        <span className={`notes-saved notes-saved--${saved}`} aria-live="polite">
-          {saved === "saving" ? "Saving…" : saved === "saved" ? "Saved" : saved === "failed" ? "Couldn't save" : ""}
-        </span>
-      </div>
-      <div className="notes-body">
-        {state?.empty && (
-          <p className="notes-hint" aria-hidden="true">
-            Jot down what matters to you. Claude uses your notes to decide what to focus on.
-          </p>
-        )}
-        <EditorContent editor={editor} />
+      {tools && createPortal(toolbar, tools)}
+      <div className="notes-body mdoc__scroll">
+        <div className="mdoc__col notes-col">
+          {state?.empty && (
+            <p className="notes-hint" aria-hidden="true">
+              Jot down what matters to you. Claude uses your notes to decide what to focus on.
+            </p>
+          )}
+          <EditorContent editor={editor} className="notes-content" />
+        </div>
       </div>
     </div>
   );
