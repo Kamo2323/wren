@@ -8,7 +8,8 @@
 }
 
 /* The totals sit on the title's baseline, as a panel's total does on Home, and end at the panels' right edge.
-   The line about what's kept runs under both, so it stays on one line in the 960 window too. */
+   The line about what's kept runs under both, so it stays on one line in the 960 window too. The other pages centre
+   their buttons on the whole title block; centred text would sit between the two lines, level with neither. */
 .page--history .page-header {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);

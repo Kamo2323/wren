@@ -1,12 +1,12 @@
 // History in C2: the page header with the retention rule and, on its right, the totals (or the search's
-// matches), the search box and day filter over everything said in the retention window (72 h), then one panel
+// matches) and the time they cover, the search box and day filter over everything said in the retention window (72 h), then one panel
 // per day holding the same dictation rows as Home (real app icons, click to copy, inline audio playback, Fix a
 // word and Delete).
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import type { TranscriptionRow } from "../lib/types";
 import { historyAudioIds, historyRecent, historySearch, onHistoryChanged, subscribe } from "../lib/api";
 import { formatNumber, retentionLabel } from "../lib/format";
-import { ALL_DAYS, HISTORY_ALL, daySummary, historyDays, rowsOnDay } from "../lib/history";
+import { ALL_DAYS, HISTORY_ALL, daySummary, historyDays, historySpan, rowsOnDay } from "../lib/history";
 import { useConstants } from "../lib/useConstants";
 import { useDayGroups, useNewIds, useTranscriptActions } from "../lib/useTranscriptActions";
 import { TranscriptCard } from "../components/TranscriptCard";
@@ -120,6 +120,7 @@ export default function History() {
 
   const groups = useDayGroups(visibleRows, now);
   const searching = searchedFor.length > 0;
+  const span = historySpan(effectiveDay, kept);
   const words = (visibleRows ?? []).reduce((a, r) => a + r.words, 0);
 
   return (
@@ -133,13 +134,13 @@ export default function History() {
             <p className="history-results" aria-live="polite">
               {searching ? (
                 <>
-                  <strong className="num">{formatNumber(visibleRows.length)}</strong> {visibleRows.length === 1 ? "match" : "matches"} for{" "}
+                  <strong className="num">{formatNumber(visibleRows.length)}</strong> {visibleRows.length === 1 ? "match" : "matches"} {span} for{" "}
                   <span className="history-results__query">“{searchedFor}”</span>
                 </>
               ) : (
                 <>
                   <strong className="num">{formatNumber(visibleRows.length)}</strong> {visibleRows.length === 1 ? "dictation" : "dictations"} ·{" "}
-                  <strong className="num">{formatNumber(words)}</strong> {words === 1 ? "word" : "words"}
+                  <strong className="num">{formatNumber(words)}</strong> {words === 1 ? "word" : "words"} {span}
                 </>
               )}
             </p>
