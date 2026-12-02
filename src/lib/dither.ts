@@ -69,14 +69,15 @@ export function homeGlow(width: number): DitherGlow {
     : { ...shape, centre: 0.696, core: 0.228, tail: 0.212, fadeIn: [430 / width, 0.733], streaks: -181, gain: 1.213 }; // the greeting ends at 355 px
 }
 /**
- * The open meeting's header, `width` px wide and about 100 high: Home's glow, its bright part in the middle, over before
- * the Delete button on the right. The date line stays clear; the people chips beside it sit on frosted glass.
+ * The open meeting's header, `width` px wide and about 100 high: Home's glow, leaning in from the right like there,
+ * its bright part between the people chips and Delete. Only the weaker streaks pass behind Delete, which is on frosted
+ * glass like Home's hotkey pill. A smaller bright part under 900 px, where there's less room between the two.
  */
 export function meetingGlow(width: number): DitherGlow {
   const shape = { along: true, easeTop: 6 };
-  return width < 776
-    ? { ...shape, centre: 0.633, core: 0.209, tail: 0.183, fadeIn: [0.409, 0.644], fadeOut: [0.656, 0.858], streaks: -227, gain: 1.256 }
-    : { ...shape, centre: 0.562, core: 0.231, tail: 0.305, fadeIn: [0.44, 0.623], fadeOut: [0.715, 0.9], streaks: -237, gain: 1.15 };
+  return width < 900
+    ? { ...shape, centre: 0.7715, core: 0.233, tail: 0.267, fadeIn: [0.54, 0.842], streaks: -181, gain: 1.1 }
+    : { ...shape, centre: 0.736, core: 0.228, tail: 0.212, fadeIn: [0.503, 0.773], streaks: -181, gain: 1.213 };
 }
 /**
  * Setup's top panel, 140 px high (124 in the narrow window): Home's glow further right, since the two lines under the
@@ -86,8 +87,8 @@ export function meetingGlow(width: number): DitherGlow {
 export function setupGlow(width: number): DitherGlow {
   const shape = { along: true, easeTop: 6 };
   return width < 776
-    ? { ...shape, centre: 0.885, core: 0.194, tail: 0.129, fadeIn: [0.526, 0.838], fadeOut: [0.863, 1], streaks: -126, gain: 1.577 }
-    : { ...shape, centre: 0.814, core: 0.139, tail: 0.139, fadeIn: [0.513, 0.805], fadeOut: [0.871, 0.999], streaks: -84, gain: 1.429 };
+    ? { ...shape, centre: 0.898, core: 0.206, tail: 0.244, fadeIn: [0.615, 0.826], fadeOut: [0.913, 1], streaks: 330, gain: 1.174 }
+    : { ...shape, centre: 0.861, core: 0.188, tail: 0.187, fadeIn: [0.682, 0.843], fadeOut: [0.897, 1], streaks: 329, gain: 1.279 };
 }
 
 /**

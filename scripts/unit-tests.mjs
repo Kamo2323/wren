@@ -1520,19 +1520,20 @@ test("dither band: Home's glow peaks exactly as high as the mock-up's at every w
 // browser at 1200 and 960, as [left, right, top, bottom]. Both keep Home's rules: the locked peak, the soft top edge, the
 // long fade along the beams, and almost nothing behind the text.
 const OTHER_BANDS = [
-  // the title and the date under it (the people chips beside the date are opaque), and the Delete button
-  { name: "meeting", glow: meetingGlow, w: 929, h: 100, texts: [[55, 308, 19, 48], [55, 228, 59, 83]], button: [819, 910, 15, 53], text: 0.05 },
-  { name: "meeting", glow: meetingGlow, w: 722, h: 94, texts: [[53, 277, 19, 44], [53, 226, 57, 81]], button: [616, 707, 13, 51], text: 0.05 },
+  // the title and the date under it, the people chips beside the date, and the Delete button (both on frosted glass)
+  { name: "meeting", glow: meetingGlow, w: 929, h: 100, texts: [[55, 308, 19, 48], [55, 228, 59, 83]], chips: [243, 542, 59, 83], button: [819, 910, 15, 53], text: 0.05 },
+  { name: "meeting", glow: meetingGlow, w: 722, h: 94, texts: [[53, 277, 19, 44], [53, 226, 57, 81]], chips: [243, 543, 57, 81], button: [616, 707, 13, 51], text: 0.05 },
   // the heading and the two lines under it, which are narrower at 960 since round 2
   // Round 2: the streaks end before the panel's right edge (`edge`: the most light in its last 12 px).
+  // Round 5: at 960 the longer streak's first pixels may reach the end of the text, up to Home's own 0.1 (it was 0.05).
   { name: "setup", glow: setupGlow, w: 931, h: 140, texts: [[20, 361, 22, 58], [20, 556, 68, 106]], text: 0.03, edge: 0.02 },
-  { name: "setup", glow: setupGlow, w: 724, h: 124, texts: [[20, 317, 19, 50], [20, 461, 59, 95]], text: 0.05, edge: 0.06 },
+  { name: "setup", glow: setupGlow, w: 724, h: 124, texts: [[20, 317, 19, 50], [20, 461, 59, 95]], text: 0.1, edge: 0.06 },
   // Setup once it's done, with the hotkey pill: Home's glow. The boxes fit the longest text, on the processor.
   { name: "setup ready", glow: homeGlow, w: 931, h: 159, texts: [[20, 183, 49, 83], [20, 431, 91, 133]], text: 0.1 },
   { name: "setup ready", glow: homeGlow, w: 724, h: 145, texts: [[20, 165, 45, 75], [20, 416, 83, 123]], text: 0.1 },
 ];
 test("dither band: the meeting header's and Setup's glows have the locked peak and a soft top edge, clear of the text and the button", () => {
-  for (const { name, glow, w, h, texts, button, text, edge } of OTHER_BANDS) {
+  for (const { name, glow, w, h, texts, chips, button, text, edge } of OTHER_BANDS) {
     const field = ditherField(w, h, glow(w));
     const mock = ditherField(w, h);
     const top = (f) => f.data.reduce((a, v) => Math.max(a, v), 0);
@@ -1545,23 +1546,26 @@ test("dither band: the meeting header's and Setup's glows have the locked peak a
     let onText = 0;
     let bright = 0;
     let brightOnButton = 0;
-    let onButton = 0;
+    let brightOnChips = 0;
+    let brightX = 0;
     let onEdge = 0;
     field.data.forEach((v, i) => {
       const x = (i % field.cols) * 3;
       const y = Math.floor(i / field.cols) * 3;
       const within = ([l, r, t, b], by) => x >= l - by && x < r + by && y >= t - by && y < b + by;
       if (texts.some((t) => within(t, 3))) onText = Math.max(onText, v);
-      if (button && within(button, 3)) onButton = Math.max(onButton, v);
       if (x >= w - 12) onEdge = Math.max(onEdge, v);
       if (v * 7 < 5) return; // the ramp's top two colours
       bright++;
+      brightX += x;
       if (button && within(button, 9)) brightOnButton++;
+      if (chips && within(chips, 9)) brightOnChips++;
     });
     assert.ok(onText < text, `${at}: ${onText.toFixed(3)} behind the text`);
     assert.ok(bright > 100 && brightOnButton === 0, `${at}: ${brightOnButton} of ${bright} bright pixels on the button`);
-    // Round 2: the whole glow is over before Delete, not only its brightest part.
-    assert.ok(onButton < 0.01, `${at}: ${onButton.toFixed(3)} on the button`);
+    // Round 5: it leans in from the right like Home's, so the weaker streaks pass behind Delete, as they do behind Home's
+    // pill, and the brightest part is right of the people chips and clear of them. (Round 2 ended it before Delete.)
+    if (chips) assert.ok(brightOnChips === 0 && brightX / bright > chips[1], `${at}: the brightest part is around ${(brightX / bright).toFixed(0)} px, ${brightOnChips} of its pixels on the chips`);
     if (edge) assert.ok(onEdge < edge, `${at}: ${onEdge.toFixed(3)} at the right edge`);
     const [from, to] = glow(w).fadeIn.map((f) => f * w);
     assert.ok(to - from >= 149.5, `${at}: the fade is ${(to - from).toFixed(0)} px wide`);
