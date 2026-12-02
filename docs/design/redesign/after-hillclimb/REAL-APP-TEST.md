@@ -21,14 +21,23 @@ Tests with tight time limits are the first suspects (unproven): `sleep_while_sto
 `pause_excludes_time_and_audio` (50 ms) and the 200 ms dictation check in `meetings/session_tests.rs`. No test was changed. If it
 comes back, save the full output.
 
+## Maximilian's part (22:02 to 22:06, real microphone)
+He reported that everything works: hold to talk, hands-free, amber dots when too loud, copying, meeting notes. The test Wren's log and database agree:
+- 1 hold and 5 hands-free dictations, all pasted into T3 Code.
+- One 14 second meeting, microphone only, 2 transcript lines. Claude's notes were saved 6 seconds after Stop and cost $0.013.
+- The amber dots and copying leave nothing in the log, so those two rest on his word.
+
+**Microphone warnings.** The log has 15 "A buffer underrun or overrun occurred." warnings during that meeting. The everyday Wren's logs have
+the same warning on every day from 20 November, 3 to 676 a day, so the redesign didn't introduce it. Its two logged meetings had 1 and 0, so
+15 in 14 seconds is high and unexplained. Whether sound is lost is unknown. Not looked into further.
+
 ## Not tested
-- A real dictation, a hands-free dictation and a real meeting. They need Maximilian. The real microphone and "too loud" signal too.
-- Click-to-copy, because it overwrites the clipboard.
+- A Teams call, with the other side's audio and names. His meeting was microphone only, and 14 seconds long.
 - The Mac.
 - PR #10 (0.1.15, `watcher/track.rs`). It is on origin/main and not in this branch. A trial merge has no conflicts.
 
 ## Learned
-- `live-check.ps1 -RealMic` uses the real microphone. It was added for Maximilian's part and has only been parsed, not run.
+- `live-check.ps1 -RealMic` uses the real microphone. It was added for Maximilian's part, and it worked.
 - On Windows a test Wren reads the real Claude key. Ending a meeting sends its transcript to Claude, and deleting the key in Settings
   deletes the real one.
 

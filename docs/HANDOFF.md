@@ -6,18 +6,17 @@
 - **Done:** Home approved as finished. Pass 2 rounds 0 to 5: 8.4412, 8.7486, 9.0231, 9.0769, 9.2653, 9.1519. Round 5 is kept. After it, the
   "In short" box was made as wide as the text (`d0cd990`). That fix wasn't scored.
 - **Decided:** see "Maximilian's decisions" at the top of `docs/design/redesign/hillclimb/MORNING.md`.
-- **Not done:** the 9.5 target, a real dictation and meeting, and the Mac half of ticket 15.
+- **Not done:** the 9.5 target, a Teams call in the real app, and the Mac half of ticket 15.
 - **Uncertain:** GPT Sol's open flags 1 and 3 in MORNING.md (how judges read the gates, very long meeting titles).
 - **Costly to rediscover:**
   - `check-pages` fails its load-in and recording-timer checks while builders run. Run it on a quiet PC.
   - T3 returns judge answers through `task_status`. `collect.mjs` reads them from the session transcript.
   - Judges reverse earlier requests, and can score identical pixels 0.12 apart.
 - **Design questions:** none open. The "Hands-free" pill, the behaviour changes and the 1320 px cap all stay (Maximilian, 2026-12-02).
-- **Real-app test on Windows:** the part without him is done, nothing to fix. Results: `docs/design/redesign/after-hillclimb/REAL-APP-TEST.md`.
-  The Rust failure didn't come back in 37 runs, and its cause is unknown.
-- **Next step, when Maximilian is ready:** `scripts/live-check.ps1 -RealMic` with `.live-test/step1-bin/wren.exe` and `.live-test/step1-home`, for his
-  real dictation, hands-free dictation and short meeting. Then the Mac half of ticket 15 at his Mac, then a PR into main, then a release.
-  Each waits for his yes. The branch lacks PR #10 (0.1.15). A trial merge has no conflicts.
+- **Real-app test on Windows:** passed, both halves. Results: `docs/design/redesign/after-hillclimb/REAL-APP-TEST.md`. The Rust failure didn't come back
+  in 37 runs, and its cause is unknown. Microphone overrun warnings are older than the redesign, and 15 in a 14 second meeting is unexplained.
+- **Next step:** the Mac half of ticket 15, at Maximilian's Mac. Then a PR into main (bring in PR #10 from 0.1.15, a trial merge had no conflicts),
+  then a release. Each waits for his yes.
 
 ## C2 build done, hill climb paused after pass 1 round 6 (2026-12-02, afternoon)
 
