@@ -8,7 +8,7 @@ import { copyTextWith } from "../src/lib/copy.ts";
 import { appName, chartDay, computeTimeSavedMs, dayLabel, formatBytes, formatClock, formatSavedShort, hourLabel, whenLabel } from "../src/lib/format.ts";
 import { THEME_STORAGE_KEY, cachedThemeChoice, normalizeThemePreference, resolveTheme, themeGuess, toSettingsTheme } from "../src/lib/theme.ts";
 import { dismissMsFor } from "../src/popup/dismiss.ts";
-import { assignColours, speakerColour, groupRuns, formatElapsed, displayName, captureNote, footerLabel, spendLine, durationLabel } from "../src/lib/meetingText.ts";
+import { assignColours, speakerColour, groupRuns, formatElapsed, displayName, captureNote, footerLabel, footerParts, spendLine, durationLabel } from "../src/lib/meetingText.ts";
 import { meetingPeople, speakerLook } from "../src/pages/meeting/speakers.ts";
 import { buildManifest, computeVersion, stampCargoVersion } from "./ci-release-meta.mjs";
 import { emailHtml, pdfDocument, plainText, buildDocx, exportFileName } from "../src/lib/notesExport.ts";
@@ -326,6 +326,10 @@ test("captureNote copy per mode", () => {
   assert.equal(captureNote("teams_only"), "Teams only");
   assert.equal(captureNote("all_sound"), "Capturing all computer sound");
   assert.equal(captureNote("mic_only"), "Teams isn't open — only your mic is being recorded");
+});
+test("footerParts: the note's line in parts, so the narrow window can leave one out", () => {
+  const note = { model: "claude-opus-5-5", inputTokens: 300, outputTokens: 200, cacheReadTokens: 0, cacheWriteTokens: 0, costUsd: 0.004, createdAtUtc: "2026-11-24T14:32:00.000Z" };
+  assert.deepEqual(footerParts(note, () => "14:32"), { model: "Claude Opus 5.5", tokens: "500 tokens", cost: "~$0.00", generated: "Generated 14:32" });
 });
 test("footerLabel", () => {
   const note = { model: "claude-opus-5-5", inputTokens: 1200, outputTokens: 800, cacheReadTokens: 0, cacheWriteTokens: 16200, costUsd: 0.1134, createdAtUtc: "2026-11-24T14:32:00.000Z" };

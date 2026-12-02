@@ -8,7 +8,7 @@ import { createPortal } from "react-dom";
 import { Marked } from "marked";
 import DOMPurify from "dompurify";
 import type { Length, NoteErrorKind, NoteRow } from "../../lib/meetings";
-import { footerLabel } from "../../lib/meetingText";
+import { footerLabel, footerParts } from "../../lib/meetingText";
 import { inTauri, notesCopyRich, notesEmailDraft, notesSaveDocx, notesSavePdf, notesShare } from "../../lib/api";
 import { errorText } from "../../lib/meetings";
 import { buildDocx, emailHtml, exportFileName, pdfDocument, plainText, type NoteMeta } from "../../lib/notesExport";
@@ -60,6 +60,17 @@ function onLinkClick(e: MouseEvent<HTMLDivElement>) {
 function Markdown({ md }: { md: string }) {
   const html = useMemo(() => toHtml(md), [md]);
   return <div className="md" onClick={onLinkClick} dangerouslySetInnerHTML={{ __html: html }} />;
+}
+
+/** Model, tokens, cost and time. The narrow window hides the tokens (by clipping, so screen readers keep them). */
+function NoteFooter({ note }: { note: NoteRow }) {
+  const p = footerParts(note);
+  return (
+    <span className="enh-footer num" title={footerLabel(note)}>
+      {p.model}
+      <span className="enh-footer__tokens"> · {p.tokens}</span> · {p.cost} · {p.generated}
+    </span>
+  );
 }
 
 type ExportKind = "copy" | "share" | "email" | "pdf" | "docx";
@@ -183,18 +194,18 @@ function NoteActions({ md, meta, onRegenerate }: { md: string; meta: NoteMeta; o
     }
   }
 
-  // `wide`: only in the wide window; the narrow one has it in the Export menu.
+  // Copy leads, with the one outline. `wide`: only in the wide window; the narrow one has it in the Export menu.
   const btn = (kind: ExportKind, label: string, icon: ReactNode, title: string, wide = false) => (
     <Button
       size="sm"
-      variant="ghost"
+      variant={kind === "copy" ? "secondary" : "ghost"}
       className={wide ? "enh-act--wide" : ""}
       icon={icon}
       title={title}
       disabled={busy !== null}
       onClick={(e) => void run(kind, e)}
     >
-      <span className="enh-act__label">{label}</span>
+      {label}
     </Button>
   );
   return (
@@ -208,13 +219,12 @@ function NoteActions({ md, meta, onRegenerate }: { md: string; meta: NoteMeta; o
       <Button
         size="sm"
         variant="ghost"
-        className="enh-act--compact"
         icon={<RotateCw size={14} strokeWidth={1.6} />}
         title="Regenerate these notes"
         disabled={busy !== null}
         onClick={onRegenerate}
       >
-        <span className="enh-act__label">Regenerate</span>
+        Regenerate
       </Button>
     </div>
   );
@@ -341,7 +351,7 @@ export function EnhancedTab({
     );
     bar = (
       <>
-        <span className="enh-footer num">{footerLabel(note)}</span>
+        <NoteFooter note={note} />
         <NoteActions
           md={note.markdown}
           meta={{ title, startedAtUtc, lengthLabel: LENGTHS.find((l) => l.id === len)?.label ?? "Medium" }}

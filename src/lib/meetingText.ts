@@ -115,14 +115,20 @@ export function modelLabel(model: string): string {
   return model === "claude-sonnet-5-5" ? "Claude Sonnet 5.5" : "Claude Opus 5.5";
 }
 
-/** "Claude Opus 5.5 · 18.2k tokens · ~$0.11 · Generated 14:32" */
-export function footerLabel(
+/** The finished note's line: "Claude Opus 5.5 · 18.2k tokens · ~$0.11 · Generated 14:32", in its four parts. */
+export function footerParts(
   n: Pick<NoteRow, "model" | "inputTokens" | "outputTokens" | "cacheReadTokens" | "cacheWriteTokens" | "costUsd" | "createdAtUtc">,
   timeOf: (iso: string) => string = (iso) => new Date(iso).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" }),
-): string {
+): { model: string; tokens: string; cost: string; generated: string } {
   const tokens = n.inputTokens + n.outputTokens + n.cacheReadTokens + n.cacheWriteTokens;
   const k = tokens >= 1000 ? `${(tokens / 1000).toFixed(1)}k` : String(tokens);
-  return `${modelLabel(n.model)} · ${k} tokens · ~$${n.costUsd.toFixed(2)} · Generated ${timeOf(n.createdAtUtc)}`;
+  return { model: modelLabel(n.model), tokens: `${k} tokens`, cost: `~$${n.costUsd.toFixed(2)}`, generated: `Generated ${timeOf(n.createdAtUtc)}` };
+}
+
+/** The same line as one string. */
+export function footerLabel(...args: Parameters<typeof footerParts>): string {
+  const p = footerParts(...args);
+  return [p.model, p.tokens, p.cost, p.generated].join(" · ");
 }
 
 /** "32 min", "1 h 05 min". */

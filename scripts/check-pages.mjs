@@ -682,6 +682,47 @@ check("…and go to the browser instead", (await page.evaluate(() => window.__wr
     }
   }
   check("the open meeting's title and all three tabs' text share one left edge", edges.every((d) => d < 0.5), JSON.stringify(edges));
+  // The times and the "In short" box end on the panel's right 20 px edge at any width; the text keeps its own.
+  for (const [w, h] of [[960, 640], [1200, 800], [1920, 1080]]) {
+    await page.setViewportSize({ width: w, height: h });
+    const fromRight = (sel) => page.evaluate((s) => {
+      const panel = document.querySelector(".mdoc").getBoundingClientRect().right;
+      return [...document.querySelectorAll(s)].map((el) => Math.round((panel - el.getBoundingClientRect().right) * 10) / 10);
+    }, sel);
+    const widest = (sel) => page.evaluate((s) => Math.max(...[...document.querySelectorAll(s)].map((el) => {
+      const r = document.createRange();
+      r.selectNodeContents(el);
+      return r.getBoundingClientRect().width;
+    })), sel);
+    await page.getByRole("tab", { name: "Transcript" }).click();
+    await page.waitForSelector(".trun__time");
+    const times = await fromRight(".trun__time, .mdoc__hint");
+    const line = page.locator(".tline:has(.tline__play)").first();
+    const box = await line.boundingBox();
+    await page.mouse.move(box.x + box.width - 60, box.y + box.height / 2); // the empty part of the row, right of the words
+    await wait(200);
+    const play = await line.locator(".tline__play").evaluate((el) => getComputedStyle(el).opacity);
+    const speech = await widest(".tline__text");
+    check(`transcript at ${w}: every time ends on the 20 px edge, the words stay within 608 px, and the row's empty part shows Play`,
+      times.length > 2 && times.every((d) => Math.abs(d - 20) < 0.6) && speech <= 608.5 && play === "1", JSON.stringify({ times: [...new Set(times)], speech, play }));
+    await page.getByRole("tab", { name: "Enhanced" }).click();
+    await page.waitForSelector(".md > blockquote:first-child");
+    const short = await fromRight(".md > blockquote:first-child");
+    const words = await widest(".md > blockquote:first-child, .md > p");
+    const foot = await page.evaluate(() => {
+      const el = document.querySelector(".enh-footer");
+      return {
+        text: el.textContent === el.title && /Opus 5\.5 · [\d.]+k tokens · ~\$[\d.]+ · Generated \d\d:\d\d$/.test(el.title),
+        gap: document.querySelector(".enh-actions").getBoundingClientRect().left - el.getBoundingClientRect().right,
+        cut: el.scrollWidth - el.clientWidth,
+        outlined: [...document.querySelectorAll(".enh-actions .btn--secondary")].map((b) => b.textContent).join("|"),
+        regenerate: document.querySelector(".enh-actions > :last-child").getBoundingClientRect().width,
+      };
+    });
+    check(`Enhanced at ${w}: "In short" ends on the 20 px edge and its words keep the column's width`, Math.abs(short[0] - 20) < 0.6 && words <= 680.5, JSON.stringify({ short, words }));
+    check(`Enhanced's foot at ${w}: Copy alone is outlined, Regenerate has its label, the cost line fits and keeps its full text`,
+      foot.text && foot.gap >= 12 && foot.cut <= 0 && foot.outlined === "Copy" && foot.regenerate > 90, JSON.stringify(foot));
+  }
   await page.setViewportSize(size);
   await openSync("?platform=windows");
 }
