@@ -1,0 +1,111 @@
+{
+ "gates": {
+  "G1": {
+   "result": "pass",
+   "where": "At both sizes, Dark uses near-black chrome and subtly purple panels. Light uses pale grey chrome, near-white panels and soft shadows."
+  },
+  "G2": {
+   "result": "fail",
+   "where": "The Mac window controls at the top left add red, yellow and a second green dot in all four captures. Within the page and sidebar content, the palette follows the rule."
+  },
+  "G3": {
+   "result": "pass",
+   "where": "Inter is used in the greeting, panel headings and body. Stat values and counts use tabular numerals, with no serif or monospace caps labels."
+  },
+  "G4": {
+   "result": "pass",
+   "where": "Words per day uses round dots. Time saved uses a thin bar sparkline."
+  },
+  "G5": {
+   "result": "pass",
+   "where": "The dithered greeting and hotkey sit above stats row D. Words per day contains its header and dots, followed by Recent meetings and Recent dictations. Recent dictations appears below the initial viewport at 960×640."
+  },
+  "G6": {
+   "result": "pass",
+   "where": "The greeting contains the only decorative graphic. The sidebar has no starfield and neither theme uses a photo backdrop."
+  },
+  "G7": {
+   "result": "pass",
+   "where": "Both sizes show the theme switch at top right, counts beside the sidebar links, Settings and Ready at the bottom, and the Mac window controls inside the sidebar."
+  },
+  "G8": {
+   "result": "pass",
+   "where": "Visible rows and labels are readable at both sizes. Lower panels continue in the vertical scrolling area, and no horizontal scrollbar or overlapping content is visible."
+  }
+ },
+ "scores": {
+  "home": {
+   "C1": {
+    "score": 8.8,
+    "why": "Time saved leads the stats row, but the brightest part of the dither band pulls attention toward the hotkey before the eye reaches the number, especially in Dark."
+   },
+   "C2": {
+    "score": 9.1,
+    "why": "The panel edges and wide card heights align. At 1200×800 the gap after the Time saved text makes its sparkline look detached from the metric."
+   },
+   "C3": {
+    "score": 9,
+    "why": "In the lead value, the lowered h and m sit tight against the large numerals. At 960×640 the hour and minute groups take a second look to parse."
+   },
+   "C4": {
+    "score": 8.9,
+    "why": "The dark panel borders are restrained. In the 1200×800 greeting, the hard lavender highlight is brighter than the rest of the interface and competes with the text."
+   },
+   "C5": {
+    "score": 8.5,
+    "why": "Today is easy to spot in Words per day, but at 1200×800 the repeated empty dots make one- and two-dot days hard to pick out. The Time saved sparkline also changes the period it depicts between sizes without a visible cue."
+   },
+   "C6": {
+    "score": 8.9,
+    "why": "Light keeps the text hierarchy and gives each panel a clear edge. The vacant Words per day grid is prominent across most of the chart, especially above quiet days at 1200×800."
+   },
+   "C7": {
+    "score": 8.4,
+    "why": "The greeting and metrics fit cleanly at 960×640. Stacking the chart and meetings puts the fourth meeting and the entire Recent dictations entry point below the initial viewport."
+   },
+   "C8": {
+    "score": 9.1,
+    "why": "The list panels share borders, insets and chevrons, but their matching header actions use different patterns. Recent meetings says 'All meetings' and Recent dictations says 'Open History'."
+   }
+  }
+ },
+ "fixes": {
+  "home": [
+   {
+    "criterion": "C4",
+    "change": "Reduce the dither band's brightest lavender value so the greeting remains the brightest element in the panel.",
+    "where": "Top panel, above the hotkey hint in Dark."
+   },
+   {
+    "criterion": "C2",
+    "change": "Move the sparkline's left edge closer to the Time saved text group.",
+    "where": "Stats row D at 1200×800."
+   },
+   {
+    "criterion": "C3",
+    "change": "Increase the space between the hour and minute groups in the lead value.",
+    "where": "Time saved at 960×640."
+   },
+   {
+    "criterion": "C5",
+    "change": "Lower the opacity of unfilled dots while retaining the filled stacks and today's purple highlight.",
+    "where": "Words per day, especially the 1200×800 Light panel."
+   },
+   {
+    "criterion": "C5",
+    "change": "Fit the same 30-day sparkline at both sizes by tightening the bar spacing in the compact layout.",
+    "where": "Time saved at 960×640."
+   },
+   {
+    "criterion": "C7",
+    "change": "Keep the chart and meetings side by side at 960×640 so the Recent dictations heading comes into view sooner.",
+    "where": "Middle row at the minimum window size."
+   },
+   {
+    "criterion": "C8",
+    "change": "Label the History shortcut 'All dictations' to match the collection link in Recent meetings.",
+    "where": "Recent dictations header, right side."
+   }
+  ]
+ }
+}

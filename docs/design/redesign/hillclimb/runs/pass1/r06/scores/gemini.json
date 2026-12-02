@@ -1,0 +1,116 @@
+{
+ "gates": {
+  "G1": {
+   "result": "pass",
+   "where": "Dark screenshots use near-black ground with purple-tinted dark panels; light screenshots use a soft lavender-grey canvas with crisp white panels, darker purple accent and elevated white active pills."
+  },
+  "G2": {
+   "result": "pass",
+   "where": "Wren lavender/purple is the only accent across the logo tile, active Home icon, dither band, today's sparkline bar, today's dot column and meeting sparkle icons; green appears only on the sidebar Ready dot (excluding native macOS traffic lights)."
+  },
+  "G3": {
+   "result": "pass",
+   "where": "Inter is used for headings, body and tabular figures throughout the top panel, stats row, chart header, sidebar counts and lists, with no serif fonts or monospace caps labels."
+  },
+  "G4": {
+   "result": "pass",
+   "where": "Time saved uses a thin vertical-bar sparkline and Words per day uses a round-dot matrix chart, with no solid bar charts or line charts."
+  },
+  "G5": {
+   "result": "pass",
+   "where": "Home renders in order: top panel with purple dither band (date, greeting, summary line, hotkey pill), stats row D (large Time saved with sparkline, then Speed, Day streak, Busiest hour), Words per day (header and dots only), Recent meetings, and Recent dictations."
+  },
+  "G6": {
+   "result": "pass",
+   "where": "No photo backdrops appear anywhere; the purple dither band in the top panel is the sole decoration, and the sidebar header behind the Wren logo has no starfield."
+  },
+  "G7": {
+   "result": "pass",
+   "where": "Dark/Light switch sits top-right in the fixed header strip; sidebar shows Home, Meetings (4), History (12), Dictionary (38), Stats, Settings and the Ready status at the bottom, with macOS traffic lights inside the sidebar top strip."
+  },
+  "G8": {
+   "result": "pass",
+   "where": "All four screenshots at 1200x800 and 960x640 show no clipped or overlapping text, no horizontal scrollbar, and readable contrast across every label, value and control."
+  }
+ },
+ "scores": {
+  "home": {
+   "C1": {
+    "score": 9.1,
+    "why": "In Recent dictations (1200x800, both themes), the Today group label floats roughly midway between the panel header and the first dictation row, loosening the visual grouping; in Stats Row D at 960x640, the Time saved label sits visibly above the 32px 9h 42m numeral, softening the lead-stat lockup."
+   },
+   "C2": {
+    "score": 8.9,
+    "why": "Three visible alignment and spacing nits remain: at 960x640 (both themes), the Hold fn + Control to dictate pill hangs below the greeting baseline and crowds 'about 14 minutes saved.' underneath (~6-7px gap vs ~35px above); in Stats Row D (especially at 960x640), the Time saved label rises ~10px above the top of 9h 42m and its sparkline; and in Recent dictations (1200x800), the Today label sits ~20px above the first row rather than hugging it."
+   },
+   "C3": {
+    "score": 9.2,
+    "why": "In Recent dictations (1200x800, both themes), 'Claude' renders at 12px regular weight right beside '3 min ago · 32 words' at 12.5px regular weight with a blank 12px gap instead of a middot separator, making the app name look slightly smaller and unanchored; similarly, 'Enhanced notes ready' and 'Transcript only' sit 0.5px smaller (12px) than the 12.5px meeting timestamps on the same line."
+   },
+   "C4": {
+    "score": 9.2,
+    "why": "Along the very top inside edge of the dither band's brightest peak (all four screenshots), the top 3px dither row steps down noticeably darker in dark mode and paler in light mode, reading as a faint horizontal banding rim right above the bloom; in dark mode Recent dictations (1200x800), the solid grayscale Claude icon square reads noticeably brighter and heavier than every other outline icon on screen."
+   },
+   "C5": {
+    "score": 8.8,
+    "why": "At 1200x800 (both themes), Words per day stretches into 32 rows of fine 4px dots, making columns look spindly and needle-like compared to Fulcrum, Quarra and Wren's own punchier 15-row 5px-dot view at 960x640; in the 1200x800 Time saved sparkline, the leftmost zero-day stubs and low bars sit faint and isolated after a wide gap from '2h 18m this week' and are hard to distinguish from each other at a glance."
+   },
+   "C6": {
+    "score": 9.1,
+    "why": "In both light screenshots, the Dark/Light segmented switch track blends closely into the #edecf1 canvas on its inactive Dark half, giving weak track containment beside the crisp white Light pill; secondary (--text-2) and tertiary (--text-3) greys sit slightly closer in lightness than in dark mode, softening the step between labels like 'Time saved' and context like '2h 18m this week' or 'Today'; and the 3px pale rim appears along the top edge of the violet dither peak."
+   },
+   "C7": {
+    "score": 8.8,
+    "why": "At 960x640 (both themes), the Hold fn + Control to dictate pill sits too low over the right end of 'about 14 minutes saved.', pinching vertical clearance beneath the pill while leaving generous space above it; and shrinking 9h 42m to 32px while keeping Time saved on the 24px label line leaves the lead figure looking sunk beneath its own label."
+   },
+   "C8": {
+    "score": 9,
+    "why": "Recent dictations breaks the metadata pattern established by Recent meetings (1200x800, both themes): 'Claude' is 12px with a wide blank gap and a filled grayscale square icon before 12.5px '3 min ago · 32 words', whereas Recent meetings pairs 12.5px middot-separated metadata with thin outline icons; the loose ~20px vertical gap under Today also breaks the tighter header-to-first-row rhythm of Recent meetings."
+   }
+  }
+ },
+ "fixes": {
+  "home": [
+   {
+    "criterion": "C7",
+    "change": "Raise the hotkey pill at 960x640 by ~5-6px (aligning its bottom edge near the greeting baseline instead of extending -10px below row 2) and add 2-3px top margin to the summary line so 'about 14 minutes saved.' has comfortable breathing room beneath the pill.",
+    "where": "Top panel dither band, right side above 'about 14 minutes saved.' in 960x640 dark and light views"
+   },
+   {
+    "criterion": "C5",
+    "change": "Keep Words per day dots at 5px diameter at 1200x800 with ~3px vertical dot gap (about 22-24 rows instead of 32 rows of 4px dots) so stacks read as bold, distinct round dots matching Fulcrum, Quarra and the 960x640 view.",
+    "where": "Words per day dot chart in 1200x800 dark and light views"
+   },
+   {
+    "criterion": "C2",
+    "change": "Tighten the gap between the Today day label and the first dictation row (reduce the first dictation row's top padding inside a day group or tuck Today closer to the row) so Today clearly anchors to its dictations rather than floating midway below the panel header.",
+    "where": "Recent dictations panel, between 'Recent dictations', 'Today' and the first dictation row in 1200x800 dark and light views"
+   },
+   {
+    "criterion": "C8",
+    "change": "Match the app label in Recent dictations to the 12.5px metadata scale, join it to '3 min ago · 32 words' with a middot (or give the app name slightly stronger --text-1/500 emphasis), and tone down the grayscale app icon brightness/opacity in dark mode so it sits at the same visual weight as the outline icons in Recent meetings.",
+    "where": "Recent dictations first row metadata ('Claude 3 min ago · 32 words') in 1200x800 dark and light views"
+   },
+   {
+    "criterion": "C2",
+    "change": "Tighten the gap between 'Time saved' and '2h 18m this week' (especially at 960x640, or keep the lead figure closer to 34px at 960x640) so the label does not tower ~10px above the top of 9h 42m and its sparkline.",
+    "where": "Top panel Stats Row D lead stat lockup ('9h 42m', 'Time saved / 2h 18m this week', sparkline) in 960x640 and 1200x800 views"
+   },
+   {
+    "criterion": "C6",
+    "change": "Deepen the Dark/Light switch track background and inner border slightly in light theme, and widen the tonal separation between light --text-2 and --text-3 (while keeping >=4.5:1 contrast) so secondary labels and tertiary context step apart as clearly as in dark mode.",
+    "where": "Top-right Dark/Light switch, Stats Row D labels/context, and panel notes in light theme views"
+   },
+   {
+    "criterion": "C4",
+    "change": "Reduce or remove the hard top-row falloff (easeTop) on the dither field so the brightest purple bloom meets the top 1px panel border cleanly without a visible 3px dimmer/paler stepped strip along the top edge.",
+    "where": "Top inside edge of the top panel above the brightest dither peak in all four views"
+   },
+   {
+    "criterion": "C5",
+    "change": "Slightly raise the minimum height contrast between low non-zero bars and zero-day stubs on the Time saved sparkline (or show a consistent 14-day window matching the compact rhythm) so the leftmost days read cleanly instead of trailing off into faint dots.",
+    "where": "Top panel Stats Row D lead sparkline left end in 1200x800 dark and light views"
+   }
+  ]
+ }
+}

@@ -1,0 +1,126 @@
+{
+ "gates": {
+  "G1": {
+   "result": "pass",
+   "where": "Both 1200x800 shots. The dark page is #08070a with slightly purple panels (--panel #0e0d11). Light has its own lilac-grey ground (#edecf1), near-white panels, darker text greys, a deeper accent and a redrawn pale dither."
+  },
+  "G2": {
+   "result": "pass",
+   "where": "All four shots. Lavender/purple appears on the logo, the active nav icon, the dither, today's dots, the last sparkline bar and the notes sparkle. Green is only on the Ready dot. The traffic lights are system chrome."
+  },
+  "G3": {
+   "result": "pass",
+   "where": "Greeting, stats row, panel heads and list rows in all four shots. Inter throughout, no serif and no monospace caps labels. The code sets tabular figures."
+  },
+  "G4": {
+   "result": "pass",
+   "where": "Words per day uses round dots in two-dot columns. Time saved uses a thin bar sparkline. There are no solid bar charts or line charts."
+  },
+  "G5": {
+   "result": "pass",
+   "where": "Home at 1200x800: the top panel with date, greeting, summary and hotkey over the dither, then stats row D, then Words per day with header and dots only, then Recent meetings, then Recent dictations. At 960x640 the visible order is the same. Recent dictations is below the fold there, and src/pages/Home.tsx renders it last."
+  },
+  "G6": {
+   "result": "pass",
+   "where": "All four shots. The dither band in the top panel is the only decoration. There is no photo backdrop and no starfield behind the logo."
+  },
+  "G7": {
+   "result": "pass",
+   "where": "The Dark / Light switch is at the top right. The sidebar has the traffic lights, nav with counts for Meetings, History and Dictionary, Settings at the bottom and the Ready status, at both sizes."
+  },
+  "G8": {
+   "result": "pass",
+   "where": "All four shots. No overlapping or cut-off text and no horizontal scrollbar. Content that meets the bottom window edge is normal vertical scrolling. The quietest text is still readable."
+  }
+ },
+ "scores": {
+  "home": {
+   "C1": {
+    "score": 9,
+    "why": "The greeting, 9h 42m and the chart read in a clear order. In the top panel, the brightest part of the dither sits directly above and behind the hotkey pill, so the top right competes with the greeting, most of all in dark. 9h 42m is only slightly larger than the 30 px greeting, so the lead number does not dominate the way Quarra's 56 does."
+   },
+   "C2": {
+    "score": 9.1,
+    "why": "Edges line up well: the chart and the sparkline both end at x=762, and Speed and Recent meetings both start at x=817. The remaining shortfall is in stats row D at 1200. About 105 px of empty space sits between '2h 18m this week' and the sparkline, so the sparkline looks detached from its stat. In Recent dictations, the 'Today' label and the app line are separated by a looser gap than the meetings rows use."
+   },
+   "C3": {
+    "score": 9,
+    "why": "The scale is clear and the units are quieter than the numbers. Secondary text clusters at nearly the same small size: the date, stat labels, '2h 18m this week', meeting meta and status lines are all about 12 to 13 px in similar greys. The stat labels therefore barely differ from their context line. The small stat values (141, 9, 3) are modest beside the 23,820 total in the panel below."
+   },
+   "C4": {
+    "score": 9.1,
+    "why": "Dark is restrained, with thin borders, consistent radii and an accent used sparingly. In the dark top panel, the near-white lavender core of the dither is clipped flat by the panel's top edge and is the brightest area on the page. The hotkey pill's nearly opaque dark fill cuts a hard shape out of the beam instead of sitting in it like Nightshift's glass panel."
+   },
+   "C5": {
+    "score": 8.8,
+    "why": "Today stands out in lavender and the day columns are distinct. At 1200x800 the dots are very small and about 40 rows tall, so each stack reads as a textured bar before it reads as dots, less crisp than Fulcrum's cells. The Time saved sparkline has no visible range, and it repeats nearly the same shape as Words per day just below it. At 960 it drops from 30 bars to 14 with nothing on screen to say so."
+   },
+   "C6": {
+    "score": 8.9,
+    "why": "Light is a finished theme with correct accents and clear panels. The grey dots at 47% ink look a little dusty beside the crisp black type, and the unlit grid is busy across the tall 1200x800 chart. Panel edges and shadow are very faint at the bottom of each card, so the cards have slightly less definition than Fulcrum's outlined panels."
+   },
+   "C7": {
+    "score": 8.9,
+    "why": "The layout rearranges well: the chart goes full width with larger dots and three whole meetings show. The third meeting's meta line ends at about y=631 of 640, so the window edge sits tight under it and the list looks finished at three, with no hint of the fourth meeting or Recent dictations below. The 14-bar sparkline is a short stub, and the pill covers much of the beam."
+   },
+   "C8": {
+    "score": 9.1,
+    "why": "Panel heads, links, dividers and quiet status lines share one pattern. Recent meetings puts the title first and the meta below, while Recent dictations puts the app and meta first and the text below. Its meta also separates the app name from '3 min ago' with a space only, while every other meta pair uses a middle dot. Meeting status sits on the right, and the dictation app sits on the left."
+   }
+  }
+ },
+ "fixes": {
+  "home": [
+   {
+    "criterion": "C5",
+    "change": "Make the 1200x800 chart coarser: use dots about 5 px wide with 2 px gaps, as the 960 chart already does, so there are fewer rows and each dot is visible. Keep all 30 days and the two-dot columns if they fit, otherwise use one larger dot per row.",
+    "where": "Words per day dots at 1200x800, both themes"
+   },
+   {
+    "criterion": "C5",
+    "change": "Keep the sparkline's range the same at both window sizes by fitting 30 thinner bars (2 px with a 1 px gap, 89 px wide) in the narrow window instead of cropping to 14 days. This needs the box widened from 81 px to about 89 px.",
+    "where": "Time saved sparkline at 960x640"
+   },
+   {
+    "criterion": "C1",
+    "change": "Move the brightest core of the beam left or down so it clears the pill, and lower its peak brightness by about 15% in dark, so the greeting and 9h 42m lead.",
+    "where": "Dither band, top right of the top panel"
+   },
+   {
+    "criterion": "C1",
+    "change": "Raise the 9 and 42 numerals by about 4 to 6 px in size and keep the h and m units as they are, so Time saved is clearly the largest item in the panel.",
+    "where": "Stats row D lead value at 1200x800"
+   },
+   {
+    "criterion": "C2",
+    "change": "Close the empty gap between the Time saved text and the sparkline by letting the bars start about 24 to 32 px after '2h 18m this week' and spreading the 30 bars evenly to the same right edge at x=762.",
+    "where": "Stats row D, left half, at 1200x800"
+   },
+   {
+    "criterion": "C3",
+    "change": "Separate the two small lines by tone: keep 'Time saved' at the secondary text colour with weight 500 and leave '2h 18m this week' at the quieter regular weight. Raise the 141, 9 and 3 values by about 2 px.",
+    "where": "Stats row D labels and small stat values"
+   },
+   {
+    "criterion": "C4",
+    "change": "Lower the pill's dark fill from 90% to about 78% opacity with a stronger blur, so some beam colour shows through while its text stays at 4.5:1 or better.",
+    "where": "Hotkey pill in the dark top panel"
+   },
+   {
+    "criterion": "C6",
+    "change": "Darken the lit grey dots slightly (about 55% ink) and lighten the unlit dots (about 4.5% ink), so the data separates from the grid. Strengthen the light panel border a little.",
+    "where": "Words per day chart and panel edges, light theme"
+   },
+   {
+    "criterion": "C7",
+    "change": "Recover about 16 to 20 px of height above the meetings, for example from the chart's plot and the top band, so the top of the fourth meeting's title shows and signals that the page scrolls.",
+    "where": "Bottom edge of the 960x640 window"
+   },
+   {
+    "criterion": "C8",
+    "change": "Put a middle dot between the app name and '3 min ago', matching the separator already used between '3 min ago' and '32 words' and in the meeting rows.",
+    "where": "Recent dictations meta line"
+   }
+  ]
+ }
+}

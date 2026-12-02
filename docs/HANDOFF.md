@@ -1,5 +1,19 @@
 # Wren — handoff and decision log
 
+## C2 build done, hill climb paused after pass 1 round 6 (2026-12-02, afternoon)
+
+- **Branch:** `redesign/c2-build`. Nothing pushed, merged or released. The installed Wren is untouched.
+- **Done:** tickets 01 to 14 and the Windows half of 15, the code review and its fixes, and hill climb pass 1
+  rounds 0 to 6. Home went from 8.1167 to 8.9458. Round 4 was reverted.
+- **Read first:** `docs/design/redesign/hillclimb/MORNING.md` (scores, open questions, what is below standard), then
+  `hillclimb/decisions.tsv` and `HILLCLIMB.md`.
+- **His rules now:** don't revert a lower round unless he says so, and builders run at high effort. Council unchanged.
+- **Not done:** pass 2, the Mac half of ticket 15, and the SPEC/DECISIONS update for where Home left the mock-up.
+- **Costly to rediscover:** `hillclimb/collect.mjs` copies judge answers from the session transcript. Pass the exact
+  average to `score.mjs`, because two decimals can flip keep and revert. Merging two branches that both append to
+  `scripts/unit-tests.mjs` can drop a closing line.
+- **Next step:** Maximilian answers the open questions and says: more pass 1 rounds, or pass 2.
+
 ## Redesign: hill climb set up, not run (2026-12-02, late)
 
 - **Written.**
