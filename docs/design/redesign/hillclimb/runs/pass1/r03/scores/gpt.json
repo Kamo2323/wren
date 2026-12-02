@@ -1,0 +1,111 @@
+{
+ "gates": {
+  "G1": {
+   "result": "pass",
+   "where": "All four screenshots. Dark has near-black chrome and purple-tinted panels. Light has pale panels, a grey canvas and its own border treatment."
+  },
+  "G2": {
+   "result": "pass",
+   "where": "In Wren's UI, the logo, dither band and chart highlights use purple. Green marks Ready. The upper-left traffic lights represent standard Mac window controls."
+  },
+  "G3": {
+   "result": "pass",
+   "where": "The greeting, stats, card headers and list rows use Inter. The main figures use tabular numbers."
+  },
+  "G4": {
+   "result": "pass",
+   "where": "Words per day uses round dots. Time saved uses a thin sparkline."
+  },
+  "G5": {
+   "result": "pass",
+   "where": "The top panel has the date, greeting, summary and hotkey over the purple dither band. Stats row D leads with Time saved and its sparkline. Words per day contains its header and dots, with Recent meetings beside it at 1200 × 800 and below it at 960 × 640. Recent dictations follows in the page layout."
+  },
+  "G6": {
+   "result": "pass",
+   "where": "The dither band is confined to the greeting panel. The page and sidebar use plain backgrounds."
+  },
+  "G7": {
+   "result": "pass",
+   "where": "Dark / Light stays at the upper right. The sidebar contains the navigation counts and Mac traffic lights, with Settings and Ready at the bottom."
+  },
+  "G8": {
+   "result": "pass",
+   "where": "Both widths show legible text and panels within the horizontal bounds. Lower rows continue below the viewport in the vertically scrolling page."
+  }
+ },
+ "scores": {
+  "home": {
+   "C1": {
+    "score": 8.9,
+    "why": "The bright dither crest pulls attention away from the greeting and Time saved figure, especially in the 960 × 640 dark screenshot."
+   },
+   "C2": {
+    "score": 9.1,
+    "why": "At 1200 × 800, the gaps across Speed, Day streak and Busiest hour are much wider than the gaps within Time saved. The small stats read as scattered despite their aligned baselines."
+   },
+   "C3": {
+    "score": 9,
+    "why": "At 960 × 640, the small muted hour and minute units in the Time saved figure are easy to miss beside the larger digits."
+   },
+   "C4": {
+    "score": 9,
+    "why": "The top panel's dither begins at a visible vertical seam, most apparent beside the greeting at 960 × 640 in dark mode."
+   },
+   "C5": {
+    "score": 8.7,
+    "why": "Today is clear, but in the 1200 × 800 chart the full-height grid and evenly pitched dot pairs make it harder to distinguish neighboring days."
+   },
+   "C6": {
+    "score": 8.9,
+    "why": "The light theme has clear panel edges and readable text, but the pale grey historical dots in Words per day lose definition against the panel at 1200 × 800."
+   },
+   "C7": {
+    "score": 8.6,
+    "why": "At 960 × 640 the chart stacks cleanly, but Recent meetings shows only two rows in the initial viewport, and reaching Recent dictations requires scrolling past the remaining rows."
+   },
+   "C8": {
+    "score": 9.5,
+    "why": "Panel insets, header weights, row dividers, rounded chips and navigation links follow a consistent pattern across Home."
+   }
+  }
+ },
+ "fixes": {
+  "home": [
+   {
+    "criterion": "C1",
+    "change": "Dim the brightest part of the dither band so the greeting leads in dark mode.",
+    "where": "Top panel, especially at 960 × 640"
+   },
+   {
+    "criterion": "C2",
+    "change": "Give the three small stats equal-width columns with a common inset.",
+    "where": "Stats row at 1200 × 800"
+   },
+   {
+    "criterion": "C3",
+    "change": "Use the secondary text colour for the hour and minute units.",
+    "where": "Time saved lead figure"
+   },
+   {
+    "criterion": "C4",
+    "change": "Fade the first few columns of dither dots into the panel background.",
+    "where": "Left edge of the dither band"
+   },
+   {
+    "criterion": "C5",
+    "change": "Increase the horizontal gap between days relative to the gap within each dot pair.",
+    "where": "Words per day plot at 1200 × 800"
+   },
+   {
+    "criterion": "C6",
+    "change": "Darken the filled historical dots by one neutral step.",
+    "where": "Words per day plot in Light"
+   },
+   {
+    "criterion": "C7",
+    "change": "Arrange the four meeting previews in a two-by-two grid at the narrow breakpoint.",
+    "where": "Recent meetings at 960 × 640"
+   }
+  ]
+ }
+}

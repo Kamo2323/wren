@@ -1,0 +1,111 @@
+{
+ "gates": {
+  "G1": {
+   "result": "pass",
+   "where": "Dark screenshots (home-dark-1200x800.png, home-dark-960x640.png) use near-black #08070a canvas with slightly purple-tinted #0e0d11 panels; light screenshots (home-light-1200x800.png, home-light-960x640.png) use a distinct #edecf1 canvas, #fcfbfd panels, pure white active pills, and light-tuned purple tokens."
+  },
+  "G2": {
+   "result": "pass",
+   "where": "Across all four screenshots, Wren's lavender/purple is the only accent (logo tile, active Home icon, dither band, today's sparkline bar, today's dot column, Enhanced notes ready sparkle), green appears only on the sidebar Ready dot, and the Claude app icon in Recent dictations is grayscale."
+  },
+  "G3": {
+   "result": "pass",
+   "where": "Inter is used for all headings, body copy, labels, and keycaps with tabular numerals on stats, counts, and times; there is no serif type and no monospace caps labels anywhere on screen."
+  },
+  "G4": {
+   "result": "pass",
+   "where": "Words per day uses a round-dot matrix chart and Time saved uses a thin vertical bar sparkline; no solid bar charts or line charts appear."
+  },
+  "G5": {
+   "result": "pass",
+   "where": "Home shows, in order: the top panel with the purple dither band (date, Good morning greeting, summary line, Hold fn + Control to dictate pill), stats row D (9h 42m Time saved lead with context and sparkline, then Speed, Day streak, and Busiest hour beside it), Words per day holding only its header and dots, Recent meetings, and Recent dictations."
+  },
+  "G6": {
+   "result": "pass",
+   "where": "No photo backdrops appear anywhere; the purple dither band in the top panel is the only decoration, and the area behind the Wren logo in the top-left sidebar is plain with no starfield."
+  },
+  "G7": {
+   "result": "pass",
+   "where": "The Dark / Light pill switch is visible in the top-right strip on all four screenshots; the sidebar shows Home, Meetings (4), History (12), Dictionary (38), Stats, Settings at the bottom, the Ready status below it, and the three Mac traffic lights in the sidebar's top strip."
+  },
+  "G8": {
+   "result": "pass",
+   "where": "No text or panel is clipped, overlapping, or cut off at 1200x800 or 960x640 (including large-v3-turbo on GPU in the narrow sidebar and the two meeting rows above the 640px fold), no horizontal scrollbar appears, and all text passes 4.5:1 contrast in both themes."
+  }
+ },
+ "scores": {
+  "home": {
+   "C1": {
+    "score": 8.8,
+    "why": "In the top panel across all four screenshots, the dither band's bright top-center peak (#bcb3ff in dark, #7f6aea in light) starts abruptly above the end of 'Maximilian' and pulls attention away from the greeting and '9h 42m' (most noticeably at 960x640 where it sits squeezed between 'Maximilian' and the hotkey pill). In stats row D, the wide 10px gap between '9h' and '42m' slightly loosens the lead numeral's visual punch."
+   },
+   "C2": {
+    "score": 9,
+    "why": "Left/right edges, equal side-by-side panel heights, and header/stat baselines are dialed in at 1200x800, but three spacing nits hold it below 9.5: (1) inside stats row D, the 10px gap between '9h' and '42m' does not tighten at 960x640, leaving it nearly equal to the 12px gap separating '42m' from 'Time saved'; (2) at 960x640 in Recent meetings, moving status chips left beside the date/duration staggers them across rows while avatars stay right-aligned; (3) at 960x640, the greeting band's 14px bottom padding under the wrapped summary line is slightly tighter than its 16px top padding."
+   },
+   "C3": {
+    "score": 9.1,
+    "why": "Inter sizing, optical margin pulls, tabular figures, and line wrapping are sharp, but the 10px part spacing inside '9h 42m' in stats row D separates the hours and minutes too far (especially at 32px in 960x640), and the summary line's ending ('about 14 minutes saved.') sits over dither pixels at 1200x800 while leaving '14 minutes' unemphasized beside bolded '1,160 words' and '23 dictations'."
+   },
+   "C4": {
+    "score": 8.8,
+    "why": "Dark mode hits T3 Code's near-black restraint and strict single-accent discipline, but the top panel's dither band fades in too steeply along its left edge above 'Maximilian' (fadeIn 0.41 to 0.54) and concentrates a bright hotspot at the top-center border instead of sweeping smoothly, and light-mode panel borders (rgba(30,18,56,0.14)) read slightly heavier than dark mode's hairlines."
+   },
+   "C5": {
+    "score": 8.7,
+    "why": "In both light-theme screenshots, historical grey dots in Words per day and grey bars in the Time saved sparkline (rgba(30,18,56,0.36)) sit at 2.29:1 contrast against #fcfbfd (vs 3.13:1 in dark) and zero-day sparkline stubs nearly disappear. At 960x640, Words per day drops to 12 rows, flattening small-day differences into identical single-row pairs, and the 14-day sparkline beside '2h 18m this week' opens on a faint zero-day stub with no visual cue that its window is 14 days."
+   },
+   "C6": {
+    "score": 8.5,
+    "why": "Light mode is a distinct, well-structured theme, but three details keep it shy of Fulcrum's panel finish: historical dots and sparkline bars read pale at 2.29:1 contrast on #fcfbfd, panel borders (14% dark lavender) feel slightly heavier on the #edecf1 canvas than Fulcrum's delicate white card edges, and the top-center purple dither peak feels heavy against the light panel (running behind the left side of the hotkey pill at 960x640)."
+   },
+   "C7": {
+    "score": 8.6,
+    "why": "The 960x640 reflow stacks cleanly with nothing clipped or truncated, but Recent meetings breaks its right-aligned column by pulling status chips inline next to the timestamp while keeping participant avatars at the far right edge, '9h 42m' keeps its desktop 10px internal gap right next to a narrowed 12px gap to 'Time saved', and the greeting band's dither peak sits tightly wedged between 'Maximilian' and the hotkey pill with snug 14px bottom padding."
+   },
+   "C8": {
+    "score": 8.9,
+    "why": "Panels, headers, and list dividers share one tight system, with a few small discrepancies: in light mode, the active Home sidebar pill has no 1px border while the active Light switch pill has one; chips split between outline-only in Recent meetings and fill-only on the Claude badge in Recent dictations; and at 960x640, Recent meetings shifts its status chips left and reduces its panel header height from 56px to 52px while Words per day stays 56px."
+   }
+  }
+ },
+ "fixes": {
+  "home": [
+   {
+    "criterion": "C4",
+    "change": "Widen the dither band's left fade-in slope (start around 0.28-0.30 instead of 0.41) and spread its bright core slightly wider and rightward so the left boundary melts smoothly instead of cutting vertically above 'Maximilian', and ease the top ramp step slightly in light mode.",
+    "where": "Top greeting panel dither band in all four screenshots (src/lib/dither.ts HOME_GLOW and light RAMP)"
+   },
+   {
+    "criterion": "C2",
+    "change": "Tighten the gap between compound lead-stat parts (.statrow__lead .statrow__part + .statrow__part) from 10px to 6px at 1200x800 and 5px at 960x640 so '9h 42m' locks together as one figure clearly separated from 'Time saved'.",
+    "where": "Stats row D lead numeral '9h 42m' in both themes and both window sizes (src/styles/components.css)"
+   },
+   {
+    "criterion": "C5",
+    "change": "Darken light-theme --dot-on and --spark from rgba(30, 18, 56, 0.36) to ~rgba(30, 18, 56, 0.46) (around 3.1:1 contrast on #fcfbfd) so historical dot stacks, sparkline bars, and zero-day stubs match dark mode's crisp legibility.",
+    "where": "Words per day dot chart and Time saved sparkline in home-light-1200x800.png and home-light-960x640.png (src/styles/tokens.css)"
+   },
+   {
+    "criterion": "C6",
+    "change": "Lighten light-theme --panel-line from rgba(30, 18, 56, 0.14) to ~rgba(30, 18, 56, 0.10) paired with a subtle 0 1px 3px rgba(24, 14, 48, 0.04) shadow for a lighter Fulcrum-grade card outline, and add a matching inset 1px var(--line) border to light .nav-item.is-active.",
+    "where": "All panels and the active Home sidebar item in home-light-1200x800.png and home-light-960x640.png (src/styles/tokens.css, src/styles/frame.css)"
+   },
+   {
+    "criterion": "C7",
+    "change": "Keep .home-meetings .row__meta-aside right-aligned (margin-left: auto) at 960x640 instead of pulling it to margin-left: 4px, so status chips align cleanly beneath the right-aligned avatars and 'All meetings >' just as they do at 1200x800.",
+    "where": "Recent meetings rows in home-dark-960x640.png and home-light-960x640.png (src/styles/pages/home.css)"
+   },
+   {
+    "criterion": "C7",
+    "change": "Match .home-top__band bottom padding to its 16px top padding at 960x640 so the wrapped summary line has balanced air above the stats row divider, and align Words per day and Recent meetings panel header heights at 960x640.",
+    "where": "Top greeting panel and Words per day / Recent meetings headers in home-dark-960x640.png and home-light-960x640.png (src/styles/pages/home.css)"
+   },
+   {
+    "criterion": "C8",
+    "change": "Add a subtle inset 1px var(--row-line) hairline to .chip--app (or align its border treatment with the status chips in Recent meetings) so pills across Home share one consistent finish.",
+    "where": "Claude app chip in Recent dictations in home-dark-1200x800.png and home-light-1200x800.png (src/styles/components.css)"
+   }
+  ]
+ }
+}
