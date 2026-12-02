@@ -1,0 +1,451 @@
+{
+ "titles": [
+  {
+   "i": 0,
+   "th": "dark",
+   "w": 960,
+   "len": 22,
+   "long": false,
+   "cut": false,
+   "sideways": false,
+   "worst": 16.48
+  },
+  {
+   "i": 1,
+   "th": "dark",
+   "w": 960,
+   "len": 38,
+   "long": true,
+   "cut": false,
+   "sideways": false,
+   "worst": 16.48
+  },
+  {
+   "i": 2,
+   "th": "dark",
+   "w": 960,
+   "len": 41,
+   "long": true,
+   "cut": false,
+   "sideways": false,
+   "worst": 16.48
+  },
+  {
+   "i": 3,
+   "th": "dark",
+   "w": 960,
+   "len": 58,
+   "long": true,
+   "cut": false,
+   "sideways": false,
+   "worst": 16.48
+  },
+  {
+   "i": 4,
+   "th": "dark",
+   "w": 960,
+   "len": 90,
+   "long": true,
+   "cut": false,
+   "sideways": false,
+   "worst": 16.48
+  },
+  {
+   "i": 5,
+   "th": "dark",
+   "w": 960,
+   "len": 154,
+   "long": true,
+   "cut": true,
+   "sideways": false,
+   "worst": 16.48
+  },
+  {
+   "i": 6,
+   "th": "dark",
+   "w": 960,
+   "len": 93,
+   "long": true,
+   "cut": false,
+   "sideways": false,
+   "worst": 16.48
+  },
+  {
+   "i": 0,
+   "th": "light",
+   "w": 960,
+   "len": 22,
+   "long": false,
+   "cut": false,
+   "sideways": false,
+   "worst": 17.76
+  },
+  {
+   "i": 1,
+   "th": "light",
+   "w": 960,
+   "len": 38,
+   "long": true,
+   "cut": false,
+   "sideways": false,
+   "worst": 17.76
+  },
+  {
+   "i": 2,
+   "th": "light",
+   "w": 960,
+   "len": 41,
+   "long": true,
+   "cut": false,
+   "sideways": false,
+   "worst": 17.76
+  },
+  {
+   "i": 3,
+   "th": "light",
+   "w": 960,
+   "len": 58,
+   "long": true,
+   "cut": false,
+   "sideways": false,
+   "worst": 17.76
+  },
+  {
+   "i": 4,
+   "th": "light",
+   "w": 960,
+   "len": 90,
+   "long": true,
+   "cut": false,
+   "sideways": false,
+   "worst": 17.76
+  },
+  {
+   "i": 5,
+   "th": "light",
+   "w": 960,
+   "len": 154,
+   "long": true,
+   "cut": true,
+   "sideways": false,
+   "worst": 17.76
+  },
+  {
+   "i": 6,
+   "th": "light",
+   "w": 960,
+   "len": 93,
+   "long": true,
+   "cut": false,
+   "sideways": false,
+   "worst": 17.76
+  },
+  {
+   "i": 0,
+   "th": "dark",
+   "w": 1200,
+   "len": 22,
+   "long": false,
+   "cut": false,
+   "sideways": false,
+   "worst": 16.48
+  },
+  {
+   "i": 1,
+   "th": "dark",
+   "w": 1200,
+   "len": 38,
+   "long": true,
+   "cut": false,
+   "sideways": false,
+   "worst": 16.48
+  },
+  {
+   "i": 2,
+   "th": "dark",
+   "w": 1200,
+   "len": 41,
+   "long": true,
+   "cut": false,
+   "sideways": false,
+   "worst": 16.48
+  },
+  {
+   "i": 3,
+   "th": "dark",
+   "w": 1200,
+   "len": 58,
+   "long": true,
+   "cut": false,
+   "sideways": false,
+   "worst": 16.48
+  },
+  {
+   "i": 4,
+   "th": "dark",
+   "w": 1200,
+   "len": 90,
+   "long": true,
+   "cut": false,
+   "sideways": false,
+   "worst": 16.48
+  },
+  {
+   "i": 5,
+   "th": "dark",
+   "w": 1200,
+   "len": 154,
+   "long": true,
+   "cut": true,
+   "sideways": false,
+   "worst": 16.48
+  },
+  {
+   "i": 6,
+   "th": "dark",
+   "w": 1200,
+   "len": 93,
+   "long": true,
+   "cut": false,
+   "sideways": false,
+   "worst": 16.48
+  },
+  {
+   "i": 0,
+   "th": "light",
+   "w": 1200,
+   "len": 22,
+   "long": false,
+   "cut": false,
+   "sideways": false,
+   "worst": 17.76
+  },
+  {
+   "i": 1,
+   "th": "light",
+   "w": 1200,
+   "len": 38,
+   "long": true,
+   "cut": false,
+   "sideways": false,
+   "worst": 17.76
+  },
+  {
+   "i": 2,
+   "th": "light",
+   "w": 1200,
+   "len": 41,
+   "long": true,
+   "cut": false,
+   "sideways": false,
+   "worst": 17.76
+  },
+  {
+   "i": 3,
+   "th": "light",
+   "w": 1200,
+   "len": 58,
+   "long": true,
+   "cut": false,
+   "sideways": false,
+   "worst": 17.76
+  },
+  {
+   "i": 4,
+   "th": "light",
+   "w": 1200,
+   "len": 90,
+   "long": true,
+   "cut": false,
+   "sideways": false,
+   "worst": 17.76
+  },
+  {
+   "i": 5,
+   "th": "light",
+   "w": 1200,
+   "len": 154,
+   "long": true,
+   "cut": true,
+   "sideways": false,
+   "worst": 17.76
+  },
+  {
+   "i": 6,
+   "th": "light",
+   "w": 1200,
+   "len": 93,
+   "long": true,
+   "cut": false,
+   "sideways": false,
+   "worst": 17.76
+  },
+  {
+   "i": 0,
+   "th": "dark",
+   "w": 1800,
+   "len": 22,
+   "long": false,
+   "cut": false,
+   "sideways": false,
+   "worst": 16.48
+  },
+  {
+   "i": 1,
+   "th": "dark",
+   "w": 1800,
+   "len": 38,
+   "long": false,
+   "cut": false,
+   "sideways": false,
+   "worst": 16.48
+  },
+  {
+   "i": 2,
+   "th": "dark",
+   "w": 1800,
+   "len": 41,
+   "long": false,
+   "cut": false,
+   "sideways": false,
+   "worst": 16.48
+  },
+  {
+   "i": 3,
+   "th": "dark",
+   "w": 1800,
+   "len": 58,
+   "long": true,
+   "cut": false,
+   "sideways": false,
+   "worst": 16.48
+  },
+  {
+   "i": 4,
+   "th": "dark",
+   "w": 1800,
+   "len": 90,
+   "long": true,
+   "cut": false,
+   "sideways": false,
+   "worst": 16.48
+  },
+  {
+   "i": 5,
+   "th": "dark",
+   "w": 1800,
+   "len": 154,
+   "long": true,
+   "cut": false,
+   "sideways": false,
+   "worst": 16.48
+  },
+  {
+   "i": 6,
+   "th": "dark",
+   "w": 1800,
+   "len": 93,
+   "long": true,
+   "cut": false,
+   "sideways": false,
+   "worst": 16.48
+  },
+  {
+   "i": 0,
+   "th": "light",
+   "w": 1800,
+   "len": 22,
+   "long": false,
+   "cut": false,
+   "sideways": false,
+   "worst": 17.76
+  },
+  {
+   "i": 1,
+   "th": "light",
+   "w": 1800,
+   "len": 38,
+   "long": false,
+   "cut": false,
+   "sideways": false,
+   "worst": 17.76
+  },
+  {
+   "i": 2,
+   "th": "light",
+   "w": 1800,
+   "len": 41,
+   "long": false,
+   "cut": false,
+   "sideways": false,
+   "worst": 17.76
+  },
+  {
+   "i": 3,
+   "th": "light",
+   "w": 1800,
+   "len": 58,
+   "long": true,
+   "cut": false,
+   "sideways": false,
+   "worst": 17.76
+  },
+  {
+   "i": 4,
+   "th": "light",
+   "w": 1800,
+   "len": 90,
+   "long": true,
+   "cut": false,
+   "sideways": false,
+   "worst": 17.76
+  },
+  {
+   "i": 5,
+   "th": "light",
+   "w": 1800,
+   "len": 154,
+   "long": true,
+   "cut": false,
+   "sideways": false,
+   "worst": 17.76
+  },
+  {
+   "i": 6,
+   "th": "light",
+   "w": 1800,
+   "len": 93,
+   "long": true,
+   "cut": false,
+   "sideways": false,
+   "worst": 17.76
+  }
+ ],
+ "audio": {
+  "meeting": {
+   "t": 1.27,
+   "d": 6.5,
+   "paused": false,
+   "err": null
+  },
+  "meetingStopButtons": 1,
+  "meetingAfterStop": {
+   "t": 1.28,
+   "d": 6.5,
+   "paused": true,
+   "err": null
+  },
+  "historyButtons": [
+   "Play recording",
+   "Play recording",
+   "Play recording"
+  ],
+  "history": {
+   "t": 1.43,
+   "d": 4.37,
+   "paused": false,
+   "err": null
+  }
+ },
+ "errors": []
+}

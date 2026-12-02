@@ -15,7 +15,8 @@
       session.log
   - The test Wren runs with WREN_HOME = -TestHome (never Maximilian's data), WREN_RUNTIME_ROOT = the installed
     engine, WREN_SIDECAR_DIR = this checkout's sidecar, WREN_TEST_AUDIO = a test WAV (never the microphone)
-    and WebView2's DevTools port -Port.
+    and WebView2's DevTools port -Port. -RealMic leaves WREN_TEST_AUDIO out, for Maximilian's own dictations.
+    On Windows a test Wren still reads the real Claude key, so ending a meeting sends its transcript to Claude.
   - Always, in finally: the test Wren quit (killed if it won't), the lock removed, the installed Wren started
     again if it was running. A session ends by itself after -MaxMinutes.
   Close the test window and relaunch through `launch` to check a fresh launch; `wren.exe --quit` (same env) quits it.
@@ -28,7 +29,8 @@ param(
     [Parameter(Mandatory = $true)][string]$TestHome,
     [string]$Ctl = '',
     [int]$Port = 9355,
-    [int]$MaxMinutes = 150
+    [int]$MaxMinutes = 150,
+    [switch]$RealMic
 )
 $ErrorActionPreference = 'Stop'
 $repo = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
@@ -50,7 +52,8 @@ function New-WrenInfo([string]$Arguments) {
     $psi.EnvironmentVariables['WREN_HOME'] = $TestHome
     $psi.EnvironmentVariables['WREN_RUNTIME_ROOT'] = (Join-Path $env:LOCALAPPDATA 'Wren')
     $psi.EnvironmentVariables['WREN_SIDECAR_DIR'] = (Join-Path $repo 'sidecar')
-    $psi.EnvironmentVariables['WREN_TEST_AUDIO'] = (Join-Path $repo 'src-tauri\tests\fixtures\weather.wav')
+    if ($RealMic) { $psi.EnvironmentVariables.Remove('WREN_TEST_AUDIO') }
+    else { $psi.EnvironmentVariables['WREN_TEST_AUDIO'] = (Join-Path $repo 'src-tauri\tests\fixtures\weather.wav') }
     $psi.EnvironmentVariables['WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS'] = "--remote-debugging-port=$Port"
     return $psi
 }

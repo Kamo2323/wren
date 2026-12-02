@@ -82,7 +82,7 @@ approved pass 1 images in all six rounds. It didn't rerun builds or tests. Its f
 2. **The test-limit list was incomplete.** Round 2 also lets Stats dots shrink to 2 px. Round 5 replaced the "In short" panel-edge check with a
    prose-edge check.
 3. **The long-title check only tests that the title is detected.** It doesn't measure contrast or how much of the band is left. One long title was
-   looked at by eye, in both themes at both sizes. A title that reaches the far right hides most of the band. Open.
+   looked at by eye, in both themes at both sizes. A title that reaches the far right hides most of the band. Contrast since measured in the real app, worst 16.48:1 (`../after-hillclimb/REAL-APP-TEST.md`). The check itself is unchanged.
 4. **Changes this report left out.** Meetings shows note readiness and refreshes when Claude finishes. The whole typing-speed pill focuses the
    number. The notes editor keeps the typed line above the fade. Time of day's last "12 am" tick sits under the 11 pm column.
 5. **"Judge variation" was overstated.** One identical page shows that judges can vary, not how much of the round's drop that explains. Every
