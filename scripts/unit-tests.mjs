@@ -2,7 +2,7 @@
 // directly:  node scripts/unit-tests.mjs   (exit code 1 on any failure)
 import assert from "node:assert/strict";
 import { dayWpm } from "../src/lib/chart.ts";
-import { dayTicks, hourShare, hourSpan, HOUR_TICKS, speedReference, speedTrend, todaySavedMs, weekDays } from "../src/lib/statsView.ts";
+import { dailyAverage, dailyNote, dayTicks, hourShare, hourSpan, HOUR_TICKS, speedReference, speedScale, speedTrend, todaySavedMs, weekDays, wordsScale } from "../src/lib/statsView.ts";
 import { replaceWord, wordCount, markMatches } from "../src/lib/text.ts";
 import { copyTextWith } from "../src/lib/copy.ts";
 import { appName, chartDay, computeTimeSavedMs, dayLabel, formatBytes, formatClock, formatSavedShort, hourLabel, whenLabel } from "../src/lib/format.ts";
@@ -608,7 +608,7 @@ test("Stats: the busiest hour is 3 pm with the mock-up's 13 % share; none before
   assert.equal(hourShare(s.hourly, null), 0);
   assert.equal(hourShare(Array(24).fill(0), 15), 0);
 });
-test("Stats: labels under the dots: first, middle and today over 30 days, every weekday over 7, three hours of the day", () => {
+test("Stats: labels under the dots: first, middle and today over 30 days, every weekday over 7, midnight to midnight for the hours", () => {
   const daily = c2Stats(C2_NOW).daily;
   assert.deepEqual(dayTicks(daily), [
     { index: 0, text: "3 Nov" },
@@ -619,10 +619,27 @@ test("Stats: labels under the dots: first, middle and today over 30 days, every 
   assert.deepEqual(dayTicks(daily.slice(-1)), [{ index: 0, text: "Today" }]);
   assert.deepEqual(dayTicks([]), []);
   assert.deepEqual(HOUR_TICKS, [
+    { index: 0, text: "12 am" },
     { index: 6, text: "6 am" },
     { index: 12, text: "12 pm" },
     { index: 18, text: "6 pm" },
+    { index: 23, text: "12 am" },
   ]);
+});
+test("Stats: Words per day's head gives the average, and its note the range, the total and the days used", () => {
+  assert.equal(dailyAverage(23820, 30), "794");
+  assert.equal(dailyAverage(0, 7), "0");
+  assert.equal(dailyAverage(0, 0), "0");
+  assert.equal(dailyAverage(3, 30), "Under 1");
+  assert.equal(dailyNote("30", 23820, 26), "Last 30 days · 23,820 words on 26 days");
+  assert.equal(dailyNote("7", 1, 1), "Last 7 days · 1 word on 1 day");
+  assert.equal(dailyNote("7", 0, 0), "Last 7 days · no words");
+});
+test("Stats: the scale labels are each chart's best value and its real start, and keep their lines with nothing to show", () => {
+  assert.deepEqual(wordsScale([0, 1620, 40]), { top: "1,620 words", base: "0" });
+  assert.deepEqual(wordsScale([0, 0]), { top: "\u00a0", base: "0" });
+  assert.deepEqual(speedScale(speedTrend(c2Stats(C2_NOW).daily)), { top: "146 wpm", base: "115 wpm" });
+  assert.deepEqual(speedScale(speedTrend([])), { top: "\u00a0", base: "0 wpm" });
 });
 test("Stats: the speed chart's line is the typing speed when it's inside the chart, else the all-time average, else none", () => {
   const day = (wpm) => ({ date: "2026-12-02", words: wpm, speakingMs: 60_000 });
