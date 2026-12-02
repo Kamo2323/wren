@@ -631,6 +631,44 @@ check("…and go to the browser instead", (await page.evaluate(() => window.__wr
   const box = await actions.getByRole("button", { name: "Share" }).boundingBox();
   check("Share anchors the menu at the Share button and sets the subject",
     share.subject === "Weekly sync with Sarah" && Math.abs(share.rect[0] - box.x) < 1 && Math.abs(share.rect[1] - box.y) < 1, JSON.stringify(share.rect));
+  // The narrow window: PDF and Word sit in one labelled Export menu that works from the keyboard.
+  const size = page.viewportSize();
+  await page.setViewportSize({ width: 960, height: 640 });
+  check("notes toolbar at 960: Copy, Share, Export, Regenerate",
+    (await actions.getByRole("button").allTextContents()).map((t) => t.trim()).join("|") === "Copy|Share|Export|Regenerate");
+  const exportBtn = actions.getByRole("button", { name: "Export" });
+  const focused = () => page.evaluate(() => document.activeElement?.textContent);
+  await actions.locator(".enh-export > button:enabled").waitFor(); // Share's export has finished
+  await exportBtn.focus();
+  await page.keyboard.press("Enter");
+  await page.getByRole("menuitem", { name: "Save as PDF" }).waitFor();
+  const first = await focused();
+  await page.keyboard.press("ArrowDown");
+  const second = await focused();
+  await page.keyboard.press("Escape");
+  check("Export menu: opens on its first item, arrows move, Escape returns to the button",
+    first === "Save as PDF" && second === "Save as Word document" && (await focused()) === "Export" && (await page.getByRole("menu").count()) === 0,
+    JSON.stringify([first, second, await focused()]));
+  await page.evaluate(() => (window.__wrenExport = undefined));
+  await exportBtn.click();
+  await page.getByRole("menuitem", { name: "Save as Word document" }).click();
+  await page.waitForFunction(() => window.__wrenExport?.kind === "docx", null, { timeout: 10000 });
+  check("Export menu: Word saves the same .docx", (await lastExport()).name === word.name);
+  // The meeting's title and every tab's text start at one x, at both sizes.
+  const edges = [];
+  for (const [w, h] of [[960, 640], [1200, 800]]) {
+    await page.setViewportSize({ width: w, height: h });
+    for (const [tab, sel] of [["My notes", ".notes-editor"], ["Transcript", ".tline__text"], ["Enhanced", ".md h2"]]) {
+      await page.getByRole("tab", { name: tab }).click();
+      await page.waitForSelector(sel);
+      edges.push(await page.evaluate((s) => {
+        const x = (q) => document.querySelector(q).getBoundingClientRect().left;
+        return Math.abs(x(s) - x(".mh-title-text"));
+      }, sel));
+    }
+  }
+  check("the open meeting's title and all three tabs' text share one left edge", edges.every((d) => d < 0.5), JSON.stringify(edges));
+  await page.setViewportSize(size);
   await openSync("?platform=windows");
 }
 check("enhanced footer shows model, tokens and cost", /Claude Opus 5\.5 · [\d.]+k tokens · ~\$\d+\.\d\d/.test((await page.locator(".enh-footer").textContent()) ?? ""));
