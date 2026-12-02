@@ -125,8 +125,16 @@
 .home-meetings .row {
   padding-block: 8px 9px;
 }
+/* The last row's chip ends 20 px above the panel's edge, level with Words per day's last row of dots. */
+.home-meetings .panel__body {
+  padding-bottom: 11px;
+}
+/* A status is an outline and its text: no fill, so the titles lead. */
+.home-meetings .chip {
+  background: none;
+}
 
-/* The meeting's title leads: a grey chip, with the lavender only in its small sparkle. */
+/* The lavender is only in its small sparkle. */
 .home-notes > svg {
   color: var(--accent-text);
 }
@@ -141,25 +149,39 @@
   padding: 8px 12px 0;
 }
 
-/* ---------- narrow window (960 × 640): the mock-up's own sizes ---------- */
+/* ---------- narrow window (960 × 640): the mock-up's own sizes, tightened so that two whole meeting rows show ---------- */
 @container main (max-width: 820px) {
+  .page--home {
+    --gap: 12px;
+  }
   .home-top__band {
-    min-height: 124px;
-    padding: 20px var(--panel-x) 22px;
+    min-height: 110px;
+    padding: 16px var(--panel-x) 14px;
+  }
+  .home-top__date {
+    margin-bottom: 6px;
   }
   .home-top__title {
     font-size: 26px;
   }
   .home-top__sub {
+    margin-top: 6px;
     font-size: 13.5px;
   }
   .home-row {
     grid-template-columns: minmax(0, 1fr);
   }
-  /* 12 rows of dots, so the second meeting's title fits above the 640 px window's bottom edge too */
+  /* 12 rows of dots */
   .home-chart .dotchart__plot,
   .home-chart__wait {
     min-height: 108px;
+  }
+  .home-meetings .panel__head {
+    min-height: 52px;
+    padding-bottom: 8px;
+  }
+  .home-meetings .row {
+    padding-block: 7px 8px;
   }
   /* The wide row keeps the chip with its time and duration, not at the far end. */
   .home-meetings .row__meta-aside {

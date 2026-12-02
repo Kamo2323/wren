@@ -886,11 +886,13 @@ const themeTokens = (theme) => {
 
 /** The only values the council hill climb has changed from the mock-up, each pinned to its new value
  *  (pass 1, round 1: stronger lit dots on a fainter grid, a more opaque hotkey pill, a lighter panel shadow;
- *  round 2: sparkline bars as strong as the lit dots). */
+ *  round 2: sparkline bars as strong as the lit dots; round 3: a visible unlit grid in dark, its hover still clearly
+ *  above it). */
 const HILL_CLIMB = {
   dark: {
     "--dot-on": "rgba(226, 220, 255, 0.4)",
-    "--dot-off": "rgba(214, 204, 255, 0.05)",
+    "--dot-off": "rgba(214, 204, 255, 0.08)",
+    "--dot-hover-off": "rgba(214, 204, 255, 0.14)",
     "--spark": "rgba(226, 220, 255, 0.4)",
     "--glass": "rgba(10, 9, 13, 0.9)",
   },
@@ -1036,12 +1038,12 @@ test("C2 type: no all-caps labels in the main window's stylesheets (monospace is
 });
 
 // ---------- shared parts (ticket 05): dot chart, sparkline, dither band, gallery ----------
-// The mock-up's two dots per day, with the hill climb's true circles, clearer gaps and fewer rows
-// (pass 1, rounds 1 and 2). Home's 30-day plot is 498 × 248 at 1200 wide and 684 × 108 at 960 wide.
+// The mock-up's two dots per day, with the hill climb's true circles, clearer gaps and even grid
+// (pass 1, rounds 1 to 3). Home's 30-day plot is 498 × 251 at 1200 wide and 684 × 108 at 960 wide.
 
-test("dot chart: 30 days at 1200 wide (2 round 5 px dots across, 2 px apart, 22 rows)", () => {
-  const { bleed, ...l } = dotLayout(498, 248, 30);
-  assert.deepEqual(l, { start: 0, k: 2, size: 5, pairGap: 2, gap: 5, radius: 2.5, rows: 22 });
+test("dot chart: 30 days at 1200 wide (2 round 5 px dots across, 2 px apart both ways, 36 rows)", () => {
+  const { bleed, ...l } = dotLayout(498, 251, 30);
+  assert.deepEqual(l, { start: 0, k: 2, size: 5, pairGap: 2, gap: 2, radius: 2.5, rows: 36 });
   assert.ok(Math.abs((498 + 2 * bleed) / 30 - 12 - 2 * bleed) < 0.01, `flush with both edges of the plot, bleed ${bleed}`);
 });
 test("dot chart: 30 days at 960 wide (2 round 7 px dots across, 2 px apart, 12 rows)", () => {
@@ -1051,6 +1053,8 @@ test("dot chart: 30 days at 960 wide (2 round 7 px dots across, 2 px apart, 12 r
 });
 // Round 2: the pair is at least 2 px apart (it was 1 px at 1200 wide, and the stacks read as solid bars), so two
 // days sit at least twice as far apart as one day's dots, and never less than 4 px (3.5 px before).
+// Round 3: rows are exactly as far apart as a pair (they opened up to 5 px in a tall plot, and the stacks read as
+// ladders), so a stack is an even grid, and the rows fill the plot.
 test("dot chart: every mark is a true circle, one day's two dots are clearly apart, and two days clearly further", () => {
   let pairs = 0;
   for (let width = 200; width <= 1000; width += 7)
@@ -1064,9 +1068,11 @@ test("dot chart: every mark is a true circle, one day's two dots are clearly apa
         const dayGap = (width + 2 * l.bleed) / (count - l.start) - (2 * l.size + l.pairGap);
         assert.ok(l.size >= 4 && l.pairGap >= 2, at);
         assert.ok(dayGap >= 2 * l.pairGap && dayGap >= 4, `${at}: ${dayGap.toFixed(2)} px between days`);
-        // Stacks read as columns: rows are closer than days, or level with them to the nearest px once 22 rows open up.
-        assert.ok(l.rows <= 22, at);
-        assert.ok(l.gap === 2 ? dayGap > l.gap : l.gap <= Math.round(dayGap), `${at}: ${dayGap.toFixed(2)} px between days, ${l.gap} px between rows`);
+        // Stacks read as columns of separate dots: the same gap both ways inside a day, and days clearly further apart.
+        assert.equal(l.gap, l.pairGap, at);
+        assert.ok(dayGap >= 2 * l.gap, `${at}: ${dayGap.toFixed(2)} px between days, ${l.gap} px between rows`);
+        const unused = height - (l.rows * (l.size + l.gap) - l.gap);
+        assert.ok(unused >= 0 && unused < l.size + l.gap, `${at}: ${unused} px left over above the dots`);
       }
   assert.ok(pairs > 600, `only ${pairs} layouts had two dots a day`);
 });
@@ -1151,39 +1157,56 @@ test("dither band: clear on the left and along the bottom, brightest at the top 
   };
   assert.ok(lit(field.cols - 30, field.cols, 0, 10) > 0.6, "top right mostly lit");
 });
-// Maximilian locked the band's strength; round 2 only moved Home's glow off the hotkey pill.
-test("dither band: Home's glow is as strong as the mock-up's, and its brightest part isn't behind the hotkey pill", () => {
-  // The band and the pill in it (Mac wording, the wider one) at 1200 and 960 wide.
-  for (const [w, h, pill] of [[931, 140, [687, 911, 24, 58]], [724, 142, [481, 704, 20, 54]]]) {
+// Maximilian locked the band's strength; rounds 2 and 3 only moved Home's glow off the hotkey pill and the text.
+test("dither band: Home's glow is as strong as the mock-up's, and its brightest part is between the greeting and the hotkey pill", () => {
+  // The band, the hotkey pill in it (Mac wording, the wider one), and the greeting and the line under it, as
+  // [left, right, top, bottom], at 1200 and 960 wide.
+  for (const [w, h, pill, texts] of [
+    [931, 140, [687, 911, 24, 58], [[19, 356, 47, 84], [19, 494, 92, 110]]],
+    [724, 126, [480, 704, 16, 50], [[19, 316, 38, 70], [19, 319, 75, 111]]],
+  ]) {
     const measure = (field) => {
-      const m = { peak: 0, light: 0, bright: 0, brightOnPill: 0, onPill: 0 };
+      const m = { peak: 0, light: 0, bright: 0, brightOnPill: 0, onPill: 0, onText: 0 };
       field.data.forEach((v, i) => {
         const x = (i % field.cols) * 3;
         const y = Math.floor(i / field.cols) * 3;
-        const behind = x >= pill[0] && x < pill[1] && y >= pill[2] && y < pill[3];
+        // in the box, or closer to it than `by` px
+        const within = ([l, r, t, b], by) => x >= l - by && x < r + by && y >= t - by && y < b + by;
         m.peak = Math.max(m.peak, v);
         m.light += v;
-        if (behind) m.onPill += v;
+        if (within(pill, 0)) m.onPill += v;
+        if (texts.some((t) => within(t, 3))) m.onText = Math.max(m.onText, v);
         if (v * 7 < 5) return; // the ramp's top two colours
         m.bright++;
-        if (behind) m.brightOnPill++;
+        if (within(pill, 9)) m.brightOnPill++;
       });
       return m;
     };
     const mock = measure(ditherField(w, h));
     const home = measure(ditherField(w, h, HOME_GLOW));
     const at = `${w} px: mock-up ${JSON.stringify(mock)}, Home ${JSON.stringify(home)}`;
-    assert.ok(home.peak >= mock.peak, at);
-    assert.ok(home.light >= mock.light, at);
+    assert.equal(home.peak, mock.peak, at);
+    assert.ok(home.light >= 0.98 * mock.light && home.light <= 1.05 * mock.light, at); // round 2 had 31 % more
     assert.ok(home.bright >= 0.9 * mock.bright, at);
-    assert.ok(home.brightOnPill <= 0.25 * mock.brightOnPill && home.brightOnPill < 0.1 * home.bright, at);
-    assert.ok(home.onPill < 0.8 * mock.onPill, at);
+    assert.ok(mock.brightOnPill > 0 && home.brightOnPill === 0, at);
+    assert.ok(home.onPill < 0.7 * mock.onPill, at);
+    assert.ok(home.onText < 0.2, at); // at most the ramp's two dimmest colours
     // still clear behind the start of the greeting and along the bottom edge
     const field = ditherField(w, h, HOME_GLOW);
     const px = ditherPixels(field, "dark");
     for (let j = 0; j < field.rows; j++) for (let i = 0; i < field.cols / 4; i++) assert.equal(px[(j * field.cols + i) * 4 + 3], 0, `left quarter at ${i},${j}`);
     for (let i = 0; i < field.cols; i++) assert.equal(px[((field.rows - 1) * field.cols + i) * 4 + 3], 0, `bottom row at ${i}`);
   }
+});
+test("dither band: Home's glow peaks exactly as high as the mock-up's at every width, with about its light", () => {
+  const sum = (f) => f.data.reduce((a, v) => ({ peak: Math.max(a.peak, v), light: a.light + v }), { peak: 0, light: 0 });
+  for (let w = 700; w <= 1280; w += 20)
+    for (const h of [126, 140]) {
+      const mock = sum(ditherField(w, h));
+      const home = sum(ditherField(w, h, HOME_GLOW));
+      assert.equal(home.peak, mock.peak, `${w} × ${h}`);
+      assert.ok(Math.abs(home.light / mock.light - 1) < 0.08, `${w} × ${h}: ${(home.light / mock.light).toFixed(3)} of the mock-up's light`);
+    }
 });
 test("gallery: never opens in the real app, whatever the address says", () => {
   for (const search of ["?gallery", "?gallery=all", "?mock=c2&gallery=charts", ""]) assert.equal(galleryPage(true, search), null, search);

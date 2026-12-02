@@ -69,10 +69,10 @@
 
   --viz-off: rgba(214, 204, 255, 0.065);
   --viz-on: #6c6976;
-  --dot-off: rgba(214, 204, 255, 0.05);
+  --dot-off: rgba(214, 204, 255, 0.08);
   --dot-on: rgba(226, 220, 255, 0.4);
   --dot-hi: rgba(240, 237, 255, 0.9);
-  --dot-hover-off: rgba(214, 204, 255, 0.1);
+  --dot-hover-off: rgba(214, 204, 255, 0.14);
   --spark: rgba(226, 220, 255, 0.4);
 
   --tip-bg: #1c1a22;
@@ -93,6 +93,8 @@
   --wc-hover: rgba(255, 255, 255, 0.07);
 
   /* ---------- Beyond the mock-up, dark ---------- */
+  --panel-line: var(--line); /* a panel's own border; the dividers inside it are --line */
+  --row-line: color-mix(in srgb, var(--line), var(--line-strong)); /* between list rows, and round their avatars and plain chips */
   --danger: #ef8a8e;
   --danger-soft: rgba(239, 138, 142, 0.12);
   --danger-line: rgba(239, 138, 142, 0.3);
@@ -196,6 +198,7 @@
   --wc-hover: rgba(0, 0, 0, 0.055);
 
   /* ---------- Beyond the mock-up, light ---------- */
+  --panel-line: rgba(30, 18, 56, 0.14);
   --danger: #b3373f;
   --danger-soft: rgba(179, 55, 63, 0.08);
   --danger-line: rgba(179, 55, 63, 0.28);

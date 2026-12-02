@@ -34,21 +34,28 @@ const smooth = (a: number, b: number, x: number) => {
   return t * t * (3 - 2 * t);
 };
 
-/** Where the glow sits along the top edge: its centre, as a fraction of the box's width, and how far the streaks
- *  move with it, in px. The streaks pick where the brightest pixels land, so a moved glow needs its own offset to
- *  stay as strong as the mock-up's (Maximilian locked the strength; scripts/unit-tests.mjs measures it). */
+/** Where the glow sits along the top edge and how wide it is, all in fractions of the box's width but `streaks`. */
 export interface DitherGlow {
   centre: number;
-  streaks: number;
+  /** How far the light spreads to each side: half of it over `core`, half over `tail`. */
+  core: number;
+  tail: number;
+  /** Clear up to the first, full from the second. */
+  fadeIn: [number, number];
+  /** The part of the streak pattern under the centre, in px, so a glow has the same streaks at every width. They
+   *  pick where the brightest pixels land. Null: the pattern starts at the box's left edge. */
+  streaks: number | null;
 }
 /** The mock-up's glow, in the top right. */
-export const DITHER_GLOW: DitherGlow = { centre: 0.9, streaks: 0 };
-/** Home's: between the greeting and the hotkey pill, so the brightest part isn't behind the pill. */
-export const HOME_GLOW: DitherGlow = { centre: 0.52, streaks: -170 };
+export const DITHER_GLOW: DitherGlow = { centre: 0.9, core: 0.5, tail: 0.5, fadeIn: [0.26, 0.96], streaks: null };
+/** Home's: its bright core is in the free space between the greeting and the hotkey pill, clear of both, also at
+ *  960 wide; the wide tail keeps the band's light at the mock-up's level (scripts/unit-tests.mjs measures it). */
+export const HOME_GLOW: DitherGlow = { centre: 0.59, core: 0.2, tail: 0.45, fadeIn: [0.41, 0.54], streaks: -180 };
 
 /**
  * The light field for a `width` × `height` box: a glow from the top edge (the top right by default) with diagonal
- * streaks, fading out towards the left and the bottom. The left quarter stays clear wherever the glow is.
+ * streaks, fading out towards the left and the bottom. A moved glow is capped at the peak the mock-up's has in the same
+ * box, since Maximilian locked the band's strength.
  */
 export function ditherField(width: number, height: number, glow: DitherGlow = DITHER_GLOW): DitherField {
   const cols = Math.max(1, Math.ceil(width / DITHER_PX));
@@ -59,23 +66,27 @@ export function ditherField(width: number, height: number, glow: DitherGlow = DI
   const th = 0.42; // streak angle, rising to the right
   const sin = Math.sin(th);
   const cos = Math.cos(th);
+  const shift = glow.streaks === null ? 0 : glow.streaks - W * glow.centre;
+  const peak = glow === DITHER_GLOW ? 1 : ditherField(width, height).data.reduce((a, b) => Math.max(a, b), 0);
   for (let j = 0; j < rows; j++) {
     for (let i = 0; i < cols; i++) {
       const x = i * DITHER_PX;
       const y = j * DITHER_PX;
       const u = x / W;
       const v = y / H;
-      const dx = (x - W * glow.centre) / (W * 0.5);
+      const dx = x - W * glow.centre;
+      const core = dx / (W * glow.core);
+      const tail = dx / (W * glow.tail);
       const dy = (y + H * 0.3) / (H * 1.5);
-      let g = Math.exp(-(dx * dx + dy * dy) * 1.3);
-      const sx = x + glow.streaks;
+      let g = 0.5 * Math.exp(-(core * core + dy * dy) * 1.3) + 0.5 * Math.exp(-(tail * tail + dy * dy) * 1.3);
+      const sx = x + shift;
       const q = sx * sin + y * cos; // across the streaks
       const p = sx * cos - y * sin; // along the streaks
       const streak = 0.5 + 0.5 * Math.sin(q / 8 + 2.4 * Math.sin(q / 33) + 0.9 * Math.sin(p / 150 + q / 57));
       g *= 0.6 + 0.58 * streak;
-      g *= smooth(0.26, glow.centre + 0.06, u);
+      g *= smooth(glow.fadeIn[0], glow.fadeIn[1], u);
       g *= Math.pow(Math.max(0, 1 - v), 1.15);
-      data[j * cols + i] = clamp01(g);
+      data[j * cols + i] = Math.min(peak, clamp01(g));
     }
   }
   return { cols, rows, data };

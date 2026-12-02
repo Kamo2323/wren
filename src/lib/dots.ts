@@ -65,16 +65,13 @@ export function sparkHeights(values: number[], { min = 0, max }: { min?: number;
 const MIN_PITCH = 2;
 /** The columns reach at most this far past the plot (its panel has 20 px of padding). */
 const MAX_BLEED = 4;
-/** The most rows a stack of pairs gets, so a tall plot still reads as separate dots and not a solid bar. */
-const MAX_PAIR_ROWS = 22;
 
 /**
  * Dot size, dots across and rows for `count` values in a `width` × `height` plot. Columns from 14 px get a pair
  * of dots 2 px apart, 4 to 7 px each, with at least twice that gap (4.5 px from 14.5 px columns) between two
- * values; columns from 6 px get one dot of 3 to 6 px. The rows fill the height, 2 px apart. Pairs stop at 22 rows:
- * a taller plot opens the rows up instead, at most to the gap between two values (to the nearest px), so the stacks
- * still read as columns. Narrower columns get smaller dots and 1 px gaps, and below 2 px the oldest values are
- * left out.
+ * values; columns from 6 px get one dot of 3 to 6 px. The rows fill the height, 2 px apart like the two dots of a
+ * pair, so a stack is an even grid. Narrower columns get smaller dots and 1 px gaps, and below 2 px the oldest values
+ * are left out.
  */
 export function dotLayout(width: number, height: number, count: number): DotLayout {
   const n = Math.max(1, Math.min(count, Math.floor(width / MIN_PITCH)));
@@ -93,14 +90,10 @@ export function dotLayout(width: number, height: number, count: number): DotLayo
     // 3 px at 6 px columns, as above, down to 1 px at 2 px; always at least 1 px left between columns
     size = Math.max(1, Math.min(3, Math.ceil(pitch) - 2));
   }
-  let gap = size >= 3 ? 2 : 1;
-  let rows = Math.max(1, Math.floor((height + gap) / (size + gap)));
+  const gap = size >= 3 ? 2 : 1;
+  const rows = Math.max(1, Math.floor((height + gap) / (size + gap)));
   const stack = k * size + (k - 1) * pairGap;
   const between = n > 1 ? (width - n * stack) / (n - 1) : 0; // the gap between two values, edge to edge
-  if (k === 2 && rows > MAX_PAIR_ROWS) {
-    rows = MAX_PAIR_ROWS;
-    gap = Math.max(gap, Math.min(Math.round(between), Math.floor((height - rows * size) / (rows - 1))));
-  }
   const bleed = Math.min(MAX_BLEED, between / 2);
   return { start, k, size, pairGap, gap, radius: size / 2, rows, bleed };
 }
