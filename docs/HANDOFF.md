@@ -2,7 +2,7 @@
 
 ## Hill climb finished: pass 2 stopped after round 5 (2026-12-02, evening)
 
-- **Branch:** `redesign/c2-build`. Nothing pushed, merged into main or released. The installed Wren is untouched.
+- **Branch:** `redesign/c2-build`, pushed to GitHub at `8b59556` with Maximilian's yes (2026-12-02). No PR, merge or release. The installed Wren is untouched.
 - **Done:** Home approved as finished. Pass 2 rounds 0 to 5: 8.4412, 8.7486, 9.0231, 9.0769, 9.2653, 9.1519. Round 5 is kept. After it, the
   "In short" box was made as wide as the text (`d0cd990`). That fix wasn't scored.
 - **Decided:** see "Maximilian's decisions" at the top of `docs/design/redesign/hillclimb/MORNING.md`.
@@ -15,7 +15,9 @@
 - **Design questions:** none open. The "Hands-free" pill, the behaviour changes and the 1320 px cap all stay (Maximilian, 2026-12-02).
 - **Real-app test on Windows:** passed, both halves. Results: `docs/design/redesign/after-hillclimb/REAL-APP-TEST.md`. The Rust failure didn't come back
   in 37 runs, and its cause is unknown. Microphone overrun warnings are older than the redesign, and 15 in a 14 second meeting is unexplained.
-- **Next step:** the Mac half of ticket 15, at Maximilian's Mac. Then a PR into main (bring in PR #10 from 0.1.15, a trial merge had no conflicts),
+- **Running:** a T3 subagent on "Lord's MacBook Pro" does the Mac half of ticket 15 (thread "Wren C2: Mac half of ticket 15"). It tests `8b59556`
+  in the Mac's normal checkout and switches it back afterwards.
+- **Next step:** its report, then what needs Maximilian's hands on the Mac. Then a PR into main (bring in PR #10 from 0.1.15, a trial merge had no conflicts),
   then a release. Each waits for his yes.
 
 ## C2 build done, hill climb paused after pass 1 round 6 (2026-12-02, afternoon)
