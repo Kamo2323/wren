@@ -49,7 +49,7 @@ export function dotReference(values: number[], rows: number, value: number): num
 /**
  * Sparkline bar heights, 0 to 1 of the box. Bars scale from `min` (default 0) to `max` (default the top
  * value); a small value keeps a 14 % stub so it still reads as a bar, and an empty day (zero, negative or
- * missing) is 0, drawn as a flat stub in the off colour.
+ * missing) is 0, drawn as a flat stub in a lighter grey.
  */
 export function sparkHeights(values: number[], { min = 0, max }: { min?: number; max?: number } = {}): number[] {
   const clean = values.map((v) => (Number.isFinite(v) && v > 0 ? v : 0));
@@ -65,12 +65,16 @@ export function sparkHeights(values: number[], { min = 0, max }: { min?: number;
 const MIN_PITCH = 2;
 /** The columns reach at most this far past the plot (its panel has 20 px of padding). */
 const MAX_BLEED = 4;
+/** The most rows a stack of pairs gets, so a tall plot still reads as separate dots and not a solid bar. */
+const MAX_PAIR_ROWS = 22;
 
 /**
  * Dot size, dots across and rows for `count` values in a `width` × `height` plot. Columns from 14 px get a pair
- * of dots, 4 to 7 px each, with at least 3 times the pair's own gap between two values; columns from 6 px get
- * one dot of 3 to 6 px. The rows fill the height, 2 px apart. Narrower columns get smaller dots and 1 px
- * gaps, and below 2 px the oldest values are left out.
+ * of dots 2 px apart, 4 to 7 px each, with at least twice that gap (4.5 px from 14.5 px columns) between two
+ * values; columns from 6 px get one dot of 3 to 6 px. The rows fill the height, 2 px apart. Pairs stop at 22 rows:
+ * a taller plot opens the rows up instead, at most to the gap between two values (to the nearest px), so the stacks
+ * still read as columns. Narrower columns get smaller dots and 1 px gaps, and below 2 px the oldest values are
+ * left out.
  */
 export function dotLayout(width: number, height: number, count: number): DotLayout {
   const n = Math.max(1, Math.min(count, Math.floor(width / MIN_PITCH)));
@@ -80,20 +84,23 @@ export function dotLayout(width: number, height: number, count: number): DotLayo
   let pairGap = 0;
   let size: number;
   if (pitch >= 14) {
-    // 7 px dots 2 px apart once 6 px is left between values (22 px columns); until then the pair closes up to
-    // 1 px, so the dots stay big and the gap between values stays clear (at least 3.5 px).
     k = 2;
-    pairGap = pitch >= 22 ? 2 : 1;
-    size = Math.min(7, Math.floor((pitch - (pairGap === 2 ? 6 : 3.5) - pairGap) / 2));
+    pairGap = 2;
+    size = Math.min(7, Math.max(4, Math.floor((pitch - 6.5) / 2)));
   } else if (pitch >= 6) {
     size = Math.max(3, Math.min(6, Math.floor(pitch - 3)));
   } else {
     // 3 px at 6 px columns, as above, down to 1 px at 2 px; always at least 1 px left between columns
     size = Math.max(1, Math.min(3, Math.ceil(pitch) - 2));
   }
-  const gap = size >= 3 ? 2 : 1;
-  const rows = Math.max(1, Math.floor((height + gap) / (size + gap)));
+  let gap = size >= 3 ? 2 : 1;
+  let rows = Math.max(1, Math.floor((height + gap) / (size + gap)));
   const stack = k * size + (k - 1) * pairGap;
-  const bleed = n > 1 ? Math.min(MAX_BLEED, (width - n * stack) / (n - 1) / 2) : 0;
+  const between = n > 1 ? (width - n * stack) / (n - 1) : 0; // the gap between two values, edge to edge
+  if (k === 2 && rows > MAX_PAIR_ROWS) {
+    rows = MAX_PAIR_ROWS;
+    gap = Math.max(gap, Math.min(Math.round(between), Math.floor((height - rows * size) / (rows - 1))));
+  }
+  const bleed = Math.min(MAX_BLEED, between / 2);
   return { start, k, size, pairGap, gap, radius: size / 2, rows, bleed };
 }

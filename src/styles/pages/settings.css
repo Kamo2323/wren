@@ -239,7 +239,7 @@
   flex: none;
 }
 .setdot .engine__dot {
-  margin-top: 0;
+  margin: 0;
 }
 
 /* ---------- microphone test: a well under the picker with the button, the level meter and a note ---------- */

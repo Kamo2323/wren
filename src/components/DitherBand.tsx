@@ -3,7 +3,7 @@
 // theme switches, none with reduced motion). During the load-in its light comes up from dark (src/lib/loadIn.ts).
 // The pixels come from src/lib/dither.ts.
 import { useEffect, useRef, type ReactNode } from "react";
-import { DITHER_PX, ditherField, ditherPixels, type DitherField } from "../lib/dither";
+import { DITHER_GLOW, DITHER_PX, ditherField, ditherPixels, type DitherField, type DitherGlow } from "../lib/dither";
 import { bandLevel, loadInElapsed, subscribeLoadIn } from "../lib/loadIn";
 import type { ResolvedTheme } from "../lib/theme";
 
@@ -11,10 +11,12 @@ const themeNow = (): ResolvedTheme => (document.documentElement.dataset.theme ==
 
 export interface DitherBandProps {
   className?: string;
+  /** Where the glow sits (the top right by default). Pass a module constant: a new object redraws the band. */
+  glow?: DitherGlow;
   children?: ReactNode;
 }
 
-export function DitherBand({ className = "", children }: DitherBandProps) {
+export function DitherBand({ className = "", glow = DITHER_GLOW, children }: DitherBandProps) {
   const boxRef = useRef<HTMLDivElement>(null);
   const aRef = useRef<HTMLCanvasElement>(null);
   const bRef = useRef<HTMLCanvasElement>(null);
@@ -44,7 +46,7 @@ export function DitherBand({ className = "", children }: DitherBandProps) {
       const w = box.clientWidth;
       const h = box.clientHeight;
       if (!w || !h) return;
-      const next = ditherField(w, h);
+      const next = ditherField(w, h, glow);
       if (field && next.cols === field.cols && next.rows === field.rows) return;
       field = next;
       for (const c of [a, b]) {
@@ -84,7 +86,7 @@ export function DitherBand({ className = "", children }: DitherBandProps) {
       mo.disconnect();
       offLoadIn();
     };
-  }, []);
+  }, [glow]);
 
   return (
     <div ref={boxRef} className={`dither-band ${className}`}>

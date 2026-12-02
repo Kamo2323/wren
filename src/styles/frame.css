@@ -251,13 +251,15 @@
   }
 }
 
-/* Engine status: the dot, "Ready", and the engine's name and where it runs below. */
+/* Engine status: the dot, "Ready", and the engine's name and where it runs below. On the nav items' columns: the dot
+   is centred under the icons (a 16 px column) and the text starts with the labels. Almost no right padding, so the
+   engine's name still fits at 960 wide. */
 .engine {
   display: flex;
   align-items: flex-start;
-  gap: 9px;
+  gap: 10px;
   margin: 0 2px;
-  padding: 11px 10px 2px;
+  padding: 11px 2px 2px 8px;
   border-top: 1px solid var(--line);
   text-align: left;
 }
@@ -275,9 +277,9 @@
   background: var(--active);
 }
 .engine__dot {
-  width: 7px;
-  height: 7px;
-  margin-top: 6px;
+  width: 8px;
+  height: 8px;
+  margin: 5px 4px 0;
   flex: none;
   border-radius: 50%;
   background: var(--text-3);

@@ -34,11 +34,23 @@ const smooth = (a: number, b: number, x: number) => {
   return t * t * (3 - 2 * t);
 };
 
+/** Where the glow sits along the top edge: its centre, as a fraction of the box's width, and how far the streaks
+ *  move with it, in px. The streaks pick where the brightest pixels land, so a moved glow needs its own offset to
+ *  stay as strong as the mock-up's (Maximilian locked the strength; scripts/unit-tests.mjs measures it). */
+export interface DitherGlow {
+  centre: number;
+  streaks: number;
+}
+/** The mock-up's glow, in the top right. */
+export const DITHER_GLOW: DitherGlow = { centre: 0.9, streaks: 0 };
+/** Home's: between the greeting and the hotkey pill, so the brightest part isn't behind the pill. */
+export const HOME_GLOW: DitherGlow = { centre: 0.52, streaks: -170 };
+
 /**
- * The light field for a `width` × `height` box: a glow from the top right with diagonal streaks, fading
- * out towards the left and the bottom.
+ * The light field for a `width` × `height` box: a glow from the top edge (the top right by default) with diagonal
+ * streaks, fading out towards the left and the bottom. The left quarter stays clear wherever the glow is.
  */
-export function ditherField(width: number, height: number): DitherField {
+export function ditherField(width: number, height: number, glow: DitherGlow = DITHER_GLOW): DitherField {
   const cols = Math.max(1, Math.ceil(width / DITHER_PX));
   const rows = Math.max(1, Math.ceil(height / DITHER_PX));
   const data = new Float32Array(cols * rows);
@@ -53,14 +65,15 @@ export function ditherField(width: number, height: number): DitherField {
       const y = j * DITHER_PX;
       const u = x / W;
       const v = y / H;
-      const dx = (x - W * 0.9) / (W * 0.5);
+      const dx = (x - W * glow.centre) / (W * 0.5);
       const dy = (y + H * 0.3) / (H * 1.5);
       let g = Math.exp(-(dx * dx + dy * dy) * 1.3);
-      const q = x * sin + y * cos; // across the streaks
-      const p = x * cos - y * sin; // along the streaks
+      const sx = x + glow.streaks;
+      const q = sx * sin + y * cos; // across the streaks
+      const p = sx * cos - y * sin; // along the streaks
       const streak = 0.5 + 0.5 * Math.sin(q / 8 + 2.4 * Math.sin(q / 33) + 0.9 * Math.sin(p / 150 + q / 57));
       g *= 0.6 + 0.58 * streak;
-      g *= smooth(0.26, 0.96, u);
+      g *= smooth(0.26, glow.centre + 0.06, u);
       g *= Math.pow(Math.max(0, 1 - v), 1.15);
       data[j * cols + i] = clamp01(g);
     }

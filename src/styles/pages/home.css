@@ -70,7 +70,7 @@
   margin-left: -0.07em;
 }
 
-/* the hotkey hint: a glass pill over the brightest part of the band */
+/* the hotkey hint: a glass pill beside the brightest part of the band (lib/dither.ts HOME_GLOW) */
 .home-hotkey {
   flex: none;
   display: flex;
@@ -121,6 +121,10 @@
   flex-wrap: wrap;
   row-gap: 6px;
 }
+/* Tighter rows, so the first dictation below shows whole at 1200 × 800. */
+.home-meetings .row {
+  padding-block: 8px 9px;
+}
 
 /* The meeting's title leads: a grey chip, with the lavender only in its small sparkle. */
 .home-notes > svg {
@@ -152,9 +156,13 @@
   .home-row {
     grid-template-columns: minmax(0, 1fr);
   }
-  /* 15 rows of dots, and the first meeting fits above the 640 px window's bottom edge */
+  /* 12 rows of dots, so the second meeting's title fits above the 640 px window's bottom edge too */
   .home-chart .dotchart__plot,
   .home-chart__wait {
-    min-height: 135px;
+    min-height: 108px;
+  }
+  /* The wide row keeps the chip with its time and duration, not at the far end. */
+  .home-meetings .row__meta-aside {
+    margin-left: 4px;
   }
 }

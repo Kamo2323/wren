@@ -20,6 +20,7 @@ import { CountUp } from "../components/CountUp";
 import { Sparkline } from "../components/Sparkline";
 import { DotChart } from "../components/DotChart";
 import { DitherBand } from "../components/DitherBand";
+import { HOME_GLOW } from "../lib/dither";
 import { Avatars, ListRow, RowList } from "../components/ListRow";
 import { LinkButton } from "../components/Button";
 import { Chip, KeyChord, dictationKeys } from "../components/Chip";
@@ -163,7 +164,7 @@ export default function Home({
   return (
     <div className="page page--home">
       <section className="panel home-top" aria-labelledby={greetingId}>
-        <DitherBand className="home-top__band">
+        <DitherBand className="home-top__band" glow={HOME_GLOW}>
           <div className="home-top__text">
             <p className="home-top__date">{longDate(today)}</p>
             <h1 className="home-top__title" id={greetingId}>

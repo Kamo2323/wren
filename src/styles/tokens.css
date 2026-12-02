@@ -4,7 +4,7 @@
  * accent. Light is built from the same list. The colour values are copied from the locked mock-up's
  * stylesheet (docs/design/redesign/directions/c2/home.css, its html[data-theme] blocks) under the
  * same names, so a page can follow the mock-up rule for rule. The council hill climb has changed a few of
- * them (the dots, --glass, the light --panel-shadow): scripts/unit-tests.mjs lists each one.
+ * them (the dots, --spark, --glass, the light --panel-shadow): scripts/unit-tests.mjs lists each one.
  *
  * The mock-up only shows a healthy Home, so a few states it never draws get their own tokens at the
  * end of each block ("Beyond the mock-up"): a red for errors, destructive actions and recording,
@@ -73,7 +73,7 @@
   --dot-on: rgba(226, 220, 255, 0.4);
   --dot-hi: rgba(240, 237, 255, 0.9);
   --dot-hover-off: rgba(214, 204, 255, 0.1);
-  --spark: rgba(226, 220, 255, 0.26);
+  --spark: rgba(226, 220, 255, 0.4);
 
   --tip-bg: #1c1a22;
   --tip-line: rgba(214, 204, 255, 0.12);
@@ -176,7 +176,7 @@
   --dot-on: rgba(30, 18, 56, 0.36);
   --dot-hi: rgba(30, 18, 56, 0.78);
   --dot-hover-off: rgba(30, 18, 56, 0.09);
-  --spark: rgba(30, 18, 56, 0.22);
+  --spark: rgba(30, 18, 56, 0.36);
 
   --tip-bg: #1c1a22;
   --tip-line: rgba(0, 0, 0, 0.2);
