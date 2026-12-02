@@ -2,11 +2,12 @@
 // tabs; under it sit that tab's add form (Learned has a short note instead) and its list. Words is an A-to-Z
 // index in columns; Replacements and Learned share one column grid, so "heard → written" lines up down the
 // list and under the add form's two fields. Typing something that's already there highlights its row.
-import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent, type ReactNode } from "react";
 import type { DictionaryEntry, EntryStatus } from "../lib/types";
 import { dictionaryShown, isLearned, lower, type LearnedRow } from "../lib/dictionary";
 import { dictionaryAddReplacement, dictionaryAddTerm, dictionaryDelete, dictionaryList, dictionarySetStatus } from "../lib/api";
 import { formatNumber } from "../lib/format";
+import { wordSpot } from "../lib/wordColumns";
 import { Tabs } from "../components/Tabs";
 import { Button, IconButton } from "../components/Button";
 import { Toggle } from "../components/Toggle";
@@ -38,6 +39,28 @@ export function usedLabel(hits: number): string {
   if (hits === 0) return "Not used yet";
   if (hits === 1) return "Used once";
   return `Used ${formatNumber(hits)} times`;
+}
+
+/** How often an entry was used, the same on all three tabs: a bright number with a quiet unit, or a "New" chip
+ *  until its first use. The tooltip says it in full. */
+function Uses({ hits }: { hits: number }) {
+  if (hits === 0)
+    return (
+      <Chip title={usedLabel(0)}>
+        New<span className="sr-only">, not used yet</span>
+      </Chip>
+    );
+  return (
+    <span className="dict-uses num" title={usedLabel(hits)}>
+      <span className="dict-uses__n">{formatNumber(hits)}</span> {hits === 1 ? "use" : "uses"}
+    </span>
+  );
+}
+
+/** A word's place in the index, in three columns and in two (the stylesheet picks by the panel's width). */
+function spotVars(index: number, total: number): CSSProperties {
+  const [wide, narrow] = [wordSpot(index, total, 3), wordSpot(index, total, 2)];
+  return { "--c3": wide.col, "--r3": wide.row, "--c2": narrow.col, "--r2": narrow.row } as CSSProperties;
 }
 
 // ---------------------------------------------------------------- add forms
@@ -78,10 +101,19 @@ function AddWord({ existing, onAdd, onMatch }: AddProps<[word: string]>) {
   }
 
   return (
-    <form className="addbar addbar--word dict-grid" onSubmit={submit}>
-      <label className="field">
-        <span className="field__label">Word or name</span>
+    <form className="addbar addbar--word" onSubmit={submit}>
+      {/* The hint sits beside the label, so the form is two lines and the list starts higher. */}
+      <div className="addbar__top">
+        <label className="field__label" htmlFor="add-word">
+          Word or name
+        </label>
+        <p id="add-word-hint" className={`addbar__hint ${dupe ? "is-warn" : ""}`}>
+          {dupe ? dupeText : "Give Wren the spellings of names and terms you use often."}
+        </p>
+      </div>
+      <div className="addbar__line">
         <input
+          id="add-word"
           className="input addbar__input"
           value={word}
           maxLength={MAX_LEN}
@@ -91,13 +123,10 @@ function AddWord({ existing, onAdd, onMatch }: AddProps<[word: string]>) {
           aria-invalid={dupe}
           aria-describedby="add-word-hint"
         />
-      </label>
-      <Button type="submit" variant="primary" className="addbar__submit" icon={<Plus size={15} strokeWidth={2} />} disabled={!w || dupe || busy}>
-        Add word
-      </Button>
-      <p id="add-word-hint" className={`addbar__hint ${dupe ? "is-warn" : ""}`}>
-        {dupe ? dupeText : "Give Wren the spellings of names and terms you use often."}
-      </p>
+        <Button type="submit" variant="primary" className="addbar__submit" icon={<Plus size={15} strokeWidth={2} />} disabled={!w || dupe || busy}>
+          Add word
+        </Button>
+      </div>
     </form>
   );
 }
@@ -153,22 +182,24 @@ function AddReplacement({ existing, onAdd, onMatch }: AddProps<[from: string, to
         />
       </label>
       <ArrowRight className="addbar__arrow" size={15} strokeWidth={1.8} aria-hidden="true" />
-      <label className="field">
-        <span className="field__label">Write</span>
-        <input
-          className="input addbar__input"
-          value={to}
-          maxLength={MAX_LEN}
-          placeholder="e.g. pytest"
-          spellCheck={false}
-          onChange={(e) => setTo(e.target.value)}
-          aria-invalid={same}
-          aria-describedby="add-rep-hint"
-        />
-      </label>
-      <Button type="submit" variant="primary" className="addbar__submit" icon={<Plus size={15} strokeWidth={2} />} disabled={!f || !t || same || dupe || busy}>
-        Add
-      </Button>
+      <div className="addbar__line">
+        <label className="field">
+          <span className="field__label">Write</span>
+          <input
+            className="input addbar__input"
+            value={to}
+            maxLength={MAX_LEN}
+            placeholder="e.g. pytest"
+            spellCheck={false}
+            onChange={(e) => setTo(e.target.value)}
+            aria-invalid={same}
+            aria-describedby="add-rep-hint"
+          />
+        </label>
+        <Button type="submit" variant="primary" className="addbar__submit" icon={<Plus size={15} strokeWidth={2} />} disabled={!f || !t || same || dupe || busy}>
+          Add
+        </Button>
+      </div>
       <p id="add-rep-hint" className={`addbar__hint ${same || dupe ? "is-warn" : ""}`}>
         {hint}
       </p>
@@ -196,12 +227,14 @@ function DeleteButton({ onDelete, label }: { onDelete: () => void; label: string
   );
 }
 
-/** A Replacements or Learned row on the shared column grid: heard → written, a meta column, the actions.
- *  A learned word has nothing heard, so the word takes the whole first stretch. `sub` is a second line. */
+/** A Replacements or Learned row on the shared column grid: heard → written, then its use count and its actions
+ *  at the right. A learned word has nothing heard, so the word takes the whole first stretch. `sub` is a second
+ *  line. `del` shows on hover or keyboard focus, left of the actions; the count slides over to make room. */
 function PairRow({
   entry,
   meta,
   actions,
+  del,
   sub,
   muted,
   match,
@@ -209,6 +242,7 @@ function PairRow({
   entry: DictionaryEntry;
   meta: ReactNode;
   actions: ReactNode;
+  del: ReactNode;
   sub?: ReactNode;
   muted?: boolean;
   match?: boolean;
@@ -228,9 +262,13 @@ function PairRow({
         <span className="drow__to drow__to--word">{entry.toText}</span>
       )}
       {sub && <span className="drow__sub">{sub}</span>}
-      {/* With no meta (a suggestion, or one that's undone), the actions may use its column too. */}
-      {meta ? <span className="drow__meta num">{meta}</span> : null}
-      <span className={`drow__actions ${meta ? "" : "drow__actions--wide"}`}>{actions}</span>
+      <span className="drow__end">
+        {meta && <span className="dict-count">{meta}</span>}
+        <span className="drow__actions">
+          <span className="drow__del">{del}</span>
+          {actions}
+        </span>
+      </span>
     </div>
   );
 }
@@ -432,14 +470,17 @@ export default function Dictionary() {
             </EmptyState>
           ) : (
             <ul className="dict-words" aria-label="Words">
-              {words.map((w) => (
+              {words.map((w, i) => (
                 <li
                   key={w.id}
                   className={`wordchip ${w.status === "disabled" ? "is-muted" : ""} ${w.id === matchId ? "is-match" : ""}`}
+                  style={spotVars(i, words.length)}
                   title={usedLabel(w.hits)}
                 >
                   <span className="wordchip__text">{w.toText}</span>
-                  <span className="wordchip__meta num">{w.hits > 0 ? usedLabel(w.hits) : "New"}</span>
+                  <span className="dict-count">
+                    <Uses hits={w.hits} />
+                  </span>
                   <IconButton label={`Remove ${w.toText}`} tone="danger" className="dict-del" onClick={() => void removeWord(w)}>
                     <Trash2 size={15} strokeWidth={1.7} />
                   </IconButton>
@@ -471,13 +512,9 @@ export default function Dictionary() {
                   entry={r}
                   muted={r.status === "disabled"}
                   match={r.id === matchId}
-                  meta={r.status === "disabled" ? "Off" : usedLabel(r.hits)}
-                  actions={
-                    <>
-                      <Toggle checked={r.status !== "disabled"} onChange={(on) => void setOn(r, on)} label={`Use ${r.fromText} → ${r.toText}`} />
-                      <DeleteButton label={`Delete ${r.fromText} → ${r.toText}`} onDelete={() => void removeReplacement(r)} />
-                    </>
-                  }
+                  meta={r.status === "disabled" ? <Chip>Off</Chip> : <Uses hits={r.hits} />}
+                  del={<DeleteButton label={`Delete ${r.fromText} → ${r.toText}`} onDelete={() => void removeReplacement(r)} />}
+                  actions={<Toggle checked={r.status !== "disabled"} onChange={(on) => void setOn(r, on)} label={`Use ${r.fromText} → ${r.toText}`} />}
                 />
               ))}
             </RowList>
@@ -524,7 +561,13 @@ export default function Dictionary() {
                   entry={e}
                   muted={off}
                   sub={<SubLine parts={parts} chips={chips} />}
-                  meta={waiting || off ? "" : usedLabel(e.hits)}
+                  meta={waiting || off ? null : <Uses hits={e.hits} />}
+                  del={
+                    <DeleteButton
+                      label={e.kind === "replacement" ? `Delete ${e.fromText} → ${e.toText}` : `Delete ${e.toText}`}
+                      onDelete={() => void removeLearned(row)}
+                    />
+                  }
                   actions={
                     <>
                       {off ? (
@@ -545,10 +588,6 @@ export default function Dictionary() {
                           Undo
                         </Button>
                       )}
-                      <DeleteButton
-                        label={e.kind === "replacement" ? `Delete ${e.fromText} → ${e.toText}` : `Delete ${e.toText}`}
-                        onDelete={() => void removeLearned(row)}
-                      />
                     </>
                   }
                 />

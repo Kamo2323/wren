@@ -24,6 +24,7 @@ import { LOAD_IN, LOAD_IN_BAND, LOAD_IN_COUNT, LOAD_IN_MAX_MS, bandLevel, countP
 import { MAC_LIGHTS, starfieldStars } from "../src/lib/starfield.ts";
 import { initials, isMe, otherPeople } from "../src/lib/people.ts";
 import { dictionaryShown } from "../src/lib/dictionary.ts";
+import { wordSpot } from "../src/lib/wordColumns.ts";
 import { whenActiveMeetingChanges } from "../src/lib/activeMeeting.ts";
 import vm from "node:vm";
 import JSZip from "jszip";
@@ -452,6 +453,22 @@ test("dictionaryShown: a learned fix (its replacement and its word) is one Learn
   assert.deepEqual(shown.replacements.map((e) => e.fromText), ["pie test"]);
   assert.equal(shown.learned.length, 4);
   assert.equal(shown.count, 7, "2 words + 1 replacement + 4 learned rows, not the 10 raw entries");
+});
+
+test("wordSpot: words run down even columns, extra words in the first ones", () => {
+  const columns = (total, cols) => {
+    const out = Array.from({ length: cols }, () => []);
+    for (let i = 0; i < total; i++) {
+      const { col, row } = wordSpot(i, total, cols);
+      out[col - 1][row - 1] = i;
+    }
+    return out;
+  };
+  assert.deepEqual(columns(19, 3).map((c) => c.length), [7, 6, 6]);
+  assert.deepEqual(columns(19, 2).map((c) => c.length), [10, 9]);
+  assert.deepEqual(columns(2, 3), [[0], [1], []]);
+  for (const cols of [2, 3])
+    for (let n = 0; n < 40; n++) assert.deepEqual(columns(n, cols).flat(), Array.from({ length: n }, (_, i) => i), `${n} words in ${cols}`);
 });
 
 test("developer setup scripts pin the same runtime as the in-app setup", () => {

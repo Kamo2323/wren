@@ -78,6 +78,30 @@ check("Undo on a fix puts the card text back", (await page.locator(".tcard", { h
 // Dictionary: arrow keys move tabs; add word; undo a removal
 await page.goto(`${base}/index.html#dictionary`);
 await page.waitForSelector(".wordchip");
+{
+  // The form's button, the sort note and the last column's counts all end at the panel's 20 px edge, at rest; on
+  // hover or keyboard focus the count slides clear of the delete button.
+  const gaps = await page.evaluate(() => {
+    const edge = document.querySelector(".dict-panel").getBoundingClientRect().right;
+    const gap = (sel) => Math.round(Math.min(...[...document.querySelectorAll(sel)].map((e) => edge - e.getBoundingClientRect().right)));
+    return [gap(".addbar__submit"), gap(".dict-panel__head .panel__note"), gap(".wordchip .dict-count")];
+  });
+  check("Dictionary: the button, the note and the last counts end at the 20 px edge", gaps.every((g) => g === 20), gaps.join(", "));
+  const clear = () =>
+    page.evaluate(() => {
+      const chip = [...document.querySelectorAll(".wordchip")].find((c) => c.matches(":hover") || c.contains(document.activeElement));
+      const [c, d] = [".dict-count", ".dict-del"].map((s) => chip.querySelector(s));
+      return getComputedStyle(d).opacity === "1" && c.getBoundingClientRect().right <= d.getBoundingClientRect().left;
+    });
+  await page.locator(".wordchip").first().hover();
+  await wait(400);
+  const hovered = await clear();
+  await page.mouse.move(0, 0);
+  await page.locator(".addbar input").focus();
+  await page.keyboard.press("Tab");
+  await wait(400);
+  check("Dictionary: delete never covers the count, on hover or keyboard focus", hovered && (await clear()), await page.evaluate(() => document.activeElement.getAttribute("aria-label")));
+}
 await page.getByRole("tab", { name: /Words/ }).focus();
 await page.keyboard.press("ArrowRight");
 check("ArrowRight moves to Replacements", (await page.getByRole("tab", { selected: true }).textContent())?.startsWith("Replacements"));
