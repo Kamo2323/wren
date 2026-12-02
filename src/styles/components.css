@@ -312,6 +312,10 @@
 .chip--app .app-icon {
   color: var(--text-2);
 }
+/* Grey, whatever the app's own colours: lavender is the only accent. */
+.chip--app .app-icon img {
+  filter: grayscale(1);
+}
 .chip--soft {
   color: var(--soft-text);
   background: var(--soft-soft);
@@ -1049,7 +1053,7 @@
   justify-content: space-between;
   gap: 12px;
   min-height: 56px;
-  padding: 16px 20px 12px;
+  padding: 16px var(--panel-x) 12px;
 }
 .panel__titles {
   display: flex;
@@ -1071,8 +1075,9 @@
   white-space: nowrap;
 }
 .panel__body {
-  padding: 4px 20px 20px;
+  padding: 4px var(--panel-x) 20px;
 }
+/* Rows bring their own 12 px, so their text still starts at --panel-x. */
 .panel__body--flush {
   padding: 0 8px 8px;
 }
@@ -1093,11 +1098,13 @@
   color: var(--text-3);
 }
 
-/* ---------- stats row D: a lead stat, then small label / value pairs behind one divider ---------- */
+/* ---------- stats row D: a lead stat, then small label / value pairs behind one divider ----------
+   The lead takes a little under half, the small stats spread over the rest, the last one ending at the
+   padding edge. */
 .statrow {
   container: statrow / inline-size;
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-columns: minmax(max-content, 0.9fr) minmax(0, 1fr);
   line-height: 1.4;
 }
 .statrow:not(:first-child) {
@@ -1107,9 +1114,10 @@
   display: flex;
   align-items: center;
   min-width: 0;
-  padding: 19px 26px 19px 20px;
+  padding: 19px 26px 19px var(--panel-x);
 }
 .statrow__value {
+  margin-left: -0.053em; /* optical: the figure's own ink starts on the panel's left edge, like the text */
   font-size: 38px;
   line-height: 1;
   font-weight: 500;
@@ -1135,8 +1143,7 @@
 }
 .statrow__label {
   font-size: 13px;
-  font-weight: 500;
-  color: var(--text-1);
+  color: var(--text-2);
 }
 .statrow__ctx {
   font-size: 12.5px;
@@ -1146,15 +1153,17 @@
   flex: none;
   display: flex;
   align-items: flex-end;
-  margin-left: 22px;
+  margin-left: auto;
+  padding-left: 22px;
 }
 .statrow__minor {
   position: relative;
-  display: grid;
-  grid-template-columns: repeat(var(--n, 3), minmax(0, 1fr));
+  display: flex;
   align-items: center;
+  justify-content: space-between;
+  gap: 16px;
   margin: 0;
-  padding-left: 6px;
+  padding: 0 var(--panel-x) 0 26px;
 }
 .statrow__minor::before {
   content: "";
@@ -1170,7 +1179,6 @@
   flex-direction: column;
   gap: 3px;
   min-width: 0;
-  padding: 0 20px;
 }
 .statrow__item dt {
   font-size: 12.5px;
@@ -1197,7 +1205,7 @@
 }
 @container statrow (max-width: 820px) {
   .statrow__lead {
-    padding: 17px 18px 17px 16px;
+    padding: 17px 20px 17px var(--panel-x);
   }
   .statrow__value {
     font-size: 32px;
@@ -1209,10 +1217,10 @@
     margin-left: 12px;
   }
   .statrow__viz {
-    margin-left: 14px;
+    padding-left: 16px;
   }
-  .statrow__item {
-    padding: 0 14px;
+  .statrow__minor {
+    padding-left: 20px;
   }
   .statrow__item dd {
     font-size: 16px;
@@ -1391,7 +1399,7 @@
   background: var(--accent-graph);
 }
 
-/* ---------- dot chart (A's round dots): grey stacks, one in the accent, a label on hover or focus ---------- */
+/* ---------- dot chart (A's dots, true circles; sizes and gaps from lib/dots.ts): grey stacks, one in the accent, a label on hover or focus ---------- */
 .dotchart {
   position: relative;
   display: flex;
@@ -1412,7 +1420,7 @@
 }
 .dotchart__dots {
   position: absolute;
-  inset: 0;
+  inset: 0 calc(-1 * var(--bleed, 0px));
   display: grid;
   grid-template-columns: repeat(var(--n, 1), minmax(0, 1fr));
 }
@@ -1420,7 +1428,7 @@
   display: grid;
   grid-template-columns: repeat(var(--k), var(--s));
   grid-auto-rows: var(--s);
-  gap: var(--g);
+  gap: var(--g) var(--pair);
   align-content: end;
   justify-content: center;
 }
@@ -1690,27 +1698,25 @@ button.row:disabled {
   gap: 6px;
   color: var(--text-3);
 }
+/* Side by side, so nobody's initials are covered. 24 px circles in a 22 px line. */
 .avatars {
   display: flex;
   flex: none;
+  gap: 3px;
+  margin-block: -1px;
 }
 .avatar {
   display: grid;
   place-items: center;
-  width: 22px;
-  height: 22px;
+  width: 24px;
+  height: 24px;
   border-radius: 50%;
   font-size: 9.5px;
   font-weight: 600;
   letter-spacing: 0.02em;
   color: var(--text-2);
   background: var(--panel-hi);
-  box-shadow:
-    0 0 0 2px var(--panel),
-    inset 0 0 0 1px var(--line-strong);
-}
-.avatar + .avatar {
-  margin-left: -5px;
+  box-shadow: inset 0 0 0 1px var(--line-strong);
 }
 
 /* ---------- search box ---------- */

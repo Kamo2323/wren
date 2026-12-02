@@ -331,8 +331,8 @@ test("speakerLook: a named Teams speaker shows their name and initials and can b
   assert.deepEqual(speakerLook(run("them", "Sarah Lee"), "Maximilian"), { name: "Sarah Lee", initials: "SL", kind: "them", unsure: false, editable: true });
 });
 test("speakerLook: your own lines are you, with your meeting name, and aren't renamed here", () => {
-  assert.deepEqual(speakerLook(run("me", "Maximilian"), "Maximilian"), { name: "Maximilian", initials: "M", kind: "me", unsure: false, editable: false });
-  assert.deepEqual(speakerLook(run("me", null), "Me"), { name: "Me", initials: "M", kind: "me", unsure: false, editable: false });
+  assert.deepEqual(speakerLook(run("me", "Maximilian"), "Maximilian"), { name: "Maximilian", initials: "Ma", kind: "me", unsure: false, editable: false });
+  assert.deepEqual(speakerLook(run("me", null), "Me"), { name: "Me", initials: "Me", kind: "me", unsure: false, editable: false });
 });
 test("speakerLook: an unnamed Teams voice is an unknown Speaker with a ? avatar, and can be named", () => {
   assert.deepEqual(speakerLook(run("them", null), "Maximilian"), { name: "Speaker", initials: "?", kind: "unknown", unsure: false, editable: true });
@@ -353,9 +353,9 @@ test("speakerLook: initials skip punctuation and keep accented letters", () => {
 });
 test("meetingPeople: everyone in the meeting, you last, nobody twice", () => {
   const people = (p, me) => meetingPeople(p, me).map((x) => `${x.name}${x.me ? " (you)" : ""} ${x.initials}`);
-  assert.deepEqual(people(["Sarah Lee", "Tom Ng"], "Maximilian"), ["Sarah Lee SL", "Tom Ng TN", "Maximilian (you) M"]);
-  assert.deepEqual(people(["Maximilian", "Sarah Lee", "Sarah Lee"], "Maximilian"), ["Sarah Lee SL", "Maximilian (you) M"], "Teams can list you, and a name twice");
-  assert.deepEqual(people([], "Me"), ["Me (you) M"]);
+  assert.deepEqual(people(["Sarah Lee", "Tom Ng"], "Maximilian"), ["Sarah Lee SL", "Tom Ng TN", "Maximilian (you) Ma"]);
+  assert.deepEqual(people(["Maximilian", "Sarah Lee", "Sarah Lee"], "Maximilian"), ["Sarah Lee SL", "Maximilian (you) Ma"], "Teams can list you, and a name twice");
+  assert.deepEqual(people([], "Me"), ["Me (you) Me"]);
 });
 // Code review #1 and #3: one initials helper and one "is this me?" rule, so a face reads the same on every page.
 test("initials: every avatar draws the same letters, skipping punctuation", () => {
@@ -364,6 +364,13 @@ test("initials: every avatar draws the same letters, skipping punctuation", () =
   assert.equal(initials("\u{1F600} Ana Ruiz"), "AR", "an emoji word is skipped");
   assert.equal(initials("Mary Jane Watson"), "MJ", "the first two words");
   assert.equal(initials("  "), "?");
+});
+test("initials: a single-word name gives its first two letters, where it has them", () => {
+  assert.deepEqual(["Lars", "Lotte", "ben", "JB", "O'Neil"].map(initials), ["La", "Lo", "Be", "JB", "ON"]);
+  assert.equal(initials("\u{1F600} Ana"), "An", "an emoji word doesn't count as a word");
+  assert.equal(initials("Łukasz"), "Łu");
+  assert.equal(initials("J"), "J");
+  assert.equal(initials("李雷"), "李雷");
 });
 test("initials: no component or page keeps its own copy of the helper", () => {
   const root = fileURLToPath(new URL("../src/", import.meta.url));
@@ -876,12 +883,25 @@ const themeTokens = (theme) => {
   return theme === "dark" ? { ...dark } : { ...dark, ...b[':root[data-theme="light"]'] };
 };
 
-test("C2 colours: tokens.css carries every colour of the mock-up's dark and light lists, unchanged", () => {
+/** The only values the council hill climb has changed from the mock-up, each pinned to its new value
+ *  (pass 1, round 1: stronger lit dots on a fainter grid, a more opaque hotkey pill, a lighter panel shadow). */
+const HILL_CLIMB = {
+  dark: { "--dot-on": "rgba(226, 220, 255, 0.4)", "--dot-off": "rgba(214, 204, 255, 0.05)", "--glass": "rgba(10, 9, 13, 0.9)" },
+  light: {
+    "--dot-on": "rgba(30, 18, 56, 0.36)",
+    "--dot-off": "rgba(30, 18, 56, 0.05)",
+    "--glass": "rgba(252, 251, 253, 0.95)",
+    "--panel-shadow": "0 1px 2px rgba(24, 14, 48, 0.03)",
+  },
+};
+test("C2 colours: tokens.css carries every colour of the mock-up's dark and light lists, but for the hill climb's named changes", () => {
   for (const theme of ["dark", "light"]) {
     const mock = mockBlocks[`html[data-theme="${theme}"]`];
     assert.ok(mock && Object.keys(mock).length > 40, `mock-up ${theme} block not found`);
     const ours = themeTokens(theme);
-    for (const [name, value] of Object.entries(mock))
+    for (const [name, value] of Object.entries(HILL_CLIMB[theme]))
+      assert.ok(mock[name] && mock[name].replace(/\s+/g, " ") !== value, `${theme} ${name} is listed as changed but matches the mock-up`);
+    for (const [name, value] of Object.entries({ ...mock, ...HILL_CLIMB[theme] }))
       assert.equal(ours[name]?.replace(/\s+/g, " "), value.replace(/\s+/g, " "), `${theme} ${name}`);
   }
 });
@@ -1004,14 +1024,33 @@ test("C2 type: no all-caps labels in the main window's stylesheets (monospace is
 });
 
 // ---------- shared parts (ticket 05): dot chart, sparkline, dither band, gallery ----------
-// Expected numbers come from the locked mock-up (docs/design/redesign/directions/c2/home.js), measured
-// in Edge at its two window sizes: the 30-day plot is 498 × 272 at 1200 wide and 684 × 190 at 960 wide.
+// The mock-up's two dots per day, with the hill climb's true circles, clearer day gaps and fewer rows
+// (pass 1, round 1). Home's 30-day plot is 498 × 272 at 1200 wide and 684 × 135 at 960 wide.
 
-test("dot chart: 30 days at 1200 wide lay out as the mock-up's (2 dots across, 5 px, 39 rows)", () => {
-  assert.deepEqual(dotLayout(498, 272, 30), { start: 0, k: 2, size: 5, gap: 2, radius: 1.5, rows: 39 });
+test("dot chart: 30 days at 1200 wide (2 round 6 px dots across, 1 px apart, 34 rows)", () => {
+  const { bleed, ...l } = dotLayout(498, 272, 30);
+  assert.deepEqual(l, { start: 0, k: 2, size: 6, pairGap: 1, gap: 2, radius: 3, rows: 34 });
+  assert.ok(Math.abs((498 + 2 * bleed) / 30 - 13 - 2 * bleed) < 0.01, `flush with both edges of the plot, bleed ${bleed}`);
 });
-test("dot chart: 30 days at 960 wide lay out as the mock-up's (2 dots across, 7 px, 21 rows)", () => {
-  assert.deepEqual(dotLayout(684, 190, 30), { start: 0, k: 2, size: 7, gap: 2, radius: 2, rows: 21 });
+test("dot chart: 30 days at 960 wide (2 round 7 px dots across, 2 px apart, 15 rows)", () => {
+  const { bleed, ...l } = dotLayout(684, 135, 30);
+  assert.deepEqual(l, { start: 0, k: 2, size: 7, pairGap: 2, gap: 2, radius: 3.5, rows: 15 });
+  assert.ok(Math.abs((684 + 2 * bleed) / 30 - 16 - 2 * bleed) < 0.01, `flush with both edges of the plot, bleed ${bleed}`);
+});
+test("dot chart: every mark is a true circle, and one day's two dots sit at least 3 times closer than two days", () => {
+  let pairs = 0;
+  for (let width = 200; width <= 1000; width += 7)
+    for (const count of [1, 7, 14, 24, 30, 31, 45, 60, 90, 365]) {
+      const l = dotLayout(width, 150, count);
+      const at = `${count} values in ${width} px: ${JSON.stringify(l)}`;
+      assert.equal(l.radius, l.size / 2, at);
+      if (l.k !== 2) continue;
+      pairs++;
+      const dayGap = (width + 2 * l.bleed) / (count - l.start) - (2 * l.size + l.pairGap);
+      assert.ok(dayGap >= 3 * l.pairGap, `${at}: ${dayGap.toFixed(2)} px between days`);
+      assert.ok(dayGap > l.gap, `${at}: ${dayGap.toFixed(2)} px between days, ${l.gap} px between rows`);
+    }
+  assert.ok(pairs > 100, `only ${pairs} layouts had two dots a day`);
 });
 // Code review #7: Stats' average and typing-speed lines, drawn on the dot scale.
 test("dot chart: a reference line sits on the row its value would fill, and only inside the chart", () => {
@@ -1032,12 +1071,15 @@ test("dot chart: any number of values fits the plot, never wider or taller than 
       const height = 150;
       const l = dotLayout(width, height, count);
       const shown = count - l.start;
-      const stack = l.k * l.size + (l.k - 1) * l.gap;
+      const stack = l.k * l.size + (l.k - 1) * l.pairGap;
       const at = `${count} values in ${width} px`;
       assert.ok(l.size >= 1 && l.rows >= 1 && shown >= 1, `${at}: ${JSON.stringify(l)}`);
       assert.ok(stack < width / shown, `${at}: a ${stack} px stack overflows its ${(width / shown).toFixed(2)} px column`);
       assert.ok(l.rows * (l.size + l.gap) - l.gap <= height, `${at}: ${l.rows} rows overflow ${height} px`);
       assert.ok(l.radius <= l.size / 2, `${at}: radius ${l.radius} on a ${l.size} px dot`);
+      // The columns may reach past the plot by `bleed` on each side (room for the pointer): the dots never do.
+      const pitch = (width + 2 * l.bleed) / shown;
+      assert.ok(l.bleed >= 0 && l.bleed <= 4 && (pitch - stack) / 2 - l.bleed >= -0.01, `${at}: dots cross the plot's edge, bleed ${l.bleed}`);
     }
 });
 test("dot chart: the best value stops one row below the top, any words light a dot, none light none", () => {

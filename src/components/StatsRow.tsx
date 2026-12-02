@@ -51,7 +51,7 @@ export function StatsRow({ lead, items, label = "Your stats", className = "" }: 
         </div>
         {lead.viz && <span className="statrow__viz">{lead.viz}</span>}
       </div>
-      <dl className="statrow__minor" style={{ "--n": Math.max(1, items.length) } as CSSProperties}>
+      <dl className="statrow__minor">
         {items.map((it) => (
           <div className="statrow__item" key={it.label}>
             <dt>{it.label}</dt>

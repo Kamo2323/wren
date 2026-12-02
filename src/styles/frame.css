@@ -61,7 +61,6 @@
 }
 .sidebar__brand svg {
   flex: none;
-  filter: drop-shadow(0 1px 6px rgba(var(--glow), 0.35));
 }
 .sidebar__name {
   font-size: 15.5px;
@@ -116,6 +115,11 @@
   background: var(--active);
   color: var(--text-1);
   box-shadow: inset 0 0 0 1px var(--line);
+}
+/* Light: the crisp white fill the theme switch's own pill has, instead of a grey block with an outline. */
+:root[data-theme="light"] .nav-item.is-active {
+  background: #fff;
+  box-shadow: var(--shadow-raised);
 }
 /* One accent for every page: the active page's icon takes it. */
 .nav-item.is-active .nav-item__icon {

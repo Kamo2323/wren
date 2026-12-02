@@ -51,7 +51,7 @@ export function DotChart({ values, highlight, label, valueText, ariaLabel, step 
   const [said, setSaid] = useState("");
 
   useLayoutEffect(() => {
-    const el = dotsRef.current;
+    const el = plotRef.current;
     if (!el) return;
     const measure = () =>
       setBox((b) => (b.w === el.clientWidth && b.h === el.clientHeight ? b : { w: el.clientWidth, h: el.clientHeight }));
@@ -86,10 +86,11 @@ export function DotChart({ values, highlight, label, valueText, ariaLabel, step 
   useLayoutEffect(() => {
     const tip = tipRef.current;
     const plot = plotRef.current;
-    const col = dotsRef.current?.children[active - start] as HTMLElement | undefined;
-    if (!showTip || !tip || !plot || !col) return;
+    const dots = dotsRef.current;
+    const col = dots?.children[active - start] as HTMLElement | undefined;
+    if (!showTip || !tip || !plot || !dots || !col) return;
     const topDot = col.querySelector<HTMLElement>(".is-on");
-    const cx = col.offsetLeft + col.offsetWidth / 2;
+    const cx = dots.offsetLeft + col.offsetLeft + col.offsetWidth / 2;
     const y = topDot ? topDot.offsetTop : col.offsetTop + col.offsetHeight;
     const tw = tip.offsetWidth;
     const pw = plot.clientWidth;
@@ -136,7 +137,15 @@ export function DotChart({ values, highlight, label, valueText, ariaLabel, step 
   }
 
   const vars = layout
-    ? ({ "--n": n - start, "--k": layout.k, "--s": `${layout.size}px`, "--g": `${layout.gap}px`, "--r": `${layout.radius}px` } as CSSProperties)
+    ? ({
+        "--n": n - start,
+        "--k": layout.k,
+        "--s": `${layout.size}px`,
+        "--g": `${layout.gap}px`,
+        "--pair": `${layout.pairGap}px`,
+        "--r": `${layout.radius}px`,
+        "--bleed": `${layout.bleed}px`,
+      } as CSSProperties)
     : undefined;
 
   return (

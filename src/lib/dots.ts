@@ -1,19 +1,26 @@
 // Pure maths for the round-dot chart and the thin-bar sparkline (shared parts, C2).
-// The rules are the locked mock-up's (docs/design/redesign/directions/c2/home.js, renderChart and bars),
-// generalised so any number of values fits any width. Unit-tested by scripts/unit-tests.mjs.
+// The rules come from the locked mock-up (docs/design/redesign/directions/c2/home.js, renderChart and bars),
+// generalised so any number of values fits any width; the dots are true circles, two per value where they
+// fit, with clearly more room between values than inside a pair. Unit-tested by scripts/unit-tests.mjs.
 
 export interface DotLayout {
   /** First value drawn. Older values are left out when there are more values than 2 px columns. */
   start: number;
   /** Dots across in one column (one value's stack). */
   k: number;
-  /** Dot size in px (square, rounded by `radius`). */
+  /** Dot diameter in px. */
   size: number;
-  /** Gap between dots in a stack, across and up, in px. */
+  /** Gap between the two dots of one value's pair, in px (0 with one dot across). */
+  pairGap: number;
+  /** Gap between dots up a stack, in px. */
   gap: number;
+  /** Always half of `size`: a true circle. */
   radius: number;
   /** Dots in a full-height stack. */
   rows: number;
+  /** How far the columns reach past the plot's left and right edges, in px, so that the first and last stacks
+   *  sit flush with the panel's text. Only the pointer area reaches out there, never a dot. */
+  bleed: number;
 }
 
 /**
@@ -56,28 +63,37 @@ export function sparkHeights(values: number[], { min = 0, max }: { min?: number;
 
 /** Narrowest column a value gets: a 1 px dot and a 1 px gap. */
 const MIN_PITCH = 2;
+/** The columns reach at most this far past the plot (its panel has 20 px of padding). */
+const MAX_BLEED = 4;
 
 /**
- * Dot size, dots across and rows for `count` values in a `width` × `height` plot. From 6 px columns up
- * this is the mock-up's rule (2 dots across from 14 px, dots 3 to 7 px, 2 px gaps, the rows fill the
- * height). Narrower columns get smaller dots and 1 px gaps, and below 2 px the oldest values are left out.
+ * Dot size, dots across and rows for `count` values in a `width` × `height` plot. Columns from 14 px get a pair
+ * of dots, 4 to 7 px each, with at least 3 times the pair's own gap between two values; columns from 6 px get
+ * one dot of 3 to 6 px. The rows fill the height, 2 px apart. Narrower columns get smaller dots and 1 px
+ * gaps, and below 2 px the oldest values are left out.
  */
 export function dotLayout(width: number, height: number, count: number): DotLayout {
   const n = Math.max(1, Math.min(count, Math.floor(width / MIN_PITCH)));
   const start = Math.max(0, count - n);
   const pitch = width / n;
   let k = 1;
+  let pairGap = 0;
   let size: number;
-  if (pitch >= 6) {
-    k = pitch >= 14 ? 2 : 1;
-    const dayGap = k === 2 ? 4 : 3;
-    size = Math.max(3, Math.min(k === 2 ? 7 : 6, Math.floor((pitch - dayGap - (k - 1) * 2) / k)));
+  if (pitch >= 14) {
+    // 7 px dots 2 px apart once 6 px is left between values (22 px columns); until then the pair closes up to
+    // 1 px, so the dots stay big and the gap between values stays clear (at least 3.5 px).
+    k = 2;
+    pairGap = pitch >= 22 ? 2 : 1;
+    size = Math.min(7, Math.floor((pitch - (pairGap === 2 ? 6 : 3.5) - pairGap) / 2));
+  } else if (pitch >= 6) {
+    size = Math.max(3, Math.min(6, Math.floor(pitch - 3)));
   } else {
     // 3 px at 6 px columns, as above, down to 1 px at 2 px; always at least 1 px left between columns
     size = Math.max(1, Math.min(3, Math.ceil(pitch) - 2));
   }
   const gap = size >= 3 ? 2 : 1;
   const rows = Math.max(1, Math.floor((height + gap) / (size + gap)));
-  const radius = Math.min(size >= 6 ? 2 : 1.5, size / 2);
-  return { start, k, size, gap, radius, rows };
+  const stack = k * size + (k - 1) * pairGap;
+  const bleed = n > 1 ? Math.min(MAX_BLEED, (width - n * stack) / (n - 1) / 2) : 0;
+  return { start, k, size, pairGap, gap, radius: size / 2, rows, bleed };
 }

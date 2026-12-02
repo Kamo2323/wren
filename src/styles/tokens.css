@@ -3,7 +3,8 @@
  * Dark is the default and the design target: near-black with purple-tinted panels and one lavender
  * accent. Light is built from the same list. The colour values are copied from the locked mock-up's
  * stylesheet (docs/design/redesign/directions/c2/home.css, its html[data-theme] blocks) under the
- * same names, so a page can follow the mock-up rule for rule.
+ * same names, so a page can follow the mock-up rule for rule. The council hill climb has changed a few of
+ * them (the dots, --glass, the light --panel-shadow): scripts/unit-tests.mjs lists each one.
  *
  * The mock-up only shows a healthy Home, so a few states it never draws get their own tokens at the
  * end of each block ("Beyond the mock-up"): a red for errors, destructive actions and recording,
@@ -68,8 +69,8 @@
 
   --viz-off: rgba(214, 204, 255, 0.065);
   --viz-on: #6c6976;
-  --dot-off: rgba(214, 204, 255, 0.06);
-  --dot-on: rgba(226, 220, 255, 0.3);
+  --dot-off: rgba(214, 204, 255, 0.05);
+  --dot-on: rgba(226, 220, 255, 0.4);
   --dot-hi: rgba(240, 237, 255, 0.9);
   --dot-hover-off: rgba(214, 204, 255, 0.1);
   --spark: rgba(226, 220, 255, 0.26);
@@ -78,7 +79,7 @@
   --tip-line: rgba(214, 204, 255, 0.12);
   --tip-text: #edecf1;
   --tip-text-2: #a8a5b1;
-  --glass: rgba(10, 9, 13, 0.72);
+  --glass: rgba(10, 9, 13, 0.9);
   --glass-line: rgba(214, 204, 255, 0.12);
   --panel-shadow: 0 0 0 0 transparent;
   --tile-a: #9a8afc;
@@ -112,7 +113,9 @@
   --r-lg: 14px;
   --r-xl: 18px;
   --r-full: 999px;
-  /* C2 parts (the mock-up's names): panels, rows inside them, the gap between panels */
+  /* C2 parts (the mock-up's names): panels, rows inside them, the gap between panels, and the one left and
+     right padding for everything in a panel (its head, its body, the band, the stats row) */
+  --panel-x: 20px;
   --r-panel: 20px;
   --r-row: 12px;
   --gap: 14px;
@@ -169,8 +172,8 @@
 
   --viz-off: rgba(30, 18, 56, 0.07);
   --viz-on: #a09cab;
-  --dot-off: rgba(30, 18, 56, 0.06);
-  --dot-on: rgba(30, 18, 56, 0.22);
+  --dot-off: rgba(30, 18, 56, 0.05);
+  --dot-on: rgba(30, 18, 56, 0.36);
   --dot-hi: rgba(30, 18, 56, 0.78);
   --dot-hover-off: rgba(30, 18, 56, 0.09);
   --spark: rgba(30, 18, 56, 0.22);
@@ -179,9 +182,9 @@
   --tip-line: rgba(0, 0, 0, 0.2);
   --tip-text: #edecf1;
   --tip-text-2: #a8a5b1;
-  --glass: rgba(252, 251, 253, 0.82);
+  --glass: rgba(252, 251, 253, 0.95);
   --glass-line: rgba(30, 18, 56, 0.12);
-  --panel-shadow: 0 1px 2px rgba(24, 14, 48, 0.04), 0 4px 16px -8px rgba(24, 14, 48, 0.08);
+  --panel-shadow: 0 1px 2px rgba(24, 14, 48, 0.03);
   --tile-a: #8b78f8;
   --tile-b: #5441d0;
   --glow: 109, 88, 236;

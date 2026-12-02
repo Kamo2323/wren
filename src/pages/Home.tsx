@@ -63,7 +63,7 @@ function MeetingState({ m }: { m: MeetingRow }) {
   if (m.status === "paused") return <Chip tone="soft">Paused</Chip>;
   if (m.status === "interrupted") return <Chip tone="warn">Interrupted</Chip>;
   return m.hasNotes ? (
-    <Chip tone="soft" icon={<Sparkles size={13} strokeWidth={1.5} aria-hidden="true" />}>
+    <Chip className="home-notes" icon={<Sparkles size={13} strokeWidth={1.5} aria-hidden="true" />}>
       Enhanced notes ready
     </Chip>
   ) : (
