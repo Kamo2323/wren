@@ -1,5 +1,6 @@
-// One dictation as a soft-tinted hairline card with real app icon, click-to-copy, Fix a word,
-// Delete confirm, and optional inline WAV playback when a local recording exists.
+// One dictation as a C2 row (the mock-up's Recent dictations): the app as a chip with its real icon, when, and
+// how many words, then the text. Click to copy ("Copied"). On hover: play (when a local recording exists),
+// copy, Fix a word, and Delete with confirm. Rows sit in a RowList inside a panel, with hairlines between.
 import { useEffect, useRef, useState, type KeyboardEvent, type MouseEvent } from "react";
 import type { TranscriptionRow } from "../lib/types";
 import { historyAudio } from "../lib/api";
@@ -48,18 +49,19 @@ function formatAudioClock(sec: number): string {
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
 }
 
+/** The app's real icon at chip size, or a generic window. */
 function AppBadge({ processName }: { processName: string }) {
   const iconSrc = useAppIcon(processName);
   if (iconSrc) {
     return (
       <span className="app-icon" aria-hidden="true">
-        <img src={iconSrc} alt="" width={25} height={25} />
+        <img src={iconSrc} alt="" width={14} height={14} />
       </span>
     );
   }
   return (
     <span className="app-icon app-icon--fallback" aria-hidden="true">
-      <AppWindow size={15} strokeWidth={1.9} />
+      <AppWindow size={13} strokeWidth={1.6} />
     </span>
   );
 }
@@ -265,17 +267,23 @@ export function TranscriptCard({
     >
       <div className="tcard__row">
         <div className="tcard__main">
-          <AppBadge processName={row.targetProcess} />
           <div className="tcard__body">
             <div className="tcard__meta">
-              <span className="tcard__app">{renderMarked(label)}</span>
-              <span className="tcard__sep" aria-hidden="true">·</span>
+              <span className="chip chip--app tcard__app">
+                <AppBadge processName={row.targetProcess} />
+                {renderMarked(label)}
+              </span>
               <span>{whenLabel(row.createdAtUtc, now)}</span>
               <span className="tcard__sep" aria-hidden="true">·</span>
               <span className="num">
                 {row.words} {row.words === 1 ? "word" : "words"}
               </span>
-              {handsFree && <span className="chip chip--quiet">Hands-free</span>}
+              {handsFree && (
+                <span className="chip chip--soft">
+                  <Mic size={13} strokeWidth={1.6} aria-hidden="true" />
+                  Hands-free
+                </span>
+              )}
               {notPasted && <span className="chip chip--warn">Not pasted</span>}
             </div>
 

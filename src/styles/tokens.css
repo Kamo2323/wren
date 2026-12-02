@@ -112,6 +112,10 @@
   --r-lg: 14px;
   --r-xl: 18px;
   --r-full: 999px;
+  /* C2 parts (the mock-up's names): panels, rows inside them, the gap between panels */
+  --r-panel: 20px;
+  --r-row: 12px;
+  --gap: 14px;
 
   /* Motion */
   --dur-1: 120ms;

@@ -11,6 +11,7 @@ import { dirname, extname, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { launchEdge } from "./lib/browser.mjs";
 import { C2_NOW } from "../src/lib/mockC2.ts";
+import { GALLERY_SECTIONS } from "../src/lib/gallery.ts";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const dist = join(root, "dist");
@@ -32,6 +33,9 @@ const PAGES = [
   { id: "settings", label: "Settings", hash: "settings" },
   // first-run speech setup, before the user starts it
   { id: "setup", label: "Setup", hash: "setup", query: "setup=needed" },
+  // The shared-parts gallery (src/gallery, mock mode only), one shot per section at its full height.
+  // Its hover / focus / pressed cells are forced through the DevTools protocol (forceStates below).
+  ...GALLERY_SECTIONS.map((s) => ({ id: `gallery-${s.id}`, label: `Parts · ${s.label}`, query: `gallery=${s.id}`, full: true })),
 ];
 const THEMES = ["dark", "light"];
 const SIZES = ["1200x800", "960x640"];
@@ -47,7 +51,8 @@ Builds the app, then shoots every page with the C2 mock-up's data at a fixed dat
   --sizes a,b       e.g. 1200x800,960x640 (default: both)
   --windows         Windows layout instead of Mac (no traffic lights, Windows wording)
   --out DIR         output folder (default: .screens/mac, or .screens/windows with --windows)
-  --full            also shoot each page at its full scroll height (<name>-full.png)
+  --full            also shoot each page at its full scroll height (<name>-full.png);
+                    the gallery-* pages (shared parts) are always shot at full height
   --scale N         device pixel ratio (default: 1)
   --compare DIR     compare each shot with the same file in DIR; differences go to <out>/diff/,
                     exit code 1 if any shot differs or is missing there
@@ -261,6 +266,44 @@ async function capture(page, path) {
   await page.screenshot({ path, animations: "disabled", caret: "hide" });
 }
 
+/**
+ * Forces :hover, :focus-visible, :active and the like on elements marked data-force="hover active" (the parts
+ * gallery's state cells), through the DevTools protocol, so a shot shows each part's real state rules without
+ * a mouse. The session has to stay open until the shot is taken; the caller detaches it.
+ */
+async function forceStates(ctx, page) {
+  if (!(await page.locator("[data-force]").count())) return null;
+  const cdp = await ctx.newCDPSession(page);
+  await cdp.send("DOM.enable");
+  await cdp.send("CSS.enable");
+  const { root } = await cdp.send("DOM.getDocument", { depth: -1 });
+  const { nodeIds } = await cdp.send("DOM.querySelectorAll", { nodeId: root.nodeId, selector: "[data-force]" });
+  for (const nodeId of nodeIds) {
+    const { attributes } = await cdp.send("DOM.getAttributes", { nodeId });
+    const states = (attributes[attributes.indexOf("data-force") + 1] ?? "").split(/\s+/).filter(Boolean);
+    if (states.length) await cdp.send("CSS.forcePseudoState", { nodeId, forcedPseudoClasses: states });
+  }
+  return cdp;
+}
+
+/** Grows the window to the page's full height (the page scrolls inside the window, not the body). */
+async function growToFullHeight(page, width, height) {
+  // Only real scrollers count: a visually hidden table (overflow hidden in a 1 px box) isn't page height.
+  const extra = await page.evaluate(() =>
+    Math.max(
+      0,
+      ...[...document.querySelectorAll("*")]
+        .filter((el) => /auto|scroll/.test(getComputedStyle(el).overflowY))
+        .map((el) => el.scrollHeight - el.clientHeight)
+        .filter((d) => d > 0),
+    ),
+  );
+  const full = Math.min(height + extra, 6000);
+  await page.setViewportSize({ width, height: full });
+  await settle(page, { minMs: 200 });
+  return full;
+}
+
 /** Clicks without moving the mouse, so nothing is hovered or focused in the shot. */
 async function press(locator, what) {
   await locator.first().waitFor({ state: "attached", timeout: 10_000 }).catch(() => {
@@ -291,8 +334,10 @@ async function shoot(spec, theme, size) {
   const query = ["mock=c2", `theme=${theme}`, `platform=${platform}`, spec.query].filter(Boolean).join("&");
   let file = null;
   let full = null;
+  let shotHeight = height;
+  let cdp = null;
   try {
-    await page.goto(`${base}/index.html?${query}#${spec.hash}`);
+    await page.goto(`${base}/index.html?${query}${spec.hash ? `#${spec.hash}` : ""}`);
     // past the shell's once-per-launch entrance (App.tsx SETTLE_MS = 1400)
     let settled = await settle(page, { minMs: 1600 });
     if (spec.tab) {
@@ -302,31 +347,30 @@ async function shoot(spec, theme, size) {
       const selected = await page.getByRole("tab", { name: spec.tab }).first().getAttribute("aria-selected");
       if (selected !== "true") errors.push(`the ${spec.tab} tab didn't open`);
     }
+    cdp = await forceStates(ctx, page);
+    if (cdp) settled = (await settle(page, { minMs: 300 })) && settled;
     if (!settled) errors.push("the page never stopped changing (still animating or updating after 12 s)");
     const empty = await page.evaluate(() => !document.querySelector("#root")?.textContent?.trim());
     if (empty) errors.push("the page is blank");
 
+    if (spec.full) shotHeight = await growToFullHeight(page, width, height);
     await capture(page, join(opts.out, name));
     file = name;
-    if (opts.full) {
-      // Grow the window to the main scroller's full height (the page scrolls inside the window, not the body).
-      const extra = await page.evaluate(() =>
-        Math.max(0, ...[...document.querySelectorAll("*")].map((el) => el.scrollHeight - el.clientHeight).filter((d) => d > 0)),
-      );
-      await page.setViewportSize({ width, height: Math.min(height + extra, 6000) });
-      await settle(page, { minMs: 200 });
+    if (opts.full && !spec.full) {
+      await growToFullHeight(page, width, height);
       await capture(page, join(opts.out, shotName(spec.id, theme, size, true)));
       full = shotName(spec.id, theme, size, true);
     }
   } catch (e) {
     errors.push(e.message.split("\n")[0]);
   } finally {
+    await cdp?.detach().catch(() => {});
     await ctx.close();
   }
   for (const e of errors) problems.push(`${name}: ${e}`);
   console.log(`  ${name}${errors.length ? `  (${errors.length} problem${errors.length > 1 ? "s" : ""})` : ""}`);
   // `file` and `full` are null when that shot wasn't taken; a shot with problems still goes on the sheets.
-  return { page: spec.id, theme, size, file, full, ok: !errors.length };
+  return { page: spec.id, theme, size, file, full, height: shotHeight, ok: !errors.length };
 }
 
 /** Runs `jobs` with at most `n` at a time, keeping their order in the result. */
@@ -360,7 +404,8 @@ async function sheet(file, title, columns, scale) {
   if (!cols.length) return null;
   const maxW = Math.max(...cols.map((c) => Number(c.size.split("x")[0])));
   const cell = (s) => {
-    const [w, h] = s.size.split("x").map(Number);
+    const w = Number(s.size.split("x")[0]);
+    const h = s.height; // taller than the window for the full-height gallery shots
     return `<figure><figcaption><b>${pageLabel(s.page)}</b> · ${s.theme} · ${sizeLabel(s.size)}</figcaption>
       <img src="${base}/__shots/${encodeURIComponent(s.file)}" width="${Math.round(w * scale)}" height="${Math.round(h * scale)}"></figure>`;
   };

@@ -11,6 +11,9 @@ import { assignColours, speakerColour, groupRuns, formatElapsed, displayName, ca
 import { buildManifest, computeVersion, stampCargoVersion } from "./ci-release-meta.mjs";
 import { emailHtml, pdfDocument, plainText, buildDocx, exportFileName } from "../src/lib/notesExport.ts";
 import { C2_NAME, C2_NOW, c2Dictionary, c2Meetings, c2Stats, c2Transcriptions } from "../src/lib/mockC2.ts";
+import { dotFill, dotLayout, sparkHeights } from "../src/lib/dots.ts";
+import { ditherField, ditherPixels } from "../src/lib/dither.ts";
+import { GALLERY_SECTIONS, galleryPage } from "../src/lib/gallery.ts";
 import vm from "node:vm";
 import JSZip from "jszip";
 import { readFileSync, readdirSync, statSync } from "node:fs";
@@ -699,6 +702,98 @@ test("C2 type: no all-caps labels in the main window's stylesheets (monospace is
         if (/text-transform:\s*uppercase/.test(l)) offenders.push(`${dir}/${name}:${i + 1}`);
       });
   assert.deepEqual(offenders, []);
+});
+
+// ---------- shared parts (ticket 05): dot chart, sparkline, dither band, gallery ----------
+// Expected numbers come from the locked mock-up (docs/design/redesign/directions/c2/home.js), measured
+// in Edge at its two window sizes: the 30-day plot is 498 × 272 at 1200 wide and 684 × 190 at 960 wide.
+
+test("dot chart: 30 days at 1200 wide lay out as the mock-up's (2 dots across, 5 px, 39 rows)", () => {
+  assert.deepEqual(dotLayout(498, 272, 30), { start: 0, k: 2, size: 5, gap: 2, radius: 1.5, rows: 39 });
+});
+test("dot chart: 30 days at 960 wide lay out as the mock-up's (2 dots across, 7 px, 21 rows)", () => {
+  assert.deepEqual(dotLayout(684, 190, 30), { start: 0, k: 2, size: 7, gap: 2, radius: 2, rows: 21 });
+});
+test("dot chart: any number of values fits the plot, never wider or taller than it", () => {
+  for (const width of [240, 498, 684, 900])
+    for (const count of [1, 2, 7, 24, 30, 60, 90, 180, 365, 1000]) {
+      const height = 150;
+      const l = dotLayout(width, height, count);
+      const shown = count - l.start;
+      const stack = l.k * l.size + (l.k - 1) * l.gap;
+      const at = `${count} values in ${width} px`;
+      assert.ok(l.size >= 1 && l.rows >= 1 && shown >= 1, `${at}: ${JSON.stringify(l)}`);
+      assert.ok(stack < width / shown, `${at}: a ${stack} px stack overflows its ${(width / shown).toFixed(2)} px column`);
+      assert.ok(l.rows * (l.size + l.gap) - l.gap <= height, `${at}: ${l.rows} rows overflow ${height} px`);
+      assert.ok(l.radius <= l.size / 2, `${at}: radius ${l.radius} on a ${l.size} px dot`);
+    }
+});
+test("dot chart: the best value stops one row below the top, any words light a dot, none light none", () => {
+  assert.deepEqual(dotFill([0, 50, 100], 11), [0, 5, 10]);
+  assert.deepEqual(dotFill([1, 1000], 11), [1, 10]);
+  assert.deepEqual(dotFill([0, 0, 0], 11), [0, 0, 0]);
+  assert.deepEqual(dotFill([-5, NaN, 40], 5), [0, 0, 4]);
+  assert.deepEqual(dotFill([7], 1), [1]);
+});
+test("sparkline: bars scale to the top value, small ones keep a 14 % stub, empty days are flat", () => {
+  assert.deepEqual(sparkHeights([0, 5, 10]), [0, 0.5, 1]);
+  assert.deepEqual(sparkHeights([1, 100]), [0.14, 1]);
+  assert.deepEqual(sparkHeights([0, 0]), [0, 0]);
+  assert.deepEqual(sparkHeights([]), []);
+  assert.deepEqual(sparkHeights([7]), [1]);
+  // the mock-up's speed tile: a fixed 118 to 148 wpm range, out-of-range values clamp
+  assert.deepEqual(sparkHeights([118, 133, 148, 160, 0], { min: 118, max: 148 }), [0.14, 0.5, 1, 1, 0]);
+});
+test("dither band: every pixel is clear or one of the mock-up's purple ramp, in both themes", () => {
+  // the ramps from home.js (PAL), level 0 clear so the band melts into the panel
+  const ramp = {
+    dark: ["#1b182c", "#282541", "#3e356a", "#584c99", "#8170d9", "#a89bfe", "#bcb3ff"],
+    light: ["#f0eefc", "#e5e1fa", "#d7d0f8", "#c4baf4", "#ae9ff1", "#9886ee", "#7f6aea"],
+  };
+  const field = ditherField(931, 140); // the band at 1200 wide
+  assert.equal(field.cols, 311);
+  assert.equal(field.rows, 47);
+  for (const theme of ["dark", "light"]) {
+    const px = ditherPixels(field, theme);
+    assert.equal(px.length, 311 * 47 * 4);
+    const seen = new Set();
+    for (let o = 0; o < px.length; o += 4) {
+      if (px[o + 3] === 0) continue;
+      assert.equal(px[o + 3], 255, `${theme}: half-clear pixel at ${o / 4}`);
+      seen.add("#" + [px[o], px[o + 1], px[o + 2]].map((c) => c.toString(16).padStart(2, "0")).join(""));
+    }
+    assert.deepEqual([...seen].filter((c) => !ramp[theme].includes(c)), [], `${theme}: colours off the ramp`);
+    assert.ok(seen.size >= 5, `${theme}: only ${seen.size} levels used`);
+  }
+});
+test("dither band: clear on the left and along the bottom, brightest at the top right", () => {
+  const field = ditherField(724, 142); // the band at 960 wide
+  const px = ditherPixels(field, "dark");
+  const alpha = (i, j) => px[(j * field.cols + i) * 4 + 3];
+  for (let j = 0; j < field.rows; j++) for (let i = 0; i < field.cols / 4; i++) assert.equal(alpha(i, j), 0, `left quarter at ${i},${j}`);
+  for (let i = 0; i < field.cols; i++) assert.equal(alpha(i, field.rows - 1), 0, `bottom row at ${i}`);
+  const lit = (i0, i1, j0, j1) => {
+    let n = 0;
+    for (let j = j0; j < j1; j++) for (let i = i0; i < i1; i++) n += alpha(i, j) ? 1 : 0;
+    return n / ((i1 - i0) * (j1 - j0));
+  };
+  assert.ok(lit(field.cols - 30, field.cols, 0, 10) > 0.6, "top right mostly lit");
+});
+test("gallery: never opens in the real app, whatever the address says", () => {
+  for (const search of ["?gallery", "?gallery=all", "?mock=c2&gallery=charts", ""]) assert.equal(galleryPage(true, search), null, search);
+});
+test("gallery: opens in mock mode only when asked, on the named section or all of them", () => {
+  assert.equal(galleryPage(false, ""), null);
+  assert.equal(galleryPage(false, "?mock=c2&theme=dark"), null);
+  assert.equal(galleryPage(false, "?gallery"), "all");
+  assert.equal(galleryPage(false, "?mock=c2&gallery=charts&theme=light"), "charts");
+  assert.equal(galleryPage(false, "?gallery=nonsense"), "all");
+  assert.ok(GALLERY_SECTIONS.length >= 4 && GALLERY_SECTIONS.every((s) => galleryPage(false, `?gallery=${s.id}`) === s.id));
+});
+test("dot chart: values that can't get a 2 px column drop the oldest, like the sparkline crops", () => {
+  assert.equal(dotLayout(240, 150, 120).start, 0);
+  assert.equal(dotLayout(240, 150, 121).start, 1);
+  assert.equal(dotLayout(240, 150, 1000).start, 880);
 });
 
 console.log(failed ? `${failed} test(s) failed` : "all unit tests passed");

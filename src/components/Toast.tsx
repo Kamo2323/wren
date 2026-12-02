@@ -61,24 +61,52 @@ export function ToastProvider({ children }: { children: ReactNode }) {
       {children}
       <div className="toast-layer" aria-live="polite">
         {item && (
-          <div key={item.id} className={`toast toast--${item.tone} ${leaving ? "is-leaving" : ""}`}>
-            {item.icon && <span className="toast__icon">{item.icon}</span>}
-            {item.text}
-            {item.action && (
-              <button
-                type="button"
-                className="toast__action"
-                onClick={() => {
+          <ToastView
+            key={item.id}
+            text={item.text}
+            tone={item.tone}
+            icon={item.icon}
+            leaving={leaving}
+            action={
+              item.action && {
+                label: item.action.label,
+                onClick: () => {
                   item.action?.onClick();
                   dismiss();
-                }}
-              >
-                {item.action.label}
-              </button>
-            )}
-          </div>
+                },
+              }
+            }
+          />
         )}
       </div>
     </ToastContext.Provider>
+  );
+}
+
+/** One toast as drawn (the provider shows it; the parts gallery draws it in place). The text wraps; the
+ *  action never does. */
+export function ToastView({
+  text,
+  tone = "default",
+  icon,
+  action,
+  leaving,
+}: {
+  text: ReactNode;
+  tone?: ToastTone;
+  icon?: ReactNode;
+  action?: ToastAction;
+  leaving?: boolean;
+}) {
+  return (
+    <div className={`toast toast--${tone} ${leaving ? "is-leaving" : ""}`}>
+      {icon && <span className="toast__icon">{icon}</span>}
+      <span className="toast__text">{text}</span>
+      {action && (
+        <button type="button" className="toast__action" onClick={action.onClick}>
+          {action.label}
+        </button>
+      )}
+    </div>
   );
 }

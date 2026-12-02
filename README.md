@@ -176,7 +176,14 @@ One command builds the app and photographs every main-window page of the real fr
   `--windows` shoots the Windows layout (Windows wording, no traffic lights).
 - **Pages** (ids for `--pages`): `home`, `meetings`, `meeting-notes`, `meeting-transcript`,
   `meeting-enhanced` (the open meeting "Weekly sync with Sarah" on each tab), `history`, `dictionary`,
-  `stats`, `settings`, `setup` (first-run speech setup).
+  `stats`, `settings`, `setup` (first-run speech setup), and the shared-parts gallery: `gallery-home`,
+  `gallery-charts`, `gallery-tiles`, `gallery-controls`, `gallery-inputs`, `gallery-lists`.
+- **Shared-parts gallery.** Every C2 part (panel, stats row D, stat tiles, dot chart, sparkline, dot row,
+  dither band, page header, list rows, buttons, tabs, toggles, chips, inputs, search box, empty states,
+  toasts) in its states, with the mock-up's data. Open it in a browser with `npm run dev` and
+  `http://localhost:1420/?mock=c2&gallery` (or `&gallery=charts` and so on). It exists in browser mock
+  mode only, never in the app. The tool shoots each gallery section at its full height and forces the
+  hover, focus and pressed cells through Edge's DevTools protocol, so those shots show the real states.
 - **Output**, in `.screens\mac\` (git-ignored) unless `--out` says otherwise:
   - `<page>-<theme>-<size>.png` for every shot, for example `home-dark-1200x800.png`
   - `contact-sheet.png`: every shot, labelled by page, theme and size

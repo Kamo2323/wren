@@ -15,9 +15,21 @@ import "./styles/pages/setup.css";
 import "./styles/pages/meetings.css";
 import "./styles/mock.css";
 import App from "./App";
+import { inTauri } from "./lib/api";
+import { galleryPage } from "./lib/gallery";
+
+// The shared-parts gallery: browser mock mode only (`?gallery`), loaded on demand, never inside Tauri.
+const gallery = galleryPage(inTauri, location.search);
+const Gallery = React.lazy(() => import("./gallery/Gallery"));
 
 ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(
   <React.StrictMode>
-    <App />
+    {gallery ? (
+      <React.Suspense fallback={null}>
+        <Gallery section={gallery} />
+      </React.Suspense>
+    ) : (
+      <App />
+    )}
   </React.StrictMode>,
 );

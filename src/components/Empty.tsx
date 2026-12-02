@@ -1,4 +1,5 @@
 // Empty states for every list: the OS dictation chord keycaps, or an icon in a soft disc, then a title and a line.
+// On its own an empty state is a panel; `plain` drops the panel for one that sits inside a Panel.
 import type { ReactNode } from "react";
 import { useConstants } from "../lib/useConstants";
 
@@ -46,6 +47,7 @@ export function EmptyState({
   note,
   action,
   compact,
+  plain,
 }: {
   art?: ReactNode;
   icon?: ReactNode;
@@ -54,9 +56,11 @@ export function EmptyState({
   note?: ReactNode;
   action?: ReactNode;
   compact?: boolean;
+  /** Inside a Panel: no panel of its own. */
+  plain?: boolean;
 }) {
   return (
-    <div className={`empty ${compact ? "empty--compact" : ""}`}>
+    <div className={`empty ${compact ? "empty--compact" : ""} ${plain ? "empty--plain" : ""}`}>
       {art}
       {icon && (
         <div className="empty__icon" aria-hidden="true">
