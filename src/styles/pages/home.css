@@ -13,11 +13,11 @@
   border-radius: var(--r-xl);
   padding: 24px 26px 26px;
   margin-bottom: 26px;
-  border: 1px solid color-mix(in srgb, var(--violet) 16%, transparent);
-  background-color: var(--hero);
+  border: 1px solid color-mix(in srgb, var(--accent) 16%, transparent);
+  background-color: var(--panel);
   background-image:
-    radial-gradient(ellipse at 90% 15%, var(--hero-bloom), transparent 71%),
-    linear-gradient(105deg, transparent 20%, var(--hero-end));
+    radial-gradient(ellipse at 90% 15%, var(--accent-soft), transparent 71%),
+    linear-gradient(105deg, transparent 20%, var(--panel-hi));
   animation: rise-in 380ms var(--ease-out-far) both;
 }
 
@@ -36,7 +36,7 @@
   font-weight: 620;
   letter-spacing: -0.023em;
   line-height: 1.2;
-  color: var(--ink);
+  color: var(--text-1);
   margin-bottom: 20px;
 }
 
@@ -54,7 +54,7 @@
 
 .hero .activity-metric + .activity-metric {
   padding-left: 16px;
-  border-left: 1px solid color-mix(in srgb, var(--quiet) 27%, transparent);
+  border-left: 1px solid color-mix(in srgb, var(--text-3) 27%, transparent);
 }
 
 /* ---------- section title + recent ---------- */
@@ -71,7 +71,7 @@
   font-size: var(--text-h2);
   font-weight: 620;
   letter-spacing: -0.023em;
-  color: var(--ink);
+  color: var(--text-1);
 }
 
 .recent {

@@ -114,8 +114,8 @@ export function LineChart({
           <svg className="line" width={width} height={height} aria-hidden="true">
             <defs>
               <linearGradient id={gradId} x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0" stopColor="var(--chart-active, var(--teal-deep))" stopOpacity="0.24" />
-                <stop offset="1" stopColor="var(--chart-active, var(--teal-deep))" stopOpacity="0" />
+                <stop offset="0" stopColor="var(--chart-active, var(--soft))" stopOpacity="0.24" />
+                <stop offset="1" stopColor="var(--chart-active, var(--soft))" stopOpacity="0" />
               </linearGradient>
             </defs>
             {runs.map((run) => (

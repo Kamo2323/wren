@@ -102,7 +102,10 @@ pub struct Settings {
     pub watcher_enabled: Option<bool>,
     /// The Willow dictionary has been offered/imported once.
     pub willow_seed_imported: bool,
-    /// Colour theme preference: `None` follows Windows, or `Some("dark")` / `Some("light")`.
+    /// Colour theme preference: `None` follows the OS, or `Some("dark")` / `Some("light")`.
+    /// A new install starts on Dark ([`Settings::default`]). A settings file without this field
+    /// (saved before it existed) keeps following the OS, so an existing user's look isn't changed.
+    #[serde(default)]
     pub theme: Option<String>,
     /// The user's name: on their own meeting lines (meetings spec §5.3) and the Home greeting.
     /// Empty on a fresh profile (meeting lines then say "Me"); a name the user saved is kept.
@@ -126,7 +129,7 @@ impl Default for Settings {
             ai_cleanup: AiCleanupSettings::default(),
             watcher_enabled: None,
             willow_seed_imported: false,
-            theme: None,
+            theme: Some("dark".into()),
             meeting_name: String::new(),
             claude_model: "claude-opus-5-5".into(),
             save_call_diagnostics: false,
@@ -238,6 +241,30 @@ mod tests {
         assert_eq!(s.engine, EngineSettings::default());
         assert!(!s.ai_cleanup.enabled);
         assert_eq!(s.theme, None);
+    }
+
+    #[test]
+    fn a_new_install_starts_dark_and_a_saved_theme_is_kept() {
+        let dir = temp_dir("theme");
+        let _cleanup = Cleanup(dir.clone());
+        // A new install has no settings file yet: Dark (the C2 design's default).
+        assert_eq!(Settings::load(&dir.join("settings.json")).theme.as_deref(), Some("dark"));
+
+        // An existing user's saved choice stays, including "follow the system" (saved as null).
+        let path = dir.join("existing.json");
+        for (saved, kept) in [(r#""light""#, Some("light")), (r#""dark""#, Some("dark")), ("null", None)] {
+            std::fs::write(&path, format!(r#"{{"version":1,"theme":{saved}}}"#)).unwrap();
+            assert_eq!(Settings::load(&path).theme.as_deref(), kept, "saved {saved}");
+        }
+        // A file from before the theme setting existed (v0.1.8 and older) keeps following the system.
+        std::fs::write(&path, r#"{"version":1,"typingWpm":60}"#).unwrap();
+        assert_eq!(Settings::load(&path).theme, None);
+
+        // Choosing "follow the system" survives a save and a restart.
+        let mut s = Settings::load(&dir.join("settings.json"));
+        s.theme = None;
+        s.save(&path).unwrap();
+        assert_eq!(Settings::load(&path).theme, None);
     }
 
     #[test]

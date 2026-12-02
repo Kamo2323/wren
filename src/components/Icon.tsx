@@ -105,15 +105,15 @@ export function WrenMark({ size = 20, eye = true, className }: { size?: number; 
   );
 }
 
-/** The app icon: white wren on the indigo tile. */
+/** The app icon: white wren on Wren's purple tile (C2's --tile-a to --tile-b, as in the mock-up). */
 export function WrenTile({ size = 32 }: { size?: number }) {
   const id = useId();
   return (
     <svg width={size} height={size} viewBox="0 0 1024 1024" aria-hidden="true">
       <defs>
         <linearGradient id={`t${id}`} x1="0" y1="0" x2="1" y2="1">
-          <stop offset="0" stopColor="#5b5ad0" />
-          <stop offset="1" stopColor="#36358f" />
+          <stop offset="0" style={{ stopColor: "var(--tile-a)" }} />
+          <stop offset="1" style={{ stopColor: "var(--tile-b)" }} />
         </linearGradient>
       </defs>
       <rect x="32" y="32" width="960" height="960" rx="236" fill={`url(#t${id})`} />

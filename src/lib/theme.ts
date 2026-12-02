@@ -31,13 +31,23 @@ export function urlThemeOverride(): "dark" | "light" | null {
   return p === "dark" || p === "light" ? p : null;
 }
 
+/** The choice the pre-paint cache holds. Nothing cached means a new install, which starts on Dark
+ *  (the same default as Rust's settings), so "System" is cached as the word "system". */
+export function cachedThemeChoice(raw: string | null): ThemeChoice {
+  return raw === "light" || raw === "system" ? raw : "dark";
+}
+
+export function themeCacheValue(choice: ThemeChoice): string {
+  return choice;
+}
+
 export function readCachedTheme(): ThemeChoice {
   const fromUrl = urlThemeOverride();
   if (fromUrl) return fromUrl;
   try {
-    return normalizeThemePreference(localStorage.getItem(THEME_STORAGE_KEY));
+    return cachedThemeChoice(localStorage.getItem(THEME_STORAGE_KEY));
   } catch {
-    return "system";
+    return "dark";
   }
 }
 
@@ -48,8 +58,7 @@ export function applyDomTheme(choice: ThemeChoice, persistCache = true): Resolve
   }
   if (persistCache && !urlThemeOverride()) {
     try {
-      if (choice === "system") localStorage.removeItem(THEME_STORAGE_KEY);
-      else localStorage.setItem(THEME_STORAGE_KEY, choice);
+      localStorage.setItem(THEME_STORAGE_KEY, themeCacheValue(choice));
     } catch {
       /* storage unavailable */
     }

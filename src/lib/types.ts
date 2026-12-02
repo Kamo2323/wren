@@ -64,7 +64,7 @@ export interface Settings {
   aiCleanup: AiCleanupSettings;
   watcherEnabled: boolean | null;
   willowSeedImported: boolean;
-  /** Colour theme preference: `null` / omitted follows Windows, or `"dark"` / `"light"`. */
+  /** Colour theme preference: `null` / omitted follows the OS, or `"dark"` / `"light"`. New installs start on `"dark"`. */
   theme?: "dark" | "light" | null;
   /** Name on the user's own meeting lines. */
   meetingName: string;

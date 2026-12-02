@@ -1,4 +1,4 @@
-// Home's calm waveform hero card: soft blue-to-violet gradient, drawn wave canvas, and live
+// Home's calm waveform hero card: a faint lavender glow, drawn wave canvas, and live
 // Time saved, Speaking speed and Current streak metrics.
 import { useEffect, useRef } from "react";
 import type { Stats } from "../lib/types";
@@ -17,7 +17,8 @@ function drawWave(canvas: HTMLCanvasElement, light: boolean) {
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   ctx.clearRect(0, 0, width, height);
 
-  const inks = light ? ["113, 85, 178", "51, 132, 146"] : ["193, 167, 255", "130, 216, 206"];
+  // The C2 accent and soft lavender (tokens.css --accent, --soft), as "r, g, b" for the fades below.
+  const inks = light ? ["109, 88, 236", "133, 120, 200"] : ["155, 138, 251", "179, 166, 230"];
   const midY = height * 0.54;
   const amplitude = Math.min(height * 0.3, width * 0.18);
   const envelope = (t: number) => Math.pow(Math.sin(t * Math.PI), 1.4) * (0.85 + t * 0.4);

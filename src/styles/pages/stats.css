@@ -15,8 +15,8 @@
 .stats-summary .activity-metric {
   padding: 16px 18px;
   border-radius: 13px;
-  border: 1px solid color-mix(in srgb, var(--accent) 16%, var(--tint));
-  background: linear-gradient(135deg, var(--tint), color-mix(in srgb, var(--tint) 48%, var(--ground)));
+  border: 1px solid color-mix(in srgb, var(--tone) 16%, var(--tone-soft));
+  background: linear-gradient(135deg, var(--tone-soft), color-mix(in srgb, var(--tone-soft) 48%, var(--bg)));
   animation: rise-in 340ms var(--ease-out-far) both;
 }
 .stats-summary .activity-metric:nth-child(2) {
@@ -27,35 +27,35 @@
 }
 
 .chart-card {
-  --accent: var(--violet);
-  --tint: var(--violet-soft);
-  --chart-bar: var(--violet-bar);
-  --chart-active: var(--violet-deep);
+  --tone: var(--accent-text);
+  --tone-soft: var(--accent-soft);
+  --chart-bar: var(--dot-on);
+  --chart-active: var(--accent-graph);
   min-width: 0;
   padding: 16px 18px 13px;
   border-radius: var(--r-lg);
-  border: 1px solid color-mix(in srgb, var(--accent) 16%, var(--line));
-  background: linear-gradient(163deg, var(--tint), var(--panel) 76%);
+  border: 1px solid color-mix(in srgb, var(--tone) 16%, var(--line));
+  background: linear-gradient(163deg, var(--tone-soft), var(--panel) 76%);
   animation: rise-in 380ms var(--ease-out-far) 100ms both;
 }
 
 .chart-card[data-chart="daily"] {
-  --accent: var(--violet);
-  --tint: var(--violet-soft);
-  --chart-bar: var(--violet-bar);
-  --chart-active: var(--violet-deep);
+  --tone: var(--accent-text);
+  --tone-soft: var(--accent-soft);
+  --chart-bar: var(--dot-on);
+  --chart-active: var(--accent-graph);
 }
 .chart-card[data-chart="hour"] {
-  --accent: var(--amber);
-  --tint: var(--amber-soft);
-  --chart-bar: var(--amber-bar);
-  --chart-active: var(--amber-deep);
+  --tone: var(--soft-text);
+  --tone-soft: var(--soft-soft);
+  --chart-bar: var(--dot-on);
+  --chart-active: var(--accent-graph);
 }
 .chart-card[data-chart="speed"] {
-  --accent: var(--teal);
-  --tint: var(--teal-soft);
-  --chart-bar: var(--teal-bar);
-  --chart-active: var(--teal-deep);
+  --tone: var(--soft-text);
+  --tone-soft: var(--soft-soft);
+  --chart-bar: var(--dot-on);
+  --chart-active: var(--accent-graph);
 }
 
 .chart-card__head {
@@ -74,10 +74,10 @@
   font-size: 18px;
   font-weight: 620;
   letter-spacing: -0.02em;
-  color: var(--ink);
+  color: var(--text-1);
 }
 .chart-card__title svg {
-  color: var(--accent);
+  color: var(--tone);
   flex: none;
 }
 
@@ -91,16 +91,16 @@
   font-size: 12.5px;
 }
 .chart-detail {
-  color: var(--sub);
+  color: var(--text-2);
 }
 .chart-detail strong {
-  color: var(--ink);
+  color: var(--text-1);
   font-weight: 640;
 }
 .chart-average-note {
   font-size: 11.5px;
   font-weight: 560;
-  color: var(--accent);
+  color: var(--tone);
 }
 
 .stats-lower {
@@ -140,7 +140,7 @@
   right: 8px;
   transform: translateY(50%);
   font-size: 10.5px;
-  color: var(--quiet);
+  color: var(--text-3);
   line-height: 1;
 }
 .chart__plot {
@@ -155,7 +155,7 @@
   border-top: 1px solid color-mix(in srgb, var(--line) 85%, transparent);
 }
 .chart__grid.is-base {
-  border-top-color: var(--edge);
+  border-top-color: var(--line-strong);
 }
 .chart__bars {
   position: absolute;
@@ -178,7 +178,7 @@
   max-width: 38px;
   height: 2px;
   border-radius: 5px 5px 1px 1px;
-  background: linear-gradient(to top, color-mix(in srgb, var(--chart-bar) 72%, var(--tint)), var(--chart-bar));
+  background: linear-gradient(to top, color-mix(in srgb, var(--chart-bar) 72%, var(--tone-soft)), var(--chart-bar));
   transform-origin: bottom;
   animation: bar-in 520ms var(--ease-out-far) both;
   animation-delay: calc(80ms + var(--i, 0) * 10ms);
@@ -195,7 +195,7 @@
 .chart__col.is-accent .chart__bar,
 .chart__col.is-hover .chart__bar,
 .chart__col:focus-visible .chart__bar {
-  background: linear-gradient(to top, var(--chart-active), var(--accent));
+  background: linear-gradient(to top, var(--chart-active), var(--tone));
 }
 .chart.is-empty .chart__col .chart__bar {
   background: color-mix(in srgb, var(--track) 55%, transparent);
@@ -210,10 +210,10 @@
   gap: 1px;
   padding: 6px 10px 7px;
   border-radius: 9px;
-  background: var(--raised);
-  border: 1px solid var(--edge);
+  background: var(--panel-hi);
+  border: 1px solid var(--line-strong);
   box-shadow: var(--shadow-float);
-  color: var(--ink);
+  color: var(--text-1);
   white-space: nowrap;
   pointer-events: none;
   transform: translateX(-50%);
@@ -229,12 +229,12 @@
 }
 .chart__tip-label {
   font-size: 11px;
-  color: var(--quiet);
+  color: var(--text-3);
 }
 .chart__tip-value {
   font-size: 13px;
   font-weight: 640;
-  color: var(--ink);
+  color: var(--text-1);
 }
 
 .chart__ref {
@@ -243,7 +243,7 @@
   right: 0;
   z-index: 2;
   height: 0;
-  border-top: 1px dashed color-mix(in srgb, var(--accent) 68%, transparent);
+  border-top: 1px dashed color-mix(in srgb, var(--tone) 68%, transparent);
   pointer-events: none;
 }
 .chart__ref-label {
@@ -255,7 +255,7 @@
   background: color-mix(in srgb, var(--panel) 88%, transparent);
   font-size: 11px;
   font-weight: 600;
-  color: var(--accent);
+  color: var(--tone);
 }
 .chart__ref--right .chart__ref-label {
   left: auto;
@@ -269,7 +269,7 @@
   justify-content: center;
   font-size: 13px;
   font-weight: 520;
-  color: var(--quiet);
+  color: var(--text-3);
 }
 .chart__x {
   display: grid;
@@ -288,7 +288,7 @@
   overflow: visible;
   font-size: 10.5px;
   line-height: 1.3;
-  color: var(--quiet);
+  color: var(--text-3);
   white-space: nowrap;
 }
 .chart__xtick.is-start {
@@ -312,23 +312,23 @@
 }
 .line__path {
   fill: none;
-  stroke: var(--chart-active, var(--teal-deep));
+  stroke: var(--chart-active, var(--soft));
   stroke-width: 2.2;
   stroke-linejoin: round;
   stroke-linecap: round;
 }
 .line__dot {
-  fill: var(--chart-active, var(--teal-deep));
+  fill: var(--chart-active, var(--soft));
   transition: r 120ms ease;
 }
 .line__dot.is-accent,
 .line__dot.is-hover {
-  fill: var(--accent, var(--teal));
+  fill: var(--tone, var(--soft));
   stroke: var(--panel);
   stroke-width: 2;
 }
 .line__cross {
-  stroke: color-mix(in srgb, var(--accent) 45%, transparent);
+  stroke: color-mix(in srgb, var(--tone) 45%, transparent);
   stroke-width: 1;
   stroke-dasharray: 3 3;
 }
@@ -354,5 +354,5 @@
   margin-top: 16px;
   font-size: 12.5px;
   line-height: 1.55;
-  color: var(--quiet);
+  color: var(--text-3);
 }

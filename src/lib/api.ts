@@ -67,9 +67,10 @@ const mock = {
     aiCleanup: { enabled: mockParams.get("ai") === "on", model: "claude-haiku-5-5", codingStyle: "rewrite" },
     watcherEnabled: null,
     willowSeedImported: false,
+    // Like a new install: Dark unless the URL picks a theme (?theme=system follows the OS).
     theme: ((): "dark" | "light" | null => {
       const t = mockParams.get("theme");
-      return t === "dark" || t === "light" ? t : null;
+      return t === "light" ? t : t === "system" ? null : "dark";
     })(),
     meetingName: mockParams.get("name") ?? (mockC2 ? C2_NAME : ""),
     claudeModel: "claude-opus-5-5",

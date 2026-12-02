@@ -5,7 +5,7 @@ import { niceTicks, dayWpm } from "../src/lib/chart.ts";
 import { replaceWord, wordCount, markMatches } from "../src/lib/text.ts";
 import { copyTextWith } from "../src/lib/copy.ts";
 import { appName, computeTimeSavedMs, dayLabel, formatBytes, formatClock, formatSavedShort, hourLabel, whenLabel } from "../src/lib/format.ts";
-import { normalizeThemePreference, resolveTheme, toSettingsTheme } from "../src/lib/theme.ts";
+import { THEME_STORAGE_KEY, cachedThemeChoice, normalizeThemePreference, resolveTheme, themeCacheValue, toSettingsTheme } from "../src/lib/theme.ts";
 import { dismissMsFor } from "../src/popup/dismiss.ts";
 import { assignColours, speakerColour, groupRuns, formatElapsed, displayName, captureNote, footerLabel, spendLine, durationLabel } from "../src/lib/meetingText.ts";
 import { buildManifest, computeVersion, stampCargoVersion } from "./ci-release-meta.mjs";
@@ -169,6 +169,38 @@ test("theme helpers resolve dark, light and system preferences", () => {
   assert.equal(resolveTheme("light", true), "light");
   assert.equal(resolveTheme("system", true), "dark");
   assert.equal(resolveTheme("system", false), "light");
+});
+
+test("theme cache: a new install paints Dark first; a saved choice, System included, is kept", () => {
+  assert.equal(cachedThemeChoice(null), "dark"); // nothing cached yet: a new install
+  assert.equal(cachedThemeChoice("dark"), "dark");
+  assert.equal(cachedThemeChoice("light"), "light");
+  assert.equal(cachedThemeChoice("system"), "system");
+  assert.equal(cachedThemeChoice("nonsense"), "dark");
+  assert.equal(themeCacheValue("system"), "system"); // stored, so it isn't mistaken for "nothing cached"
+  assert.equal(themeCacheValue("light"), "light");
+});
+
+test("theme cache: index.html's pre-paint script agrees with theme.ts", () => {
+  const html = readFileSync(fileURLToPath(new URL("../index.html", import.meta.url)), "utf8");
+  const script = html.match(/<script>([\s\S]*?)<\/script>/)[1];
+  const paint = (cached, osDark, search = "") => {
+    const doc = { documentElement: { dataset: {} } };
+    vm.runInNewContext(script, {
+      URLSearchParams,
+      location: { search },
+      localStorage: { getItem: (k) => (k === THEME_STORAGE_KEY ? cached : null) },
+      window: { matchMedia: () => ({ matches: osDark }) },
+      document: doc,
+    });
+    return doc.documentElement.dataset.theme;
+  };
+  for (const osDark of [false, true]) {
+    for (const cached of [null, "dark", "light", "system"])
+      assert.equal(paint(cached, osDark), resolveTheme(cachedThemeChoice(cached), osDark), `cached ${cached}, OS dark ${osDark}`);
+    assert.equal(paint("dark", osDark, "?theme=light"), "light");
+  }
+  assert.equal(paint(null, false), "dark", "a new install on a light OS still opens Dark");
 });
 
 test("computeTimeSavedMs and appName match Rust behaviour", () => {
@@ -531,6 +563,142 @@ await testAsync("notes export: each numbered list in Word restarts at 1", async 
   assert.equal(ids[0], ids[1]);
   assert.equal(ids[2], ids[3]);
   assert.notEqual(ids[0], ids[2], "second list uses its own numbering instance");
+});
+
+// ---------- C2 colour list (ticket 03) ----------
+// The source of truth is the locked mock-up's stylesheet, not tokens.css itself.
+const repo = fileURLToPath(new URL("../", import.meta.url));
+/** Custom properties per rule, keyed by the rule's selector (whitespace collapsed). Comments are dropped. */
+function cssVarBlocks(css) {
+  const blocks = {};
+  for (const [, sel, body] of css.replace(/\/\*[\s\S]*?\*\//g, "").matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
+    const props = {};
+    for (const [, name, value] of body.matchAll(/(--[\w-]+)\s*:\s*([^;]+);/g)) props[name] = value.trim();
+    if (Object.keys(props).length) blocks[sel.trim().replace(/\s+/g, " ")] = props;
+  }
+  return blocks;
+}
+const mockBlocks = cssVarBlocks(readFileSync(join(repo, "docs/design/redesign/directions/c2/home.css"), "utf8"));
+const tokenBlocks = () => cssVarBlocks(readFileSync(join(repo, "src/styles/tokens.css"), "utf8"));
+const themeTokens = (theme) => {
+  const b = tokenBlocks();
+  const dark = b[':root, :root[data-theme="dark"]'];
+  return theme === "dark" ? { ...dark } : { ...dark, ...b[':root[data-theme="light"]'] };
+};
+
+test("C2 colours: tokens.css carries every colour of the mock-up's dark and light lists, unchanged", () => {
+  for (const theme of ["dark", "light"]) {
+    const mock = mockBlocks[`html[data-theme="${theme}"]`];
+    assert.ok(mock && Object.keys(mock).length > 40, `mock-up ${theme} block not found`);
+    const ours = themeTokens(theme);
+    for (const [name, value] of Object.entries(mock))
+      assert.equal(ours[name]?.replace(/\s+/g, " "), value.replace(/\s+/g, " "), `${theme} ${name}`);
+  }
+});
+
+/** [r, g, b, a] (0–255, alpha 0–1) from #rgb, #rrggbb or rgb()/rgba(), after resolving var(). */
+function colourOf(tokens, value) {
+  let v = value.trim();
+  for (let i = 0; i < 10 && v.startsWith("var("); i++) v = tokens[v.slice(4, -1).trim()].trim();
+  if (v.startsWith("#")) {
+    const h = v.length === 4 ? [...v.slice(1)].map((c) => c + c).join("") : v.slice(1, 7);
+    return [0, 2, 4].map((i) => parseInt(h.slice(i, i + 2), 16)).concat(1);
+  }
+  const m = v.match(/rgba?\(([^)]+)\)/);
+  assert.ok(m, `not a colour: ${value} -> ${v}`);
+  const [r, g, b, a = 1] = m[1].split(",").map(Number);
+  return [r, g, b, a];
+}
+/** Paints `layers` (bottom first) onto each other; the bottom layer must be opaque. */
+const flatten = (layers) =>
+  layers.slice(1).reduce((under, [r, g, b, a]) => [r * a + under[0] * (1 - a), g * a + under[1] * (1 - a), b * a + under[2] * (1 - a), 1], layers[0]);
+const luminance = ([r, g, b]) => {
+  const lin = (c) => ((c /= 255) <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
+  return 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b);
+};
+function contrast(tokens, fg, layers) {
+  const back = flatten(layers.map((l) => colourOf(tokens, `var(${l})`)));
+  const front = flatten([back, colourOf(tokens, `var(${fg})`)]);
+  const [hi, lo] = [luminance(front), luminance(back)].sort((x, y) => y - x);
+  return (hi + 0.05) / (lo + 0.05);
+}
+
+test("C2 colours: text is at least 4.5:1 in both themes (measured values printed)", () => {
+  const texts = ["--text-1", "--text-2", "--text-3", "--accent-text", "--soft-text", "--danger", "--warn"];
+  const surfaces = [["--bg"], ["--panel"], ["--panel-hi"], ["--panel", "--hover"], ["--panel", "--active"]];
+  const pairs = [
+    ...texts.flatMap((fg) => surfaces.map((bg) => [fg, bg])),
+    ["--accent-ink", ["--accent"]], // primary button
+    ["--danger-ink", ["--danger-fill"]], // destructive button
+    ["--accent-text", ["--panel", "--accent-soft"]], // accent chips and pills
+    ["--soft-text", ["--panel", "--soft-soft"]],
+    ["--danger", ["--panel", "--danger-soft"]],
+    ["--warn", ["--panel", "--warn-soft"]],
+    ["--tip-text", ["--tip-bg"]],
+    ["--tip-text-2", ["--tip-bg"]],
+  ];
+  const lines = [];
+  for (const theme of ["dark", "light"]) {
+    const tokens = themeTokens(theme);
+    const worst = {};
+    for (const [fg, bg] of pairs) {
+      const ratio = contrast(tokens, fg, bg);
+      assert.ok(ratio >= 4.5, `${theme}: ${fg} on ${bg.join(" + ")} is ${ratio.toFixed(2)}:1`);
+      const key = surfaces.includes(bg) ? fg : `${fg} on ${bg.at(-1)}`;
+      worst[key] = Math.min(worst[key] ?? Infinity, ratio);
+    }
+    lines.push(`${theme}: ` + Object.entries(worst).map(([k, r]) => `${k} ${r.toFixed(2)}`).join(", "));
+  }
+  console.log("      lowest contrast per text colour (any surface):\n      " + lines.join("\n      "));
+});
+
+test("C2 colours: no old blue-slate token or stray colour is left in the stylesheets", () => {
+  const old =
+    /var\(--(ink|ink-soft|sub|quiet|ground|rail|rail-end|raised|shadow|canvas|blue[\w-]*|violet[\w-]*|teal[\w-]*|amber[\w-]*|green[\w-]*|red[\w-]*|lilac|mint|rose|button[\w-]*|primary[\w-]*|success[\w-]*|warning[\w-]*|transcript-[\w-]+|hero[\w-]*|surface[\w-]*|tint)(?![\w-])/;
+  // Pure white and black are part of the list ("black, white or grey"); every other colour is a token.
+  const literal = /#[0-9a-fA-F]{3,8}\b|rgba?\([^)]*\)/g;
+  const neutral = /^(#fff|#ffffff|#000|#000000|rgba?\(\s*(255,\s*255,\s*255|0,\s*0,\s*0)\s*(,\s*[\d.]+\s*)?\))$/i;
+  const offenders = [];
+  const walk = (dir) => {
+    for (const name of readdirSync(dir)) {
+      const p = join(dir, name);
+      const rel = relative(repo, p).replaceAll("\\", "/");
+      if (statSync(p).isDirectory()) walk(p);
+      else if (/\.(tsx|ts)$/.test(name)) {
+        readFileSync(p, "utf8").split("\n").forEach((l, i) => old.test(l) && offenders.push(`${rel}:${i + 1}: ${l.trim()}`));
+      } else if (name.endsWith(".css") && rel !== "src/styles/tokens.css" && rel !== "src/styles/mock.css") {
+        readFileSync(p, "utf8").split("\n").forEach((l, i) => {
+          if (old.test(l)) offenders.push(`${rel}:${i + 1}: ${l.trim()}`);
+          if (/mask-image/.test(l)) return; // a mask's black/white is coverage, not colour
+          for (const c of l.replace(/\/\*.*?\*\//g, "").match(literal) ?? [])
+            if (!neutral.test(c)) offenders.push(`${rel}:${i + 1}: ${c}`);
+        });
+      }
+    }
+  };
+  walk(join(repo, "src"));
+  assert.deepEqual(offenders, []);
+});
+
+test("C2 colours: green (--ready) is only on the sidebar's Ready dot", () => {
+  const uses = [];
+  for (const dir of ["src/styles", "src/styles/pages", "src/popup"])
+    for (const name of readdirSync(join(repo, dir)).filter((n) => n.endsWith(".css") && n !== "tokens.css")) {
+      const css = readFileSync(join(repo, dir, name), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+      for (const [, sel, body] of css.matchAll(/([^{}]+)\{([^{}]*)\}/g))
+        if (/var\(--ready/.test(body)) uses.push(sel.trim());
+    }
+  assert.deepEqual(uses, [".engine--ok .engine__dot"]);
+});
+
+test("C2 type: no all-caps labels in the main window's stylesheets (monospace is only for code, paths and keys)", () => {
+  const offenders = [];
+  for (const dir of ["src/styles", "src/styles/pages"])
+    for (const name of readdirSync(join(repo, dir)).filter((n) => n.endsWith(".css")))
+      readFileSync(join(repo, dir, name), "utf8").split("\n").forEach((l, i) => {
+        if (/text-transform:\s*uppercase/.test(l)) offenders.push(`${dir}/${name}:${i + 1}`);
+      });
+  assert.deepEqual(offenders, []);
 });
 
 console.log(failed ? `${failed} test(s) failed` : "all unit tests passed");
