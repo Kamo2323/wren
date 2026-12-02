@@ -46,8 +46,6 @@ ID, made-up data). The boxes above stay open until Maximilian has used the redes
 - **Incident:** Maximilian was using the Mac when the first test app opened, and "Fix permissions" was pressed in it twice. It only reset
   `com.maximilian.wren.t15`. Evidence is on the MacBook in `/Users/maximilian/Code/Wren/.live-test/mac-t15/`.
 
-**Windows half.**
-
 **Windows half done (2026-12-02).** Branch `worktree-agent-a4e3527ead1a3c224`. Raw numbers for everything below:
 `docs/design/redesign/after-15/real-windows/measurements.txt`.
 
