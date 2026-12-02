@@ -19,6 +19,7 @@ import { dotFill, dotLayout, sparkHeights } from "../src/lib/dots.ts";
 import { ditherField, ditherPixels } from "../src/lib/dither.ts";
 import { GALLERY_SECTIONS, galleryPage } from "../src/lib/gallery.ts";
 import { daySummary, historyDays, rowsOnDay } from "../src/lib/history.ts";
+import { currentSection, engineSpecs } from "../src/lib/settingsPage.ts";
 import vm from "node:vm";
 import JSZip from "jszip";
 import { readFileSync, readdirSync, statSync } from "node:fs";
@@ -1031,6 +1032,61 @@ test("history: a day's note counts its dictations and words, or its matches whil
   assert.equal(daySummary([hRow("big", "2026-12-02T08:00:00Z", 1234)], false), "1 dictation · 1,234 words");
   assert.equal(daySummary([H_ROWS[0]], true), "1 match");
   assert.equal(daySummary(H_ROWS, true), "5 matches");
+// ---------- Settings (ticket 11): the speech engine's facts and the section index ----------
+
+test("Settings engine facts: a ready graphics card shows its model, where it runs and its memory", () => {
+  const ready = { state: "ready", model: "large-v3-turbo", device: "cuda", vramMb: 1840 };
+  assert.deepEqual(engineSpecs(ready, "fallback", false), [
+    { label: "Model", value: "large-v3-turbo" },
+    { label: "Runs on", value: "Graphics card" },
+    { label: "Graphics memory", value: "1.8 GB" },
+  ]);
+  assert.equal(engineSpecs({ ...ready, vramMb: 512 }, "fallback", false)[2].value, "512 MB");
+});
+test("Settings engine facts: Apple Silicon and the processor say so; a Mac calls it unified memory", () => {
+  const mlx = { state: "ready", model: "large-v3-turbo-q4", device: "mlx", vramMb: 0 };
+  assert.deepEqual(engineSpecs(mlx, "fallback", true), [
+    { label: "Model", value: "large-v3-turbo-q4" },
+    { label: "Runs on", value: "Apple Silicon (MLX)" },
+    { label: "Unified memory", value: "–" },
+  ]);
+  const cpu = { state: "ready", model: "small.en", device: "cpu", vramMb: 0 };
+  assert.deepEqual(engineSpecs(cpu, "fallback", false).slice(1), [
+    { label: "Runs on", value: "Processor (slower)" },
+    { label: "Graphics memory", value: "–" },
+  ]);
+});
+test("Settings engine facts: before the engine is ready, the model comes from settings and the rest is a dash", () => {
+  assert.deepEqual(engineSpecs({ state: "failed", reason: "stopped" }, "large-v3-turbo", false), [
+    { label: "Model", value: "large-v3-turbo" },
+    { label: "Runs on", value: "–" },
+    { label: "Graphics memory", value: "–" },
+  ]);
+  assert.equal(engineSpecs({ state: "warming" }, "large-v3-turbo", true)[2].label, "Unified memory");
+});
+// Tops are each section's top in px from the top of the visible page; `line` is the reading line.
+const SECTION_TOPS = [
+  { id: "appearance", top: 150 },
+  { id: "mic", top: 290 },
+  { id: "dictation", top: 600 },
+  { id: "updates", top: 1400 },
+];
+test("Settings index: at the top of the page the first section is current", () => {
+  assert.equal(currentSection(SECTION_TOPS, { line: 96, atEnd: false }), "appearance");
+});
+test("Settings index: scrolling down, the last section whose top has passed the reading line is current", () => {
+  const scrolled = SECTION_TOPS.map((s) => ({ ...s, top: s.top - 400 })); // mic at -110, dictation at 200
+  assert.equal(currentSection(scrolled, { line: 96, atEnd: false }), "mic");
+  assert.equal(currentSection(scrolled, { line: 200, atEnd: false }), "dictation");
+});
+test("Settings index: at the bottom of the page the last section is current, though its top never reaches the line", () => {
+  const bottom = SECTION_TOPS.map((s) => ({ ...s, top: s.top - 1000 })); // updates at 400, below the line
+  assert.equal(currentSection(bottom, { line: 96, atEnd: true }), "updates");
+});
+test("Settings index: a section picked in the index stays current, even near the end where it can't reach the line", () => {
+  const bottom = SECTION_TOPS.map((s) => ({ ...s, top: s.top - 1000 }));
+  assert.equal(currentSection(bottom, { line: 96, atEnd: true, picked: "dictation" }), "dictation");
+  assert.equal(currentSection(SECTION_TOPS, { line: 96, atEnd: false, picked: "nonsense" }), "appearance");
 });
 
 console.log(failed ? `${failed} test(s) failed` : "all unit tests passed");

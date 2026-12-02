@@ -159,7 +159,7 @@ await page.waitForSelector(".banner");
 check("banner names Glaido", (await page.locator(".banner").textContent())?.includes("Glaido is running"));
 await page.getByRole("button", { name: "Details" }).click();
 await page.waitForSelector(".setcard");
-check("Details opens Settings", (await page.locator(".page__title").textContent()) === "Settings");
+check("Details opens Settings", (await page.locator(".main-head__title").textContent()) === "Settings");
 await page.evaluate(() => document.querySelector(".banner")?.setAttribute("data-probe", "1"));
 await page.locator(".nav-item", { hasText: "Stats" }).click();
 await page.waitForSelector(".stats-foot");
@@ -192,6 +192,23 @@ check(
     return t >= 0 && (t < 120 || (atEnd && t < panel.clientHeight / 2));
   }),
 );
+// Settings index (C2, ticket 11): it marks the section being read, and a picked one even near the end.
+const markedSection = () => page.locator('.settings-index [aria-current="location"]').textContent();
+check("the Settings index marks Speech engine after the footer opens it", (await markedSection()) === "Speech engine");
+await page.locator(".settings-index").getByRole("button", { name: "Updates" }).click();
+await wait(900);
+check("picking Updates in the index marks Updates", (await markedSection()) === "Updates");
+await page.locator(".main-scroll").evaluate((el) => el.scrollTo({ top: 0 }));
+await page.mouse.move(700, 400);
+await page.mouse.wheel(0, 1);
+await wait(300);
+check("back at the top, the index marks Appearance", (await markedSection()) === "Appearance");
+await page.locator(".main-scroll").evaluate((el) => {
+  const top = document.querySelector("section:has(#set-dictation)").getBoundingClientRect().top - el.getBoundingClientRect().top;
+  el.scrollBy({ top: top - 40 });
+});
+await wait(300);
+check("scrolled to Dictation, the index marks Dictation", (await markedSection()) === "Dictation");
 // Window frame (C2, ticket 04): nav counts, the theme switch that never scrolls away, the Mac top strip
 const navCounts = () =>
   page.evaluate(() =>
