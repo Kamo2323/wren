@@ -254,16 +254,19 @@ await wait(1600);
 await page.locator(".nav-item", { hasText: "Stats" }).click();
 await page.waitForSelector(".stats-foot");
 await page.locator(".nav-item", { hasText: "Home" }).click();
-check("Home revisit paints its hero metrics at once (cached)", (await page.locator(".stats--loading").count()) === 0 && (await page.locator(".stat").count()) === 3);
+check(
+  "Home revisit paints stats row D at once (cached)",
+  (await page.locator(".home-top .statrow.is-loading").count()) === 0 && (await page.locator(".home-top .statrow__item").count()) === 3,
+);
 check(
   "no entrance replay on revisit",
-  await page.evaluate(() => [...document.querySelectorAll(".stat, .hero, .tcard")].every((el) => getComputedStyle(el).animationName === "none")),
+  await page.evaluate(() => [...document.querySelectorAll(".home-top, .tcard")].every((el) => getComputedStyle(el).animationName === "none")),
 );
 
 // Redesign checks: Light & Dark theme switching, real app icons, Home -> History link, History day filter, Stats 7d/30d toggle
 await page.goto(`${base}/index.html#home`);
 await page.waitForSelector(".tcard");
-check("Home hero waveform canvas renders", (await page.locator(".hero__canvas").count()) === 1);
+check("Home's top panel has the dither band and no waveform", (await page.locator(".home-top .dither-band canvas").count()) === 2 && (await page.locator(".hero__canvas").count()) === 0);
 check(
   "transcript cards render real app icons",
   await page.evaluate(() => {
@@ -280,11 +283,11 @@ await page.waitForSelector("#set-appearance");
 await page.locator("#set-appearance").locator("..").getByRole("button", { name: "Dark" }).click();
 check("Settings Appearance updates theme to dark", (await page.evaluate(() => document.documentElement.dataset.theme)) === "dark");
 await page.locator(".nav-item", { hasText: "Home" }).click();
-await page.waitForSelector(".hero");
-await page.getByRole("button", { name: /View history/ }).click();
+await page.waitForSelector(".home-top");
+await page.getByRole("button", { name: /Open History/ }).click();
 await page.waitForSelector(".history-day-select");
 await page.waitForSelector(".tcard");
-check("Home View history link opens History", (await page.locator(".page__title").textContent()) === "History");
+check("Home Open History link opens History", (await page.locator(".main-head__title").textContent()) === "History");
 const allHist = await page.locator(".tcard").count();
 await page.locator(".history-day-select").selectOption("Today");
 await wait(100);
@@ -696,10 +699,95 @@ await page.setViewportSize({ width: 1200, height: 800 });
 // Fresh profile: no owner name in the greeting; a name the user set is used.
 await page.goto(`${base}/index.html#home`);
 await page.waitForSelector(".page--home");
-check("fresh profile greets without a name", (await page.locator(".page--home .page__title").textContent()) === "Hi there.");
+check("fresh profile greets without a name", /^Good (morning|afternoon|evening)$/.test(await page.locator(".home-top__title").textContent()));
 await page.goto(`${base}/index.html?name=Sam#home`);
 await page.waitForSelector(".page--home");
-check("a saved name is used in the greeting", await page.waitForFunction(() => document.querySelector(".page--home .page__title")?.textContent === "Hi, Sam.", null, { timeout: 3000 }).then(() => true, () => false));
+check("a saved name is used in the greeting", await page.waitForFunction(() => /^Good (morning|afternoon|evening), Sam$/.test(document.querySelector(".home-top__title")?.textContent ?? ""), null, { timeout: 3000 }).then(() => true, () => false));
+
+// Home in C2 (ticket 06): the mock-up's figures, the two links, a meeting opens, copy, Fix a word, Delete, empty.
+// Its own page, on the screenshot tool's clock and time zone (Wed 2 Dec 2026, 09:30, London).
+const hctx = await browser.newContext({ viewport: { width: 1200, height: 800 }, timezoneId: "Europe/London", locale: "en-GB" });
+const hp = await hctx.newPage();
+hp.on("pageerror", (e) => errors.push(e.message));
+hp.on("console", (m) => m.type() === "error" && errors.push(`console.error: ${m.text()} ${m.location()?.url ?? ""}`));
+await hp.clock.install({ time: Date.UTC(2026, 11, 2, 9, 30) });
+await hp.goto(`${base}/index.html?mock=c2&platform=macos#home`);
+await hp.waitForSelector(".home-meetings .row");
+await hp.waitForSelector(".home-meetings .chip");
+const homeText = (sel) => hp.locator(sel).first().textContent();
+check("Home greets Maximilian over the date", (await homeText(".home-top__title")) === "Good morning, Maximilian" && (await homeText(".home-top__date")) === "Wednesday 2 December");
+check("Home's line is the mock-up's", (await homeText(".home-top__sub")) === "1,160 words across 23 dictations so far today, about 14 minutes saved.");
+check(
+  "stats row D: 9h 42m saved, 2h 18m this week, 141 wpm, 9 days, 3 pm",
+  (await homeText(".statrow__value")) === "9h42m" &&
+    (await homeText(".statrow__ctx")) === "2h 18m this week" &&
+    JSON.stringify(await hp.locator(".statrow__item dd").allTextContents()) === JSON.stringify(["141wpm", "9days", "3pm"]),
+  JSON.stringify(await hp.locator(".statrow__item dd").allTextContents()),
+);
+check("Words per day: 30 stacks and the 23,820 total", (await hp.locator(".home-chart .dotchart__col").count()) === 30 && (await homeText(".home-chart .panel__total")) === "23,820words");
+await hp.locator('.home-chart .dotchart__col[data-i="20"]').hover();
+check("hovering a day shows its words", (await homeText(".home-chart .dotchart__tip")) === "1,580 wordsMon 23 Nov", await homeText(".home-chart .dotchart__tip"));
+check(
+  "Recent meetings: four, with the mock-up's chips",
+  JSON.stringify(await hp.locator(".home-meetings .chip").allTextContents()) ===
+    JSON.stringify(["Enhanced notes ready", "Enhanced notes ready", "Transcript only", "Enhanced notes ready"]),
+  JSON.stringify(await hp.locator(".home-meetings .chip").allTextContents()),
+);
+check("Recent dictations: six, under Today and Yesterday", (await hp.locator(".home-dictations .tcard").count()) === 6 && JSON.stringify(await hp.locator(".home-day__label").allTextContents()) === '["Today","Yesterday"]');
+await hp.locator(".home-meetings .row", { hasText: "Design review: Wren Home" }).click();
+await hp.waitForSelector(".meeting-view [role=tab]", { timeout: 5000 }).catch(() => {});
+check(
+  "a recent meeting opens that meeting",
+  (await hp.locator(".main-head__title").textContent()) === "Meetings" && (await hp.locator(".meeting-view", { hasText: "Design review: Wren Home" }).count()) === 1,
+);
+await hp.locator(".nav-item", { hasText: "Home" }).click();
+await hp.waitForSelector(".home-meetings .row");
+await hp.getByRole("button", { name: /All meetings/ }).click();
+await wait(400);
+check("All meetings opens the Meetings list, not the meeting left open", (await hp.locator(".main-head__title").textContent()) === "Meetings" && (await hp.getByRole("tab").count()) === 0 && (await hp.getByText("Call with the Mac beta testers").count()) > 0);
+await hp.locator(".nav-item", { hasText: "Home" }).click();
+await hp.waitForSelector(".home-dictations .tcard");
+await hctx.grantPermissions(["clipboard-read", "clipboard-write"]).catch(() => {});
+const firstCard = hp.locator(".home-dictations .tcard").first();
+await firstCard.click();
+await wait(150);
+check("clicking a dictation copies it and says Copied", (await hp.locator(".home-dictations .tcard.is-copied .tcard__copied").count()) === 1);
+const second = hp.locator(".home-dictations .tcard", { hasText: "Rename this function" });
+await second.hover();
+check("Fix a word and Delete show on hover", (await second.getByRole("button", { name: "Fix a word" }).isVisible()) && (await second.getByRole("button", { name: "Delete" }).isVisible()));
+await second.getByRole("button", { name: "Fix a word" }).click();
+check("Fix a word opens on the row", (await hp.locator(".home-dictations .tcard.is-fixing").count()) === 1);
+await hp.keyboard.press("Escape");
+await hp.locator(".home-dictations .tcard.is-fixing").getByRole("button", { name: "Cancel" }).click().catch(() => {});
+const doomed = hp.locator(".home-dictations .tcard", { hasText: "Running ten minutes late" });
+await doomed.hover();
+await doomed.getByRole("button", { name: "Delete" }).click();
+check("Delete asks first", (await doomed.getByRole("button", { name: "Delete?" }).count()) === 1);
+await doomed.getByRole("button", { name: "Delete?" }).click();
+await wait(600);
+check("Delete removes the dictation", (await hp.locator(".home-dictations .tcard", { hasText: "Running ten minutes late" }).count()) === 0, await hp.locator(".toast").textContent().catch(() => ""));
+for (const theme of ["light", "dark"]) {
+  for (const [w, h] of [[1200, 800], [960, 640]]) {
+    await hp.setViewportSize({ width: w, height: h });
+    await hp.goto(`${base}/index.html?mock=c2&theme=${theme}#home`);
+    await hp.waitForSelector(".home-dictations .tcard");
+    const over = await hp.evaluate(() => { const p = document.querySelector(".main-scroll"); return p ? p.scrollWidth - p.clientWidth : 0; });
+    check(`Home no horizontal overflow ${theme} ${w}x${h}`, over <= 0, `${over}px`);
+  }
+}
+await hp.setViewportSize({ width: 1200, height: 800 });
+await hp.goto(`${base}/index.html?mock=empty#home`);
+await hp.waitForSelector(".home-dictations .empty");
+await wait(300);
+check(
+  "a new user's Home: greeting, a welcome line, empty dots, no meetings yet, Hold speak let go",
+  (await homeText(".home-top__sub")) === "Your dictations and the time they save show up here." &&
+    (await homeText(".statrow__ctx")) === "Starts when you dictate" &&
+    (await hp.locator(".home-chart .dotchart.is-empty .dotchart__empty").count()) === 1 &&
+    (await homeText(".home-meetings .empty__title")) === "No meetings yet" &&
+    (await homeText(".home-dictations .empty__title")) === "Hold, speak, let go",
+);
+await hctx.close();
 
 // First-run speech setup: opens on its own, shows sizes, runs to Ready only after "starting".
 await page.goto(`${base}/index.html?setup=needed#home`);

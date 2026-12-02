@@ -42,6 +42,9 @@ pub struct Stats {
     pub words_week: u64,
     pub words_all: u64,
     pub dictations_all: u64,
+    /// Dictations so far today (local), for Home's summary line. Counted from the totals, so it holds
+    /// after a dictation is deleted.
+    pub dictations_today: u64,
     /// Last 30 days, oldest first, zero-filled.
     pub daily: Vec<DayPoint>,
     /// 24 entries: words per local hour over the last 30 days.
@@ -66,7 +69,7 @@ pub fn compute(rows: &[HourRow], today: NaiveDate, typing_wpm: u32) -> Stats {
     let window_start = today - Duration::days(STATS_WINDOW_DAYS - 1);
 
     let (mut words_all, mut ms_all, mut dictations_all) = (0u64, 0u64, 0u64);
-    let (mut words_today, mut ms_today) = (0u64, 0u64);
+    let (mut words_today, mut ms_today, mut dictations_today) = (0u64, 0u64, 0u64);
     let (mut words_week, mut ms_week) = (0u64, 0u64);
     let mut hourly = vec![0u64; 24];
     // per local date in the window: (words, speaking ms)
@@ -83,6 +86,7 @@ pub fn compute(rows: &[HourRow], today: NaiveDate, typing_wpm: u32) -> Stats {
         if r.date == today {
             words_today += r.words;
             ms_today += r.speaking_ms;
+            dictations_today += r.dictations;
         }
         if r.date >= week_start && r.date <= today {
             words_week += r.words;
@@ -138,6 +142,7 @@ pub fn compute(rows: &[HourRow], today: NaiveDate, typing_wpm: u32) -> Stats {
         words_week,
         words_all,
         dictations_all,
+        dictations_today,
         daily,
         hourly,
     }
@@ -171,6 +176,8 @@ mod tests {
         assert_eq!(s.words_all, 1_462);
         assert_eq!(s.dictations_all, 10);
         assert_eq!(s.words_today, 150);
+        // Home's "across 3 dictations so far today": the two rows on 4 Nov (2 + 1)
+        assert_eq!(s.dictations_today, 3);
         assert_eq!(s.words_week, 202);
         // today: 150 words in 1.5 speaking minutes
         assert_eq!(s.wpm_today, Some(100.0));
@@ -259,7 +266,7 @@ mod tests {
     #[test]
     fn no_data_gives_empty_but_well_formed_stats() {
         let s = compute(&[], d("2026-11-04"), 52);
-        assert_eq!((s.words_all, s.dictations_all, s.streak_days), (0, 0, 0));
+        assert_eq!((s.words_all, s.dictations_all, s.dictations_today, s.streak_days), (0, 0, 0, 0));
         assert_eq!((s.wpm_today, s.wpm_all, s.busiest_hour), (None, None, None));
         assert_eq!(s.daily.len(), 30);
         assert!(s.daily.iter().all(|p| p.words == 0));

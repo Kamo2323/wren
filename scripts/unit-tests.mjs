@@ -11,6 +11,7 @@ import { assignColours, speakerColour, groupRuns, formatElapsed, displayName, ca
 import { buildManifest, computeVersion, stampCargoVersion } from "./ci-release-meta.mjs";
 import { emailHtml, pdfDocument, plainText, buildDocx, exportFileName } from "../src/lib/notesExport.ts";
 import { C2_NAME, C2_NOW, c2Dictionary, c2Meetings, c2Stats, c2Transcriptions } from "../src/lib/mockC2.ts";
+import { chartDay, greeting, hourParts, longDate, meetingWhen, otherPeople, savedContext, savedParts, savedPerDay, todayLine } from "../src/lib/home.ts";
 import { engineLine, engineWords, navCountLabel } from "../src/lib/sidebar.ts";
 import { dotFill, dotLayout, sparkHeights } from "../src/lib/dots.ts";
 import { ditherField, ditherPixels } from "../src/lib/dither.ts";
@@ -474,6 +475,101 @@ test("C2 mock: the dictionary holds the mock-up's 38 entries, in every state the
   assert.ok(d.every((e) => Date.parse(e.createdAt) < C2_NOW));
   assert.ok(has((e) => e.toText === "Kraków") && has((e) => e.toText === "Sarah Lee"), "names from the meetings");
 });
+
+// ---------- Home (ticket 06): the C2 mock-up's numbers come out of the app's own wording ----------
+const line = (phrases) => phrases.map((p) => p.text).join("");
+const strong = (phrases) => phrases.filter((p) => p.strong).map((p) => p.text);
+
+test("Home: the greeting follows the time of day and leaves the name out when there isn't one", () => {
+  assert.equal(greeting(9, "Maximilian"), "Good morning, Maximilian");
+  assert.equal(greeting(5, "Sam"), "Good morning, Sam");
+  assert.equal(greeting(12, "Sam"), "Good afternoon, Sam");
+  assert.equal(greeting(17, " Sam "), "Good afternoon, Sam");
+  assert.equal(greeting(18, "Sam"), "Good evening, Sam");
+  assert.equal(greeting(2, "Sam"), "Good evening, Sam");
+  assert.equal(greeting(9, ""), "Good morning");
+  assert.equal(greeting(20, "   "), "Good evening");
+});
+
+test("Home: the date over the greeting reads like the mock-up's", () =>
+  inLondon(() => assert.equal(longDate(new Date(C2_NOW)), "Wednesday 2 December")));
+
+test("Home: today's line with the C2 data is the mock-up's sentence, figures in bold", () =>
+  inLondon(() => {
+    const t = todayLine(c2Stats(C2_NOW), 52);
+    assert.equal(line(t), "1,160 words across 23 dictations so far today, about 14 minutes saved.");
+    assert.deepEqual(strong(t), ["1,160 words", "23 dictations"]);
+    assert.equal(c2Stats(C2_NOW).dictationsToday, C2.stats.today.dictations);
+  }));
+
+test("Home: today's line for one dictation, a quiet day, a new user and while loading", () => {
+  const s = c2Stats(C2_NOW);
+  const last = s.daily.length - 1;
+  const today = (words, speakingMs) => s.daily.map((d, i) => (i === last ? { ...d, words, speakingMs } : d));
+  const one = { ...s, wordsToday: 1, dictationsToday: 1, daily: today(1, 500) };
+  assert.equal(line(todayLine(one, 52)), "1 word across 1 dictation so far today.");
+  const minute = { ...s, wordsToday: 70, dictationsToday: 2, daily: today(70, 20_000) };
+  assert.equal(line(todayLine(minute, 52)), "70 words across 2 dictations so far today, about 1 minute saved.");
+  const quiet = { ...s, wordsToday: 0, dictationsToday: 0, daily: today(0, 0) };
+  assert.equal(line(todayLine(quiet, 52)), "Nothing dictated yet today.");
+  assert.deepEqual(strong(todayLine(quiet, 52)), []);
+  const fresh = { ...quiet, dictationsAll: 0, wordsAll: 0, timeSavedMsAll: 0, timeSavedMsWeek: 0 };
+  assert.equal(line(todayLine(fresh, 52)), "Your dictations and the time they save show up here.");
+  assert.deepEqual(todayLine(null, 52), []);
+});
+
+test("Home: stats row D reads 9h 42m, 2h 18m this week, 141 wpm, 9 days, 3 pm with the C2 data", () =>
+  inLondon(() => {
+    const s = c2Stats(C2_NOW);
+    assert.deepEqual(savedParts(s.timeSavedMsAll), [{ value: "9", unit: "h" }, { value: "42", unit: "m" }]);
+    assert.equal(savedContext(s), C2.stats.timeSaved.thisWeek);
+    assert.deepEqual(hourParts(s.busiestHour), [{ value: "3", unit: "pm" }]);
+    assert.equal(Math.round(s.wpmAll), C2.stats.speed.wpm);
+    assert.equal(s.streakDays, C2.stats.streak.days);
+  }));
+
+test("Home: time saved in the stats row's short units", () => {
+  assert.deepEqual(savedParts(0), [{ value: "0", unit: "m" }]);
+  assert.deepEqual(savedParts(40_000), [{ value: "40", unit: "s" }]);
+  assert.deepEqual(savedParts(18 * 60_000), [{ value: "18", unit: "m" }]);
+  assert.deepEqual(savedParts(2 * 3_600_000), [{ value: "2", unit: "h" }]);
+  assert.deepEqual(savedParts(31 * 3_600_000 + 7 * 60_000), [{ value: "31", unit: "h" }, { value: "7", unit: "m" }]);
+  assert.deepEqual(hourParts(0), [{ value: "12", unit: "am" }]);
+  assert.deepEqual(hourParts(null), [{ value: "–" }]);
+});
+
+test("Home: the time-saved context line for a new user, a quiet week and a busy one", () => {
+  const s = c2Stats(C2_NOW);
+  assert.equal(savedContext({ ...s, dictationsAll: 0, timeSavedMsAll: 0, timeSavedMsWeek: 0 }), "Starts when you dictate");
+  assert.equal(savedContext({ ...s, timeSavedMsWeek: 0 }), "None this week yet");
+  assert.equal(savedContext({ ...s, timeSavedMsWeek: 45 * 60_000 }), "45m this week");
+});
+
+test("Home: the lead sparkline is minutes saved on each of the last 14 days, today last", () => {
+  const s = c2Stats(C2_NOW);
+  const m = savedPerDay(s, 52);
+  assert.equal(m.length, 14);
+  const today = s.daily[29];
+  assert.equal(m[13], computeTimeSavedMs(today.words, today.speakingMs, 52) / 60_000);
+  assert.equal(m[0], computeTimeSavedMs(s.daily[16].words, s.daily[16].speakingMs, 52) / 60_000);
+  // the mock-up's own series (words ÷ 52 − words ÷ 141), within the day-to-day speed difference
+  m.forEach((v, i) => assert.ok(Math.abs(v - C2.minutesSaved30[16 + i]) <= C2.minutesSaved30[16 + i] * 0.07 + 0.05, `day ${i}: ${v}`));
+  assert.equal(savedPerDay({ ...s, daily: s.daily.slice(25) }, 52).length, 5, "fewer days than asked: all of them");
+});
+
+test("Home: the Words per day label names the day, and today", () => {
+  assert.equal(chartDay("2026-11-23", false), "Mon 23 Nov");
+  assert.equal(chartDay("2026-12-02", true), "Today, 2 Dec");
+});
+
+test("Home: recent meetings read 'Today, 09:30' and leave the user out of the faces", () =>
+  inLondon(() => {
+    const ms = c2Meetings(C2_NOW);
+    assert.deepEqual(ms.map((m) => meetingWhen(m.meeting.startedAtUtc, C2_NOW)), C2.recentMeetings.map((m) => m.when));
+    assert.deepEqual(otherPeople(["Sarah Lee", "Maximilian", "Tom Ng"], "Maximilian"), ["Sarah Lee", "Tom Ng"]);
+    assert.deepEqual(otherPeople(["Sarah Lee", "maximilian "], " Maximilian"), ["Sarah Lee"]);
+    assert.deepEqual(otherPeople(["Sarah Lee"], ""), ["Sarah Lee"]);
+  }));
 
 // ---------- enhanced notes export ----------
 const NOTE_META = { title: "Rollout <sync> & review", startedAtUtc: "2026-11-25T14:00:00Z", lengthLabel: "Medium" };

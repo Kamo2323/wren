@@ -152,6 +152,7 @@ export function mockStats(now = new Date(), big = false): Stats {
       wordsWeek: 48_210,
       wordsAll: 123_456,
       dictationsAll: 9_876,
+      dictationsToday: 412,
       daily,
       hourly,
     };
@@ -167,6 +168,7 @@ export function mockStats(now = new Date(), big = false): Stats {
     wordsWeek: 5870,
     wordsAll: 41_380,
     dictationsAll: 1_204,
+    dictationsToday: 17,
     daily,
     hourly,
   };
@@ -184,6 +186,7 @@ export function emptyStats(now = new Date()): Stats {
     wordsWeek: 0,
     wordsAll: 0,
     dictationsAll: 0,
+    dictationsToday: 0,
     daily: Array.from({ length: 30 }, (_, i) => {
       const d = new Date(now);
       d.setDate(d.getDate() - (29 - i));
