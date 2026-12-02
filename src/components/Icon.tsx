@@ -10,6 +10,7 @@ export {
   ArrowDown,
   AudioLines,
   ChevronLeft,
+  ChevronRight,
   KeyRound,
   NotebookPen,
   Square,

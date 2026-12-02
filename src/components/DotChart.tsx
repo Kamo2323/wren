@@ -1,0 +1,187 @@
+// The round-dot chart (GLOSSARY "Dot chart", direction A's dots in C2): grey stacks, one stack in the
+// accent (today, or the busiest hour). No axis or date labels: a label with one value shows on hover, and
+// on keyboard focus the arrow keys walk the values. Dot size and rows follow the plot's measured size
+// (src/lib/dots.ts), so any number of values sits in any width.
+import { memo, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
+import { dotFill, dotLayout } from "../lib/dots";
+import { formatNumber } from "../lib/format";
+
+export interface DotChartProps {
+  values: number[];
+  /** The stack drawn in the accent. Defaults to the last value (today); null for none. */
+  highlight?: number | null;
+  /** The label's second line for value i, e.g. "Wed 2 Dec" or "3 pm". */
+  label: (i: number) => string;
+  /** The label's first line for value i. Defaults to "1,234 words", or "No dictations" for 0. */
+  valueText?: (i: number) => string;
+  /** Accessible name, e.g. "Words per day, last 30 days. Today 1,160 words." The arrow-key hint is added. */
+  ariaLabel: string;
+  /** What one value is, for the arrow-key hint: "day" (default), "hour". */
+  step?: string;
+  /** Shown over the dots when every value is 0. */
+  emptyText?: ReactNode;
+  className?: string;
+}
+
+const defaultText = (v: number) => (v > 0 ? `${formatNumber(v)} ${v === 1 ? "word" : "words"}` : "No dictations");
+
+const Column = memo(function Column({ i, lit, rows, k, hi, active }: { i: number; lit: number; rows: number; k: number; hi: boolean; active: boolean }) {
+  const dots = [];
+  for (let row = rows - 1; row >= 0; row--) {
+    const cls = row < lit ? "dotchart__dot is-on" : "dotchart__dot";
+    for (let x = 0; x < k; x++) dots.push(<i key={row * k + x} className={cls} />);
+  }
+  return (
+    <div className={`dotchart__col${hi ? " is-hi" : ""}${active ? " is-active" : ""}`} data-i={i}>
+      {dots}
+    </div>
+  );
+});
+
+export function DotChart({ values, highlight, label, valueText, ariaLabel, step = "day", emptyText, className = "" }: DotChartProps) {
+  const plotRef = useRef<HTMLDivElement>(null);
+  const dotsRef = useRef<HTMLDivElement>(null);
+  const tipRef = useRef<HTMLDivElement>(null);
+  const [box, setBox] = useState({ w: 0, h: 0 });
+  const [hover, setHover] = useState(-1);
+  const [sel, setSel] = useState(-1);
+  const [said, setSaid] = useState("");
+
+  useLayoutEffect(() => {
+    const el = dotsRef.current;
+    if (!el) return;
+    const measure = () =>
+      setBox((b) => (b.w === el.clientWidth && b.h === el.clientHeight ? b : { w: el.clientWidth, h: el.clientHeight }));
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+
+  const n = values.length;
+  const last = n - 1;
+  const layout = box.w > 0 && box.h > 0 && n > 0 ? dotLayout(box.w, box.h, n) : null;
+  const start = layout?.start ?? 0;
+  const rows = layout?.rows ?? 0;
+  const fill = useMemo(() => (rows ? dotFill(values.slice(start), rows) : []), [values, start, rows]);
+  const hiIndex = highlight === undefined ? last : highlight;
+  const empty = !values.some((v) => v > 0);
+  const text = (i: number) => (valueText ? valueText(i) : defaultText(values[i]));
+  const clampIndex = (i: number) => Math.max(start, Math.min(last, i));
+  const active = hover >= 0 ? hover : sel;
+  const showTip = layout !== null && active >= start && active <= last;
+  // Keep the last label's text while it fades out.
+  const lastTip = useRef(-1);
+  if (showTip) lastTip.current = active;
+  const tipIndex = lastTip.current >= 0 && lastTip.current < n ? lastTip.current : -1;
+
+  // The label sits above the stack; a stack that reaches the top gets it beside it instead, so the label
+  // never covers the panel's head. Measured after render, since it depends on the label's own size.
+  useLayoutEffect(() => {
+    const tip = tipRef.current;
+    const plot = plotRef.current;
+    const col = dotsRef.current?.children[active - start] as HTMLElement | undefined;
+    if (!showTip || !tip || !plot || !col) return;
+    const topDot = col.querySelector<HTMLElement>(".is-on");
+    const cx = col.offsetLeft + col.offsetWidth / 2;
+    const y = topDot ? topDot.offsetTop : col.offsetTop + col.offsetHeight;
+    const tw = tip.offsetWidth;
+    const pw = plot.clientWidth;
+    let left = cx - tw / 2;
+    let top = y - tip.offsetHeight - 8;
+    if (top < 0) {
+      const half = col.offsetWidth / 2;
+      top = Math.max(0, y);
+      left = cx + half + 6;
+      if (left + tw > pw) left = cx - half - 6 - tw;
+    }
+    tip.style.left = `${Math.round(Math.max(0, Math.min(pw - tw, left)))}px`;
+    tip.style.top = `${Math.round(top)}px`;
+  }, [showTip, active, start, fill, box, layout?.size]);
+
+  function select(i: number) {
+    setSel(i);
+    setSaid(`${label(i)}, ${text(i)}`);
+  }
+
+  function onKeyDown(e: KeyboardEvent<HTMLDivElement>) {
+    const cur = sel >= 0 ? sel : clampIndex(hiIndex ?? last);
+    const next = ({ ArrowLeft: cur - 1, ArrowRight: cur + 1, Home: start, End: last } as Record<string, number>)[e.key];
+    if (next === undefined || n === 0) return;
+    e.preventDefault();
+    select(clampIndex(next));
+  }
+
+  function onFocus() {
+    let keyboard = true;
+    try {
+      keyboard = !!plotRef.current?.matches(":focus-visible");
+    } catch {
+      // no :focus-visible support: treat every focus as keyboard focus
+    }
+    if (keyboard && n > 0) select(sel >= 0 ? sel : clampIndex(hiIndex ?? last));
+  }
+
+  function onPointerMove(e: PointerEvent<HTMLDivElement>) {
+    const col = (e.target as Element).closest?.(".dotchart__col");
+    if (!col) return;
+    const i = Number(col.getAttribute("data-i"));
+    if (i !== hover) setHover(i);
+  }
+
+  const vars = layout
+    ? ({ "--n": n - start, "--k": layout.k, "--s": `${layout.size}px`, "--g": `${layout.gap}px`, "--r": `${layout.radius}px` } as CSSProperties)
+    : undefined;
+
+  return (
+    <div className={`dotchart ${empty ? "is-empty" : ""} ${className}`}>
+      <div
+        ref={plotRef}
+        className="dotchart__plot"
+        tabIndex={0}
+        role="group"
+        aria-label={`${ariaLabel} Use the left and right arrow keys to read each ${step}.`}
+        onKeyDown={onKeyDown}
+        onFocus={onFocus}
+        onBlur={() => setSel(-1)}
+        onPointerMove={onPointerMove}
+        onPointerLeave={() => setHover(-1)}
+      >
+        <div ref={dotsRef} className="dotchart__dots" style={vars}>
+          {layout &&
+            fill.map((lit, j) => {
+              const i = start + j;
+              return <Column key={i} i={i} lit={lit} rows={layout.rows} k={layout.k} hi={i === hiIndex} active={i === active} />;
+            })}
+        </div>
+        {empty && emptyText && (
+          <div className="dotchart__empty">
+            <span>{emptyText}</span>
+          </div>
+        )}
+        <div ref={tipRef} className={`dotchart__tip ${showTip ? "is-on" : ""}`} aria-hidden="true">
+          {tipIndex >= 0 && (
+            <>
+              <b className="num">{text(tipIndex)}</b>
+              <span>{label(tipIndex)}</span>
+            </>
+          )}
+        </div>
+      </div>
+      <span className="sr-only" aria-live="polite">
+        {said}
+      </span>
+      <table className="sr-only">
+        <caption>{ariaLabel}</caption>
+        <tbody>
+          {values.map((_, i) => (
+            <tr key={i}>
+              <th scope="row">{label(i)}</th>
+              <td>{text(i)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}

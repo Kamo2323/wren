@@ -1,0 +1,86 @@
+// The purple dither band (GLOSSARY "Dither band"): a pixel-dithered glow behind the content at the top of a
+// panel, as on Home's greeting. It sizes itself to its box and follows the theme (a short crossfade when the
+// theme switches, none with reduced motion). The pixels come from src/lib/dither.ts.
+import { useEffect, useRef, type ReactNode } from "react";
+import { DITHER_PX, ditherField, ditherPixels, type DitherField } from "../lib/dither";
+
+const themeNow = (): "dark" | "light" => (document.documentElement.dataset.theme === "light" ? "light" : "dark");
+
+export interface DitherBandProps {
+  /** Light strength, 0 to 1 (the load-in can raise it). Default 1. */
+  strength?: number;
+  className?: string;
+  children?: ReactNode;
+}
+
+export function DitherBand({ strength = 1, className = "", children }: DitherBandProps) {
+  const boxRef = useRef<HTMLDivElement>(null);
+  const aRef = useRef<HTMLCanvasElement>(null);
+  const bRef = useRef<HTMLCanvasElement>(null);
+
+  useEffect(() => {
+    const box = boxRef.current;
+    const canvases = [aRef.current, bRef.current];
+    if (!box || !canvases[0] || !canvases[1]) return;
+    const [a, b] = canvases as HTMLCanvasElement[];
+    let field: DitherField | null = null;
+    let front = a;
+    let theme = themeNow();
+
+    const paint = (canvas: HTMLCanvasElement) => {
+      const ctx = canvas.getContext("2d");
+      if (!ctx || !field) return;
+      const img = ctx.createImageData(field.cols, field.rows);
+      img.data.set(ditherPixels(field, theme, strength));
+      ctx.putImageData(img, 0, 0);
+    };
+    const show = () => {
+      a.classList.toggle("is-hidden", front !== a);
+      b.classList.toggle("is-hidden", front !== b);
+    };
+    const resize = () => {
+      const w = box.clientWidth;
+      const h = box.clientHeight;
+      if (!w || !h) return;
+      const next = ditherField(w, h);
+      if (field && next.cols === field.cols && next.rows === field.rows) return;
+      field = next;
+      for (const c of [a, b]) {
+        c.width = next.cols;
+        c.height = next.rows;
+        c.style.width = `${next.cols * DITHER_PX}px`;
+        c.style.height = `${next.rows * DITHER_PX}px`;
+      }
+      paint(front);
+      show();
+    };
+    // A new theme draws on the hidden canvas, then the two swap: a crossfade (CSS), instant with reduced motion.
+    const retheme = () => {
+      const t = themeNow();
+      if (t === theme) return;
+      theme = t;
+      if (!field) return;
+      front = front === a ? b : a;
+      paint(front);
+      show();
+    };
+
+    resize();
+    const ro = new ResizeObserver(resize);
+    ro.observe(box);
+    const mo = new MutationObserver(retheme);
+    mo.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
+    return () => {
+      ro.disconnect();
+      mo.disconnect();
+    };
+  }, [strength]);
+
+  return (
+    <div ref={boxRef} className={`dither-band ${className}`}>
+      <canvas ref={aRef} className="dither-band__canvas" aria-hidden="true" />
+      <canvas ref={bRef} className="dither-band__canvas is-hidden" aria-hidden="true" />
+      {children}
+    </div>
+  );
+}
