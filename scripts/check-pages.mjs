@@ -1109,6 +1109,7 @@ check("setup's install folder can be selected and copies whole", /^(\/Users\/you
 const setupLefts = await page.evaluate(() => [".setup-hero__sub", ".setup-fact", ".setup-parts-panel .panel__title", ".setup-part .row__lead"].map((s) => Math.round(document.querySelector(s).getBoundingClientRect().left)));
 check("setup's text, figures and panels share one left edge", new Set(setupLefts).size === 1, setupLefts.join(", "));
 check("setup confirms the free space covers the need", (await page.locator(".setup-fact__ok").textContent()) === "Enough space");
+await page.waitForFunction(() => performance.getEntriesByName("wren:load-in").length > 0, null, { timeout: 3000 }).catch(() => {}); // it moves the panels
 const setupRows = await page.evaluate(async () => {
   const moving = document.getAnimations().filter((a) => a.effect.getComputedTiming().endTime !== Infinity); // the load-in
   await Promise.all(moving.map((a) => a.finished.catch(() => {})));
