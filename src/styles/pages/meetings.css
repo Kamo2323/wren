@@ -567,7 +567,8 @@
   justify-content: space-between;
   gap: 12px;
   min-height: 54px;
-  padding: 10px var(--panel-x);
+  margin-inline: 1px; /* the hairline meets the panel's edge without crossing it */
+  padding: 10px calc(var(--panel-x) - 1px);
   border-bottom: 1px solid var(--line);
 }
 .mdoc__tools {

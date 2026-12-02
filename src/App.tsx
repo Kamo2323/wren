@@ -65,7 +65,7 @@ const TITLES: Record<PageId, string> = {
   dictionary: "Dictionary",
   stats: "Stats",
   settings: "Settings",
-  setup: "Speech setup",
+  setup: "Setup",
 };
 
 function initialPage(): PageId {

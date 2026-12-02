@@ -11,7 +11,6 @@
 // The heading says something other than the page's name, so the window's top strip always shows the name, as it
 // does over Home's greeting (no usePageTitleRef here).
 import { Fragment, useEffect, useState, type CSSProperties, type ReactNode } from "react";
-import { Folder } from "lucide-react"; // not in components/Icon yet
 import type { EngineStatus, SetupPlan, SetupStatus } from "../lib/types";
 import { accessibilityStatus, openAccessibilitySettings, popupOpenMicSettings } from "../lib/api";
 import { FixPermissionsButton, FIX_PERMISSIONS_HINT } from "../components/FixPermissions";
@@ -24,7 +23,7 @@ import { ChordKeys } from "../components/Empty";
 import { DitherBand } from "../components/DitherBand";
 import { ListRow, RowList } from "../components/ListRow";
 import { Panel, PanelBody } from "../components/Panel";
-import {
+import { Folder,
   AudioLines,
   Check,
   CircleAlert,

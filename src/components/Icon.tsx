@@ -3,6 +3,7 @@ import { useId } from "react";
 
 export {
   AppWindow,
+  Folder,
   Bold,
   Heading2,
   List,

@@ -3,8 +3,8 @@
 //
 // The page name is shown once (ticket 15): while a page's own title is on screen the strip leaves its name
 // out, and it fades the name in once the title has scrolled away. Home has no title of its own (its heading
-// is the greeting), so its strip always shows "Home". A page whose title isn't a PageHeader (Setup) uses
-// usePageTitleRef on its own heading.
+// is the greeting), so its strip always shows "Home", and so does Setup ("Setup": its heading says something else). A
+// page whose own title repeats its name, but isn't a PageHeader, would use usePageTitleRef on that heading.
 import { createContext, useContext, useLayoutEffect, useRef, type ReactNode, type RefObject } from "react";
 
 /** Set by the window frame: told whether the page's own title is on screen. */
