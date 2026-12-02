@@ -1,5 +1,27 @@
 # Wren — handoff and decision log
 
+## Redesign: 15 build tickets published (2026-12-02, night)
+
+- **Setup.** The Matt Pocock skills are set up for Wren. `CLAUDE.md` is new and has an "Agent skills" section.
+  `docs/agents/` holds the issue tracker (local markdown in `.scratch/`), the default triage labels and the
+  single-context domain docs.
+- **Tickets.** `.scratch/wren-c2-redesign/`: `spec.md` has the sources and rules, including the rules for the
+  parallel page tickets. The tickets are in `issues/01` to `issues/15`:
+  - 01 screenshot tool
+  - 02 split page styles
+  - 03 colours, fonts and themes
+  - 04 window frame
+  - 05 shared parts
+  - 06 to 12 pages (Home, Meetings, History, Dictionary, Stats, Settings, Setup), built in parallel with one
+    subagent each
+  - 13 load-in
+  - 14 Starfield setting
+  - 15 live check
+- **Ticket 04** is done after a Windows run. All Mac checks moved to ticket 15's Mac half, which waits for
+  Maximilian and doesn't gate the council hill climb. Maximilian asked for this.
+- **Not started.** No app code has changed.
+- **Next step.** Ticket 01. The frontier after it is 02 and 03, then 04 and 05, then 06 to 12 in parallel.
+
 ## Redesign: design fully locked in, C2 with stats row D (2026-12-02, night)
 
 - **The pick.** Maximilian picked **stats row D, lead stat**. Everything is now locked in, and the
