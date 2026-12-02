@@ -181,10 +181,10 @@ if (!only || only === "pages") {
   await shoot(page, "history-populated-1200x800");
   await full("history-populated-full");
   await small("history-min-960x640");
-  await page.locator(".search__input").fill("cache");
+  await page.locator(".searchbox__input").fill("cache");
   await wait(500);
   await shoot(page, "history-search");
-  await page.locator(".search__input").fill("spreadsheet");
+  await page.locator(".searchbox__input").fill("spreadsheet");
   await wait(500);
   await shoot(page, "history-no-results");
   await page.keyboard.press("Escape");

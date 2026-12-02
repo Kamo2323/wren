@@ -37,7 +37,7 @@ await page.goto(`${base}/index.html#history`);
 await page.waitForSelector(".tcard");
 const all = await page.locator(".tcard").count();
 await page.keyboard.press("Control+f");
-check("Ctrl+F focuses the search box", await page.evaluate(() => document.activeElement?.classList.contains("search__input")));
+check("Ctrl+F focuses the search box", await page.evaluate(() => document.activeElement?.classList.contains("searchbox__input")));
 await page.keyboard.type("settings");
 await wait(400);
 const some = await page.locator(".tcard").count();
@@ -352,8 +352,8 @@ check("macOS Settings describes the private key file (not Keychain)", await page
   );
 }));
 await page.goto(`${base}/index.html?platform=macos#history`);
-await page.waitForSelector(".search__kbd");
-check("macOS History shows ⌘F shortcut badge", (await page.locator(".search__kbd").textContent())?.trim() === "⌘F");
+await page.waitForSelector(".searchbox__kbd");
+check("macOS History shows ⌘F shortcut badge", (await page.locator(".searchbox__kbd").textContent())?.trim() === "⌘F");
 await page.goto(`${base}/popup.html?state=handsfree&platform=macos&hold=1`);
 await page.waitForSelector(".hint");
 check("macOS popup hands-free hint says fn + Control", await page.evaluate(() => {

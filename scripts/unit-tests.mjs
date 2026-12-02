@@ -17,6 +17,7 @@ import { engineLine, engineWords, navCountLabel } from "../src/lib/sidebar.ts";
 import { dotFill, dotLayout, sparkHeights } from "../src/lib/dots.ts";
 import { ditherField, ditherPixels } from "../src/lib/dither.ts";
 import { GALLERY_SECTIONS, galleryPage } from "../src/lib/gallery.ts";
+import { daySummary, historyDays, rowsOnDay } from "../src/lib/history.ts";
 import vm from "node:vm";
 import JSZip from "jszip";
 import { readFileSync, readdirSync, statSync } from "node:fs";
@@ -946,6 +947,36 @@ test("dot chart: values that can't get a 2 px column drop the oldest, like the s
   assert.equal(dotLayout(240, 150, 120).start, 0);
   assert.equal(dotLayout(240, 150, 121).start, 1);
   assert.equal(dotLayout(240, 150, 1000).start, 880);
+});
+
+// History (ticket 08): the day filter and the day panels' notes. Wed 2 Dec 2026, 09:30 in London.
+const H_NOW = Date.parse("2026-12-02T09:30:00Z");
+const hRow = (id, iso, words = 10) => ({ id, createdAtUtc: iso, words, finalText: "x", rawText: "x", mode: "hold", durationMs: 1000, targetProcess: "Code.exe", pasteOutcome: "pasted" });
+const H_ROWS = [
+  hRow("a", "2026-12-02T09:27:00Z", 32),
+  hRow("b", "2026-12-02T07:30:00Z", 47),
+  hRow("c", "2026-12-01T18:40:00Z", 21),
+  hRow("d", "2026-12-01T11:05:00Z", 1),
+  hRow("e", "2026-11-30T19:15:00Z", 12),
+];
+test("history: the day filter offers each day once, newest first", () => {
+  assert.deepEqual(historyDays(H_ROWS, H_NOW), ["Today", "Yesterday", "Mon 30 Nov"]);
+  assert.deepEqual(historyDays([], H_NOW), []);
+  assert.deepEqual(historyDays(null, H_NOW), []);
+});
+test("history: picking a day shows only that day's dictations; All days shows every one", () => {
+  const ids = (rows) => rows.map((r) => r.id);
+  assert.deepEqual(ids(rowsOnDay(H_ROWS, "Yesterday", H_NOW)), ["c", "d"]);
+  assert.deepEqual(ids(rowsOnDay(H_ROWS, "Mon 30 Nov", H_NOW)), ["e"]);
+  assert.deepEqual(ids(rowsOnDay(H_ROWS, "all", H_NOW)), ["a", "b", "c", "d", "e"]);
+  assert.deepEqual(ids(rowsOnDay(H_ROWS, "Sun 29 Nov", H_NOW)), []);
+});
+test("history: a day's note counts its dictations and words, or its matches while searching", () => {
+  assert.equal(daySummary(H_ROWS.slice(0, 2), false), "2 dictations · 79 words");
+  assert.equal(daySummary([H_ROWS[3]], false), "1 dictation · 1 word");
+  assert.equal(daySummary([hRow("big", "2026-12-02T08:00:00Z", 1234)], false), "1 dictation · 1,234 words");
+  assert.equal(daySummary([H_ROWS[0]], true), "1 match");
+  assert.equal(daySummary(H_ROWS, true), "5 matches");
 });
 
 console.log(failed ? `${failed} test(s) failed` : "all unit tests passed");
