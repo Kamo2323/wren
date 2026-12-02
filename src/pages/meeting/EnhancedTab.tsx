@@ -1,9 +1,9 @@
 // Enhanced notes: Short / Medium / Long written by Claude. Streams while writing; a note is only kept once
 // it finished. Errors say what to do; "Notes changed" offers a rewrite after edits (spec §5.4, §6.3).
-// C2 (ticket 07): the length choice sits in the meeting panel's head (`tools`), the notes read in a centred
-// column, and the export bar (model and cost, Copy, Share or Email, PDF, Word, Regenerate) stays at the
+// C2 (ticket 07): the length choice sits in the meeting panel's head (`tools`), the notes read in a
+// column under the meeting's title, and the export bar (model and cost, Copy, Share or Email, PDF, Word, Regenerate) stays at the
 // panel's foot, so a long note never hides it.
-import { useMemo, useState, type MouseEvent, type ReactNode } from "react";
+import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { Marked } from "marked";
 import DOMPurify from "dompurify";
@@ -16,7 +16,7 @@ import { useConstants } from "../../lib/useConstants";
 import { Button } from "../../components/Button";
 import { EmptyState } from "../../components/Empty";
 import { useToast } from "../../components/Toast";
-import { CircleAlert, Copy, FileDown, FileText, KeyRound, Mail, RotateCw, Share, Sparkles } from "../../components/Icon";
+import { ChevronRight, CircleAlert, Copy, FileDown, FileText, KeyRound, Mail, RotateCw, Share, Sparkles } from "../../components/Icon";
 
 export interface NoteError {
   kind: NoteErrorKind;
@@ -64,6 +64,86 @@ function Markdown({ md }: { md: string }) {
 
 type ExportKind = "copy" | "share" | "email" | "pdf" | "docx";
 
+/** The narrow window's one Export button: a menu with PDF and Word. Escape, Tab or a click elsewhere closes it. */
+function ExportMenu({ disabled, onPick }: { disabled: boolean; onPick: (kind: ExportKind, e: MouseEvent<HTMLButtonElement>) => void }) {
+  const [open, setOpen] = useState(false);
+  const box = useRef<HTMLDivElement>(null);
+  const trigger = useRef<HTMLButtonElement>(null);
+  const menu = useRef<HTMLDivElement>(null);
+  const id = useId();
+  useEffect(() => {
+    if (!open) return;
+    menu.current?.querySelector("button")?.focus();
+    const away = (e: globalThis.MouseEvent) => !box.current?.contains(e.target as Node) && setOpen(false);
+    document.addEventListener("mousedown", away);
+    return () => document.removeEventListener("mousedown", away);
+  }, [open]);
+
+  function onKeyDown(e: KeyboardEvent<HTMLDivElement>) {
+    const items = [...(menu.current?.querySelectorAll("button") ?? [])];
+    const at = items.indexOf(document.activeElement as HTMLButtonElement);
+    const go = (i: number) => {
+      e.preventDefault();
+      items[(i + items.length) % items.length]?.focus();
+    };
+    if (e.key === "ArrowDown") go(at + 1);
+    else if (e.key === "ArrowUp") go(at - 1);
+    else if (e.key === "Home") go(0);
+    else if (e.key === "End") go(items.length - 1);
+    else if (e.key === "Tab") {
+      // From the button, so Tab goes on to Regenerate and Shift+Tab back to Share.
+      trigger.current?.focus();
+      setOpen(false);
+    } else if (e.key === "Escape") {
+      e.stopPropagation();
+      trigger.current?.focus();
+      setOpen(false);
+    }
+  }
+
+  const item = (kind: ExportKind, label: string, icon: ReactNode) => (
+    <button
+      type="button"
+      role="menuitem"
+      tabIndex={-1}
+      className="enh-export__item"
+      onClick={(e) => {
+        trigger.current?.focus();
+        setOpen(false);
+        onPick(kind, e);
+      }}
+    >
+      {icon}
+      {label}
+    </button>
+  );
+  return (
+    <div className="enh-export" ref={box}>
+      <Button
+        ref={trigger}
+        size="sm"
+        variant="ghost"
+        icon={<FileDown size={14} strokeWidth={1.6} />}
+        title="Save as PDF or Word"
+        aria-haspopup="menu"
+        aria-expanded={open}
+        aria-controls={open ? id : undefined}
+        disabled={disabled}
+        onClick={() => setOpen((v) => !v)}
+      >
+        Export
+        <ChevronRight size={13} strokeWidth={1.75} aria-hidden="true" className="enh-export__chevron" />
+      </Button>
+      {open && (
+        <div className="enh-export__menu" id={id} ref={menu} role="menu" aria-label="Export" onKeyDown={onKeyDown}>
+          {item("pdf", "Save as PDF", <FileDown size={14} strokeWidth={1.6} aria-hidden="true" />)}
+          {item("docx", "Save as Word document", <FileText size={14} strokeWidth={1.6} aria-hidden="true" />)}
+        </div>
+      )}
+    </div>
+  );
+}
+
 /** Copy / Share (macOS) or Email (Windows) / Save as PDF / Save as Word for one finished note (spec: notes export). */
 function NoteActions({ md, meta, onRegenerate }: { md: string; meta: NoteMeta; onRegenerate: () => void }) {
   const toast = useToast();
@@ -103,12 +183,12 @@ function NoteActions({ md, meta, onRegenerate }: { md: string; meta: NoteMeta; o
     }
   }
 
-  // `compact`: an icon button in the narrow window. Its label stays in the page as the accessible name.
-  const btn = (kind: ExportKind, label: string, icon: ReactNode, title: string, compact = false) => (
+  // `wide`: only in the wide window; the narrow one has it in the Export menu.
+  const btn = (kind: ExportKind, label: string, icon: ReactNode, title: string, wide = false) => (
     <Button
       size="sm"
       variant="ghost"
-      className={compact ? "enh-act--compact" : ""}
+      className={wide ? "enh-act--wide" : ""}
       icon={icon}
       title={title}
       disabled={busy !== null}
@@ -124,6 +204,7 @@ function NoteActions({ md, meta, onRegenerate }: { md: string; meta: NoteMeta; o
       {!isMac && btn("email", "Email", <Mail size={14} strokeWidth={1.6} />, "Open as a new email in your mail app")}
       {btn("pdf", "PDF", <FileDown size={14} strokeWidth={1.6} />, "Save as PDF", true)}
       {btn("docx", "Word", <FileText size={14} strokeWidth={1.6} />, "Save as Word document", true)}
+      <ExportMenu disabled={busy !== null} onPick={(kind, e) => void run(kind, e)} />
       <Button
         size="sm"
         variant="ghost"

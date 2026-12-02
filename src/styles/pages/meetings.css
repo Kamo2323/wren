@@ -281,7 +281,7 @@
     ".    sub   sub";
   /* Back, title and actions share a 38 px first line; a long title wraps downwards from it. */
   align-items: start;
-  gap: 6px 12px;
+  gap: 6px 18px; /* the title starts on the panel's text edge (--text-x), as every tab's text does */
   padding: 16px var(--panel-x) 18px 8px; /* the back arrow itself, not its round button, starts on the 20 px edge */
 }
 /* The dither band sits behind the whole header, inside its hairline (as on Home's greeting). */
@@ -508,13 +508,14 @@
   width: 20px;
   height: 20px;
   border-radius: 50%;
-  background: color-mix(in srgb, var(--text-1) 9%, var(--panel));
+  box-shadow: inset 0 0 0 1px var(--row-line); /* outlined like Home's avatars; only yours has a fill */
   font-size: 9.5px;
   font-weight: 600;
   letter-spacing: 0;
   color: var(--text-2);
 }
 .mh-person--me .mh-avatar {
+  box-shadow: none;
   background: color-mix(in srgb, var(--accent) 18%, var(--panel));
   color: var(--accent-text);
 }
@@ -528,7 +529,7 @@
 .mh--skeleton {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 18px;
   min-height: 102px;
 }
 .sk--round {
@@ -555,6 +556,8 @@
 /* ---------- the notes / transcript / enhanced panel ---------- */
 .mdoc {
   --read-w: 680px;
+  --hang: 36px; /* a 24 px avatar and 12 px: what hangs to the left of the text, starting on the 20 px edge */
+  --text-x: calc(var(--panel-x) + var(--hang)); /* where every tab's text starts, under the meeting's title */
   flex: 1;
   min-height: 0;
   display: flex;
@@ -591,25 +594,35 @@
   display: flex;
   flex-direction: column;
 }
+/* --cut: how far above the panel's foot (or the export bar) the text stops. With the default window sizes' heights it
+   puts the cut between two turns or two lines, so a speaker's name never shows without their words. */
 .mdoc__body > * {
+  --cut: 20px;
   position: relative;
   flex: 1;
   min-height: 0;
   display: flex;
   flex-direction: column;
 }
-/* The one scrolling area. Its side padding centres a reading column of --read-w. Its scrollbar is base.css's
+/* The one scrolling area. Its text starts at --text-x and is at most --read-w wide. Its scrollbar is base.css's
    quiet pill like every other scroller's: a `scrollbar-width` or `scrollbar-color` here would make WebView2
    drop those styles and draw Windows' own bar with arrow buttons (ticket 15). */
 .mdoc__scroll {
-  --col-x: max(var(--panel-x), calc((100% - var(--read-w)) / 2)); /* where every tab's column starts */
   flex: 1;
   min-height: 0;
   overflow-y: auto;
   overscroll-behavior: contain;
-  margin-bottom: 1px; /* text never runs over the panel's hairline, which the fade leaves uncovered */
-  padding: 24px var(--col-x) 52px;
-  scroll-padding-bottom: 44px;
+  margin-bottom: var(--cut);
+  padding: 24px var(--panel-x) 28px var(--text-x);
+  scroll-padding-bottom: 28px;
+}
+/* An empty state is centred in the panel, not over the text column. */
+.transcript.is-empty,
+.enh-body:has(.enh-empty) {
+  padding-left: var(--panel-x);
+}
+.enh-body:has(.enh-empty) > .mdoc__col {
+  max-width: none;
 }
 /* A short fade where the text runs out of the panel, so no sliver of a cut line shows. It's shorter than the
    scroller's bottom padding, so at the end of the scroll it lies over empty panel and can't be seen. It stays clear
@@ -619,14 +632,17 @@
   content: "";
   position: absolute;
   right: 18px;
-  bottom: 1px;
+  bottom: var(--cut);
   left: 18px;
-  height: 44px;
-  background: linear-gradient(to top, var(--panel) 30%, transparent);
+  height: 22px;
+  background: linear-gradient(to top, var(--panel) 15%, transparent);
   pointer-events: none;
 }
+.enhanced:has(> .enh-bar) {
+  --cut: 1px; /* clear of the bar's hairline */
+}
 .enh-bar::before {
-  bottom: calc(100% + 1px); /* over the notes, not the bar's hairline */
+  bottom: calc(100% + var(--cut) + 1px);
 }
 .enhanced:has(> .enh-bar)::after {
   content: none;
@@ -634,6 +650,7 @@
 .mdoc__col {
   display: flex;
   flex-direction: column;
+  max-width: var(--read-w);
   min-height: 100%;
 }
 .mdoc--skeleton .sk--tabs {
@@ -645,8 +662,8 @@
   display: flex;
   flex-direction: column;
   gap: 14px;
-  width: min(var(--read-w), calc(100% - 2 * var(--panel-x)));
-  margin: 28px auto 0;
+  width: min(var(--read-w), calc(100% - var(--text-x) - var(--panel-x)));
+  margin: 28px 0 0 var(--text-x);
 }
 .sk--line {
   height: 12px;
@@ -678,9 +695,23 @@
 .notes-tool:active {
   background: var(--active);
 }
+/* On: the same raised fill as the open tab beside it (components.css), so the accent stays with the text. */
 .notes-tool.is-active {
-  background: var(--accent-soft);
-  color: var(--accent-text);
+  background: color-mix(in srgb, var(--panel-hi) 92%, #fff);
+  box-shadow:
+    inset 0 0 0 1px var(--line-strong),
+    0 1px 2px rgba(0, 0, 0, 0.12);
+  color: var(--text-1);
+}
+:root[data-theme="light"] .notes-tool.is-active {
+  background: #fff;
+}
+/* Thin lines look paler on white: a darker, slightly heavier icon. */
+:root[data-theme="light"] .notes-tool:not(:hover, .is-active) {
+  color: color-mix(in srgb, var(--text-1) 60%, var(--text-2));
+}
+:root[data-theme="light"] .notes-tool svg {
+  stroke-width: 2;
 }
 .notes-saved {
   margin-right: 8px;
@@ -732,7 +763,7 @@
 }
 .notes-editor ul,
 .notes-editor ol {
-  padding-left: 22px;
+  padding-left: 26px; /* a task's text starts here too: a 17 px box and 9 px */
 }
 .notes-editor li::marker {
   color: var(--text-3);
@@ -747,7 +778,7 @@
 .notes-editor ul[data-type="taskList"] li {
   display: flex;
   align-items: flex-start;
-  gap: 10px;
+  gap: 9px;
 }
 .notes-editor ul[data-type="taskList"] li > label {
   display: flex;
@@ -799,7 +830,7 @@
 
 /* ---------- Transcript ---------- */
 .transcript {
-  padding-top: 14px; /* the first run has 10 px of its own */
+  padding-top: 17px; /* the first run has 7 px of its own */
   scroll-behavior: auto;
 }
 .transcript__empty {
@@ -807,21 +838,23 @@
   place-items: center;
   min-height: 100%;
 }
-/* A run: the speaker's avatar at the left, their name and the time, then what they said. */
+/* A run: the speaker's avatar hanging left of the text, their name with the time at the column's end, then what
+   they said. */
 .trun {
   position: relative;
-  padding: 10px 0 10px 36px;
+  max-width: var(--read-w);
+  padding: 7px 0;
 }
 .trun-slot {
-  padding-bottom: 4px;
+  padding-bottom: 3px;
 }
 /* Home's outlined avatar; only yours has a fill. The outline is two solid circles, the line's colour with the
    panel's on top: a real ring (inset shadow, border or dashed) or a gradient on these circles made the first fast
    scroll through a long transcript stall for 80 ms or more in software rendering. */
 .trun__avatar {
   position: absolute;
-  top: 10px;
-  left: 0;
+  top: 7px;
+  left: calc(-1 * var(--hang));
   display: grid;
   place-items: center;
   width: 24px;
@@ -886,8 +919,10 @@ button.trun__name:active {
   color: var(--text-3);
 }
 .trun__time {
+  flex: none;
+  margin-left: auto;
   font-size: 12px;
-  color: var(--text-3);
+  color: var(--text-2);
 }
 .tline {
   position: relative;
@@ -895,7 +930,7 @@ button.trun__name:active {
   align-items: flex-start;
   gap: 8px;
   margin: 0;
-  padding: 2px 36px 2px 0;
+  padding: 2px 72px 2px 0; /* keeps the words clear of the times' column and the play button */
   font-size: 15px;
   line-height: 26px; /* 1.7, rounded so every run starts on a whole pixel */
   color: var(--text-1);
@@ -1129,6 +1164,7 @@ button.trun__name:active {
   display: flex;
   align-items: center;
   gap: 10px;
+  margin-left: calc(-1 * var(--hang));
   padding: 8px 8px 8px 14px;
   border-radius: 14px;
   background: var(--danger-soft);
@@ -1136,6 +1172,7 @@ button.trun__name:active {
 }
 .enh-error__icon {
   flex: none;
+  margin-right: -4px; /* 14 px, the icon and 6 px: the words start on the text edge */
   color: var(--danger);
 }
 /* Nothing written to show under it: the error is the panel's state, centred, with the red icon. */
@@ -1161,8 +1198,8 @@ button.trun__name:active {
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  margin-bottom: 22px;
-  padding: 6px 6px 6px 14px;
+  margin: 0 0 22px calc(-1 * var(--hang));
+  padding: 6px 6px 6px var(--hang);
   border-radius: 14px;
   background: var(--soft-soft);
   box-shadow: inset 0 0 0 1px var(--soft-line);
@@ -1195,6 +1232,52 @@ button.trun__name:active {
   gap: 2px;
   margin-right: -11px; /* Regenerate's last letter, not its pill, ends on the 20 px edge */
 }
+/* PDF and Word in one menu, only in the narrow window. It opens upwards, over the notes and their fade. */
+.enh-export {
+  position: relative;
+  display: none;
+}
+.enh-export__chevron {
+  margin-left: -2px;
+  transform: rotate(90deg);
+}
+.enh-export__menu {
+  position: absolute;
+  right: 0;
+  bottom: calc(100% + 6px);
+  z-index: 30;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 190px;
+  padding: 5px;
+  border-radius: 12px;
+  background: var(--panel-hi);
+  box-shadow:
+    inset 0 0 0 1px var(--line-strong),
+    var(--shadow-float);
+  animation: pop-in 140ms var(--ease-out) both;
+}
+.enh-export__item {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  font-size: 13px;
+  color: var(--text-1);
+  text-align: left;
+  white-space: nowrap;
+}
+.enh-export__item svg {
+  flex: none;
+  color: var(--text-2);
+}
+.enh-export__item:hover,
+.enh-export__item:focus-visible {
+  background: var(--hover);
+  outline: none;
+}
 .enh-writing {
   display: inline-flex;
   align-items: center;
@@ -1226,7 +1309,7 @@ button.trun__name:active {
 }
 .md h1,
 .md h2 {
-  margin: 30px 0 8px;
+  margin: 22px 0 8px;
   font-size: 20px;
   font-weight: 600;
   line-height: 1.35;
@@ -1234,7 +1317,7 @@ button.trun__name:active {
   color: var(--text-1);
 }
 .md h3 {
-  margin: 22px 0 4px;
+  margin: 18px 0 4px;
   font-size: 15px;
   font-weight: 600;
   line-height: 1.45;
@@ -1253,7 +1336,7 @@ button.trun__name:active {
 .md ul,
 .md ol {
   margin: 8px 0;
-  padding-left: 22px;
+  padding-left: 24px;
 }
 .md li {
   padding-left: 2px;
@@ -1291,10 +1374,11 @@ button.trun__name:active {
   border: 0;
   border-top: 1px solid var(--line);
 }
-/* "In short": the note's opening line, on a faint accent tint. */
+/* "In short": the note's opening line, on a faint accent tint. The box starts on the 20 px edge, its words on the
+   text edge. */
 .md > blockquote:first-child {
-  margin: 0 0 6px;
-  padding: 14px 18px;
+  margin: 0 0 6px calc(-1 * var(--hang));
+  padding: 14px 18px 14px var(--hang);
   border-radius: 14px;
   background: color-mix(in srgb, var(--accent) 8%, transparent);
   box-shadow: none;
@@ -1305,6 +1389,9 @@ button.trun__name:active {
 }
 .md > blockquote:first-child p {
   margin: 0;
+}
+.md > blockquote:first-child + :is(h1, h2) {
+  margin-top: 18px;
 }
 .md > blockquote:first-child strong:first-child {
   color: var(--accent-text);
@@ -1423,14 +1510,28 @@ button.trun__name:active {
   .mh-title-input {
     font-size: 21px;
   }
+  .mdoc__body > * {
+    --cut: 8px;
+  }
+  .enhanced:has(> .enh-bar) {
+    --cut: 14px;
+  }
   .mdoc__scroll {
-    --col-x: var(--panel-x);
     padding-top: 20px;
   }
   .transcript {
-    padding-top: 10px;
+    padding-top: 13px;
   }
-  /* PDF, Word and Regenerate become icon buttons. The labels stay as their names; the tooltips say the rest. */
+  .tline {
+    padding-right: 48px;
+  }
+  /* PDF and Word move into the Export menu. Regenerate becomes an icon button: its label stays as its name. */
+  .enh-act--wide {
+    display: none;
+  }
+  .enh-export {
+    display: inline-flex;
+  }
   .enh-actions {
     margin-right: -8px;
   }

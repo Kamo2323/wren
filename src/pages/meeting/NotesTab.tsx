@@ -1,6 +1,6 @@
 // My notes: a simple Notion-like editor (headings, bullets, checkboxes, bold), autosaved as TipTap JSON.
 // C2 (ticket 07): the formatting tools and the save status sit in the meeting panel's head (`tools`); the
-// text is a centred reading column that fills the panel, so a click anywhere below the notes keeps typing.
+// text is a reading column under the meeting's title that fills the panel, so a click anywhere below the notes keeps typing.
 import { useEffect, useRef, useState, type MutableRefObject } from "react";
 import { createPortal } from "react-dom";
 import { EditorContent, useEditor, useEditorState } from "@tiptap/react";
@@ -65,8 +65,8 @@ export function NotesTab({
     editorProps: {
       attributes: { class: "notes-editor", "aria-label": "My notes", spellcheck: "true" },
       // The line being typed stays above the fade at the panel's lower edge.
-      scrollThreshold: { top: 0, right: 0, bottom: 48, left: 0 },
-      scrollMargin: { top: 5, right: 5, bottom: 48, left: 5 },
+      scrollThreshold: { top: 0, right: 0, bottom: 32, left: 0 },
+      scrollMargin: { top: 5, right: 5, bottom: 32, left: 5 },
     },
     onUpdate: ({ editor }) => {
       revision.current++;

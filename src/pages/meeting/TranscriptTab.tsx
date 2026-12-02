@@ -2,7 +2,7 @@
 // While recording it follows the newest line unless the user has scrolled up ("Jump to live"); a
 // pending row shows who is talking before their words arrive. Names can be fixed; lines replayed (24 h).
 // C2 (ticket 07): one accent, so speakers are told apart by their initials and name, not by colour; only
-// your own lines take the accent (speakers.ts). The lines sit in a centred reading column.
+// your own lines take the accent (speakers.ts). Words start under the meeting's title, avatars hang to their left.
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { errorText, meetingAudioClip, meetingRenameSpeaker, type MeetingRow, type SegmentRow } from "../../lib/meetings";
@@ -144,7 +144,7 @@ const OVERSCAN_PX = 900;
 
 /** Height guess for a run not yet measured: name row plus wrapped lines (~85 chars per line of the column). */
 function estimateRun(r: Run): number {
-  return 50 + r.lines.reduce((h, l) => h + 26 * Math.max(1, Math.ceil(l.text.length / 85)), 0);
+  return 43 + r.lines.reduce((h, l) => h + 26 * Math.max(1, Math.ceil(l.text.length / 85)), 0);
 }
 
 /** A measured slot: reports its height to the transcript's ResizeObserver. */
@@ -333,7 +333,7 @@ export function TranscriptTab({
   return (
     <div className="transcript-wrap">
       {tools && canRename && createPortal(<span className="mdoc__hint">Click a name to fix it</span>, tools)}
-      <div className="transcript mdoc__scroll" ref={box} onScroll={onScroll}>
+      <div className={`transcript mdoc__scroll ${empty ? "is-empty" : ""}`} ref={box} onScroll={onScroll}>
         {empty && (
           <div className="transcript__empty">
             {live ? (
