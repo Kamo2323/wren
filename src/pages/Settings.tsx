@@ -146,7 +146,7 @@ function Choice<T extends string>({
   attr: "data-theme-opt" | "data-style-opt";
 }) {
   return (
-    <div className="tabs choice" role="group" aria-label={label}>
+    <div className={`tabs choice ${options.length > 2 ? "choice--wide" : ""}`} role="group" aria-label={label}>
       {options.map((o) => (
         <button
           key={o.id}
@@ -271,7 +271,7 @@ function AppearanceSection({
 
 // ---------------------------------------------------------------- microphone
 
-const METER_SEGMENTS = 28;
+const METER_DOTS = 28;
 const TEST_MS = 15_000;
 
 function MicSection({
@@ -313,7 +313,7 @@ function MicSection({
 
   const list = devices ?? [];
   const missing = settings.micDevice != null && devices != null && !list.includes(settings.micDevice);
-  const lit = mic.state === "on" ? Math.round(mic.level * METER_SEGMENTS) : 0;
+  const lit = mic.state === "on" ? Math.round(mic.level * METER_DOTS) : 0;
 
   return (
     <Group id="mic" title="Microphone">
@@ -333,7 +333,7 @@ function MicSection({
           </select>
         }
       >
-        <div className={`mictest ${testing ? "is-on" : ""}`}>
+        <div className="mictest">
           <Button
             size="sm"
             variant={testing ? "primary" : "secondary"}
@@ -344,15 +344,15 @@ function MicSection({
             {testing ? "Stop test" : "Test microphone"}
           </Button>
           <div
-            className={`meter ${testing ? "is-on" : ""}`}
+            className="mictest__meter"
             role="meter"
             aria-label="Microphone level"
             aria-valuemin={0}
             aria-valuemax={100}
             aria-valuenow={mic.state === "on" ? Math.round(mic.level * 100) : 0}
           >
-            {Array.from({ length: METER_SEGMENTS }, (_, i) => (
-              <span key={i} className={`meter__seg ${i < lit ? "is-lit" : ""} ${i >= METER_SEGMENTS - 4 ? "is-hot" : ""}`} />
+            {Array.from({ length: METER_DOTS }, (_, i) => (
+              <span key={i} className={`mictest__dot ${i < lit ? "is-lit" : ""}`} />
             ))}
           </div>
           <span className="mictest__note">
@@ -364,7 +364,7 @@ function MicSection({
               </span>
             ) : mic.state === "on" ? (
               <>
-                Listening to <strong className="mictest__device">{mic.device ?? `the ${osName} default`}</strong>. Say something; the bar should move.
+                Listening to <strong className="mictest__device">{mic.device ?? `the ${osName} default`}</strong>. Say something; the dots should fill.
               </>
             ) : (
               "Check Wren can hear you."
