@@ -10,17 +10,18 @@
 }
 
 /* ---------- totals: all time as the lead, then three small totals behind a divider ----------
-   Every block's lines sit on the same three baselines: the labels, then all the numbers with the lead's second line,
-   then the small totals' bars, dots and time saved. */
+   The divider is the panel's middle, over the gap between the two lower charts. When one half's text is longer than
+   that, it takes its own width and the divider moves. The lead is centred on the small totals' three lines. */
 .stats-totals {
   display: grid;
-  grid-template-columns: minmax(min-content, max-content) minmax(max-content, 1fr); /* three columns as wide as the widest */
+  grid-template-columns: minmax(min-content, 1fr) minmax(max-content, 1fr);
   padding: 16px var(--panel-x);
   white-space: nowrap;
 }
 .stats-lead {
   display: flex;
   align-items: flex-start;
+  align-self: center;
   gap: 16px;
   padding-right: 40px;
 }
@@ -39,10 +40,10 @@
   flex-direction: column;
   gap: 4px;
 }
-/* Three equal columns. When one's text is longer than that, it takes its own width and the others share the rest. */
+/* As in Home's stats row: the free space sits between them, so the last one ends on the panel's right edge. */
 .stats-minor {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(max-content, 1fr));
+  display: flex;
+  justify-content: space-between;
   gap: 16px;
   min-width: 0;
   padding-left: 40px;
@@ -81,7 +82,7 @@
   line-height: 17px;
   color: var(--text-3);
 }
-/* The lead's second line, as tall as the small totals' numbers beside it: its baseline is the big number's. When years of
+/* The lead's second line: its baseline is the big number's. When years of
    dictations leave no room for "412 dictations · 9h 42m saved", the time saved moves whole to the third line. */
 .stats-lead__ctx {
   --dot: 11px;
@@ -178,13 +179,25 @@
 }
 
 /* Too narrow for the totals on one line each: the lead's dictations and time saved go under each other, on the small
-   totals' lines, and "since Monday" is for screen readers only. That leaves room for three equal columns. */
+   totals' lines, and "since Monday" is for screen readers only. */
 @container main (max-width: 959px) {
   .stats-totals {
-    grid-template-columns: minmax(min-content, max-content) minmax(min-content, 1fr);
+    grid-template-columns: minmax(min-content, 1fr) minmax(min-content, 1fr);
   }
   .stats-lead__ctx {
     flex-direction: column;
+  }
+  /* beside three lines, the number is centred on them */
+  .stats-lead__value {
+    align-self: center;
+    margin-top: 0;
+  }
+  /* from a million words: room for the small totals beside it */
+  .stats-lead.is-long {
+    padding-right: 24px;
+  }
+  .stats-lead.is-long + .stats-minor {
+    padding-left: 24px;
   }
   .stats-total__since {
     position: absolute;
@@ -197,15 +210,18 @@
 
 /* The 960 × 640 window (the main area is 764 wide there). */
 @container main (max-width: 820px) {
+  /* the lower charts are stacked, with no gap to line up with: the lead takes its own width, as on Home */
+  .stats-totals {
+    grid-template-columns: minmax(min-content, max-content) minmax(min-content, 1fr);
+  }
   .stats-lead {
     gap: 12px;
     padding-right: 24px;
   }
   .stats-lead__value {
-    margin-top: calc(37.7px - 0.864em);
     font-size: 32px;
   }
-  /* from a million words: room for the small totals beside it */
+  /* from a million words: still more room */
   .stats-lead.is-long {
     padding-right: 18px;
   }

@@ -383,6 +383,10 @@
   font-weight: 500;
   color: var(--text-1);
 }
+/* The line above the total is a step clearer than the ones between the parts, so it reads as a sum. */
+.setup-parts .rows__item:has(> .setup-total)::before {
+  background: var(--line-strong);
+}
 /* The folder is shown whole, on as many lines as it takes. */
 .setup-where .row__title {
   white-space: normal;
@@ -414,8 +418,8 @@
 .setup-note__text {
   min-width: 0;
   text-wrap: pretty;
-  font-size: 13px;
-  line-height: 1.5;
+  font-size: 13.5px; /* the install rows' */
+  line-height: 19.5px; /* two lines fill a 56 px row exactly */
   color: var(--text-2);
 }
 .setup-note__lead {

@@ -95,6 +95,11 @@
   padding-bottom: 6px;
 }
 
+/* White shows the hairlines less than black does, so light takes them one step up, as in Dictionary. */
+:root[data-theme="light"] .page--history .rows__item + .rows__item::before {
+  background: var(--line-strong);
+}
+
 /* In the 960 window the day headings and rows close up a little, so more dictations show. */
 @container main (max-width: 820px) {
   .page--history .panel__head {

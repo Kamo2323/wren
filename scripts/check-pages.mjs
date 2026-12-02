@@ -558,11 +558,13 @@ check("Stats 30 days toggle restores 30 dot stacks", (await page.locator(".stats
       const inner = box(all(".stats-totals")[0]).right - 20;
       const past = all(".stats-total").filter((t) => box(t).right > inner + 0.5).length;
       const stacked = hour.left === speed.left && hour.width === speed.width && speed.top >= hour.bottom;
-      const columns = all(".stats-total").map((t) => Math.round(box(t).width)).join();
+      // How far the last small total stops short of the panel's 20 px edge, and the divider from the middle of the two lower panels.
+      const short = inner - box(all(".stats-total").at(-1)).right;
+      const off = box(all(".stats-minor")[0]).left - (hour.left + speed.right) / 2;
       // Each reference label is at least 6 px under the plot's top, inside the plot.
       const labels = all(".page--stats .dotchart__ref-label").map((l) => [box(l), box(l.closest(".dotchart__plot"))]);
       const labelled = labels.length > 0 && labels.every(([l, p]) => l.top >= p.top + 5.5 && l.left >= p.left - 0.5 && l.right <= p.right + 0.5);
-      return { plots, heights, stacked, across, bars, past, columns, labelled, caption: Math.max(...all(".stats-chart__foot").map((f) => box(f).bottom)) };
+      return { plots, heights, stacked, across, bars, past, short, off, labelled, caption: Math.max(...all(".stats-chart__foot").map((f) => box(f).bottom)) };
     });
     // Side by side the two lower charts' dot rows are level; stacked in the small window they're the same height.
     const level = width > 960 ? !at.stacked && at.plots[0] === at.plots[1] : at.stacked && at.heights[0] === at.heights[1];
@@ -571,7 +573,11 @@ check("Stats 30 days toggle restores 30 dot stacks", (await page.locator(".stats
       level && at.across.join() === "2,2,2" && at.bars === 7 && at.past === 0,
       JSON.stringify(at),
     );
-    check(`Stats ${width}: the small totals are equal columns, and the reference labels keep clear of the scale's top label`, new Set(at.columns.split(",")).size === 1 && at.labelled, JSON.stringify(at));
+    check(
+      `Stats ${width}: the small totals end on the panel's right edge${width > 960 ? ", their divider is over the gap between the lower charts" : ""}, and the reference labels keep clear of the scale's top label`,
+      Math.abs(at.short) <= 0.5 && (width === 960 || Math.abs(at.off) <= 1) && at.labelled,
+      JSON.stringify(at),
+    );
     if (width === 1200) check("Stats 1200x800: the lower charts' captions are inside the window", at.caption <= height, `${at.caption}`);
   }
   await page.setViewportSize(size);
