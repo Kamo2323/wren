@@ -1,0 +1,126 @@
+/* History: the keep note, search box, day filter, results line and day counts. */
+
+.keep-note {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+  font-size: 12.5px;
+  font-weight: 560;
+  color: var(--teal);
+  white-space: nowrap;
+}
+
+.history-controls {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.search {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  flex: 1;
+  height: 41px;
+  padding: 0 10px 0 13px;
+  border-radius: 10px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  transition: border-color 150ms ease, box-shadow 150ms ease, background-color 150ms ease;
+}
+.search:hover {
+  border-color: var(--edge);
+}
+.search:focus-within {
+  border-color: var(--blue);
+  box-shadow: 0 0 0 3px var(--primary-ring);
+}
+.search__icon {
+  color: var(--violet);
+  flex: none;
+}
+.search__input {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  border: 0;
+  outline: none;
+  background: transparent;
+  font-size: 14px;
+  color: var(--ink);
+}
+.search__input::placeholder {
+  color: var(--quiet);
+}
+.search__input::-webkit-search-cancel-button {
+  appearance: none;
+}
+.search__kbd {
+  padding: 2px 7px;
+  border-radius: 6px;
+  border: 1px solid var(--edge);
+  background: var(--raised);
+  font-family: var(--font-sans);
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--quiet);
+  white-space: nowrap;
+}
+.search__clear {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  color: var(--sub);
+}
+.search__clear:hover {
+  background: var(--hover);
+  color: var(--ink);
+}
+
+.history-day-select {
+  width: auto;
+  min-width: 132px;
+  max-width: 190px;
+  height: 41px;
+}
+
+.results-line {
+  margin: 0 0 14px 2px;
+  font-size: 12.5px;
+  color: var(--quiet);
+}
+.results-line strong {
+  color: var(--ink);
+  font-weight: 630;
+}
+
+.day__count {
+  display: inline-flex;
+  align-items: center;
+  height: 18px;
+  padding: 0 7px;
+  border-radius: var(--r-full);
+  background: var(--panel);
+  border: 1px solid var(--line);
+  font-size: 11px;
+  font-weight: 620;
+  color: var(--quiet);
+}
+
+.page--history .empty {
+  margin-top: 16px;
+}
+
+.select.history-day-select {
+  width: auto;
+  min-width: 132px;
+  max-width: 190px;
+  height: 41px;
+}

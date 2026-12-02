@@ -1,25 +1,7 @@
-/* Meetings page, meeting view (header, tabs, transcript, notes, enhanced) and the quit dialog.
-   Uses the shared tokens only, so Light and Dark both follow tokens.css. */
+/* Meetings: the list, the open-meeting view (header, tabs, transcript, notes, enhanced) and the quit
+   dialog. Uses the shared tokens only, so Light and Dark both follow tokens.css. */
 
-/* ---------- sidebar ---------- */
-.nav-item[data-page="meetings"] {
-  --nav-accent: var(--red, #e5484d);
-}
-.nav-item__live {
-  width: 8px;
-  height: 8px;
-  margin-left: auto;
-  border-radius: 50%;
-  background: var(--red, #e5484d);
-  box-shadow: 0 0 0 3px var(--red-soft, rgba(229, 72, 77, 0.18));
-  animation: live-pulse 1.6s ease-in-out infinite;
-}
-@keyframes live-pulse {
-  50% {
-    opacity: 0.45;
-  }
-}
-
+/* ---------- record dot and Start button ---------- */
 .rec-dot {
   display: inline-block;
   width: 8px;
@@ -753,20 +735,6 @@ button.trun__name:hover {
   margin: 16px 0;
 }
 
-/* ---------- settings ---------- */
-.key-row {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex-wrap: wrap;
-  width: 100%;
-}
-.key-input {
-  flex: 1 1 260px;
-  min-width: 0;
-  font-family: var(--font-mono);
-}
-
 /* ---------- quit dialog ---------- */
 .modal-scrim {
   position: fixed;
@@ -812,7 +780,6 @@ button.trun__name:hover {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .nav-item__live,
   .mh-status.is-rec .rec-dot,
   .dots i,
   .seg-dot,

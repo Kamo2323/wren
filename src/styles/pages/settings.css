@@ -1,0 +1,426 @@
+/* Settings: index, groups, rows and the controls only Settings uses. */
+
+/* Entrance animation plays once per session (see .shell.is-settled in components.css). */
+.shell.is-settled .setgroup {
+  animation: none;
+}
+
+.settings-index {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 12px;
+  border-bottom: 1px solid var(--line);
+  padding-bottom: 8px;
+  margin: -6px 0 20px;
+}
+.settings-index .bare {
+  color: var(--sub);
+  padding: 4px 5px;
+  min-height: 28px;
+  font-size: 12.5px;
+  font-weight: 560;
+}
+.settings-index .bare:hover {
+  color: var(--ink);
+}
+
+.setgroups {
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+}
+
+.setgroup {
+  --accent: var(--violet);
+  --tint: var(--violet-soft);
+  scroll-margin-top: 20px;
+  animation: rise-in 320ms var(--ease-out-far) both;
+}
+.setgroup[data-tone="teal"] {
+  --accent: var(--teal);
+  --tint: var(--teal-soft);
+}
+.setgroup[data-tone="amber"] {
+  --accent: var(--amber);
+  --tint: var(--amber-soft);
+}
+.setgroup[data-tone="violet"] {
+  --accent: var(--violet);
+  --tint: var(--violet-soft);
+}
+
+.setgroup__title {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  margin: 0 0 9px;
+  scroll-margin-top: 20px;
+  font-size: 16px;
+  font-weight: 620;
+  letter-spacing: -0.015em;
+  color: var(--ink);
+}
+
+.setcard {
+  border-radius: var(--r-lg);
+  border: 1px solid color-mix(in srgb, var(--accent) 14%, var(--line));
+  background: linear-gradient(116deg, color-mix(in srgb, var(--tint) 62%, var(--panel)), var(--panel) 62%);
+}
+
+.setrow {
+  padding: 13px 16px;
+}
+.setrow + .setrow {
+  border-top: 1px solid var(--line);
+}
+.setrow__main {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+}
+.setrow__text {
+  flex: 1;
+  min-width: 0;
+}
+.setrow__title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--ink);
+}
+.setrow__desc {
+  max-width: 64ch;
+  margin-top: 3px;
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--sub);
+}
+.setrow__control {
+  flex: none;
+}
+.setrow__foot {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  margin-top: 12px;
+}
+.setrow__foot-actions {
+  display: flex;
+  gap: 8px;
+  margin-left: auto;
+}
+.setrow__aside {
+  font-size: 12px;
+  color: var(--quiet);
+}
+.setrow__note {
+  margin-top: 8px;
+  font-size: 12.5px;
+  color: var(--quiet);
+}
+.status {
+  display: inline-flex;
+  align-items: flex-start;
+  gap: 7px;
+  padding: 7px 11px 7px 9px;
+  border-radius: 9px;
+  font-size: 12.5px;
+  line-height: 1.45;
+}
+.status__icon {
+  display: inline-flex;
+  margin-top: 2px;
+}
+.status--ok {
+  background: var(--green-soft);
+  color: var(--green);
+}
+.status--warn {
+  background: var(--amber-soft);
+  color: var(--amber);
+}
+.status--bad {
+  background: var(--red-soft);
+  color: var(--red);
+}
+.status--info {
+  background: var(--raised);
+  color: var(--sub);
+}
+.status code,
+.setrow code {
+  padding: 1px 5px;
+  border-radius: 5px;
+  background: color-mix(in srgb, var(--ink) 8%, transparent);
+  font-family: var(--font-mono);
+  font-size: 12px;
+}
+
+.mictest {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px 14px;
+  margin-top: 12px;
+  padding: 11px 13px;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--ground) 55%, var(--panel));
+  border: 1px solid var(--line);
+}
+.mictest__note {
+  flex: 1;
+  min-width: 190px;
+  font-size: 12.5px;
+  color: var(--sub);
+}
+.mictest__device {
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.wpm {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.wpm__box {
+  display: inline-flex;
+  align-items: center;
+  height: 36px;
+  padding: 0 11px 0 4px;
+  border-radius: 9px;
+  border: 1px solid var(--edge);
+  background: var(--raised);
+  transition: border-color 150ms ease, box-shadow 150ms ease;
+}
+.wpm__box:focus-within {
+  border-color: var(--blue);
+  box-shadow: 0 0 0 3px var(--primary-ring);
+}
+.wpm__box.is-invalid {
+  border-color: var(--red);
+}
+.wpm__input {
+  width: 48px;
+  height: 100%;
+  padding: 0 5px;
+  border: 0;
+  outline: none;
+  background: transparent;
+  text-align: right;
+  font-size: 14px;
+  font-weight: 620;
+  color: var(--ink);
+}
+.wpm__error {
+  font-size: 12px;
+  font-weight: 560;
+  color: var(--red);
+}
+.wpm__unit {
+  font-size: 12px;
+  color: var(--quiet);
+}
+.linkbtn {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--blue);
+  border-radius: 4px;
+}
+.linkbtn:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.specs {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 9px;
+  margin: 12px 0 0;
+}
+.spec {
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--ground) 55%, var(--panel));
+  border: 1px solid var(--line);
+}
+.spec dt {
+  font-size: 11.5px;
+  font-weight: 550;
+  color: var(--quiet);
+}
+.spec dd {
+  margin: 3px 0 0;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--ink);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--quiet);
+}
+.dot--ok {
+  background: var(--green);
+}
+.dot--warn,
+.dot--busy {
+  background: var(--amber);
+}
+.dot--bad {
+  background: var(--red);
+}
+.dot--accent {
+  background: var(--violet);
+}
+
+.update-notes {
+  margin-top: 12px;
+  padding: 11px 13px;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--ground) 55%, var(--panel));
+  border: 1px solid var(--line);
+}
+.update-notes__label {
+  font-size: 11px;
+  font-weight: 620;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--quiet);
+  margin-bottom: 5px;
+}
+.update-notes__body {
+  margin: 0;
+  font-family: inherit;
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--sub);
+  white-space: pre-wrap;
+}
+
+.update-progress {
+  margin-top: 12px;
+}
+.update-progress__track {
+  height: 6px;
+  border-radius: var(--r-full);
+  background: var(--track);
+  overflow: hidden;
+}
+.update-progress__fill {
+  height: 100%;
+  border-radius: var(--r-full);
+  background: var(--violet);
+  transition: width 160ms var(--ease-out);
+}
+.update-progress__fill.is-indeterminate {
+  width: 35%;
+  animation: update-slide 1.2s ease-in-out infinite;
+}
+.update-progress__meta {
+  margin-top: 7px;
+  font-size: 12px;
+  color: var(--sub);
+}
+
+.btn--secondary.btn--danger-outline {
+  color: var(--red);
+  border-color: color-mix(in srgb, var(--red) 35%, var(--edge));
+}
+.btn--secondary.btn--danger-outline:hover:not(:disabled) {
+  background: var(--red-soft);
+}
+
+.confirm {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 10px 14px;
+  margin-top: 12px;
+  padding: 9px 10px 9px 14px;
+  border-radius: 10px;
+  background: var(--red-soft);
+  border: 1px solid color-mix(in srgb, var(--red) 28%, transparent);
+  animation: rise-in 220ms var(--ease-out-far) both;
+}
+.confirm__text {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  font-weight: 560;
+  color: var(--red);
+}
+.confirm__actions {
+  display: flex;
+  gap: 6px;
+}
+
+.about {
+  display: flex;
+  align-items: center;
+  gap: 13px;
+  padding: 4px 2px 0;
+}
+.about__name {
+  font-size: 15px;
+  font-weight: 650;
+  color: var(--ink);
+}
+.about__version {
+  margin-left: 4px;
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--quiet);
+}
+.about__line {
+  font-size: 12.5px;
+  color: var(--sub);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .update-progress__fill.is-indeterminate {
+    animation: none;
+    width: 100%;
+    opacity: 0.45;
+  }
+}
+
+.setrow__buttons {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+/* A row's control slot holding two buttons (e.g. Open System Settings + Fix permissions). */
+.set-actions {
+  display: inline-flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+/* ---------- API key row ---------- */
+.key-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  width: 100%;
+}
+.key-input {
+  flex: 1 1 260px;
+  min-width: 0;
+  font-family: var(--font-mono);
+}
