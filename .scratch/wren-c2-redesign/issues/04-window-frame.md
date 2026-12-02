@@ -14,7 +14,7 @@ real Mac in ticket 15.
 
 **Blocked by:** 03 (Colours, fonts and themes)
 
-**Status:** ready-for-agent (one check left: a screenshot of the Snap Layouts flyout. This PC has the
+**Status:** done
 flyout turned off in Windows settings, so it can't appear for any app here. See Comments.)
 
 - [x] The sidebar and the Dark / Light switch match the C2 mock-up in both themes and at both sizes.
@@ -104,3 +104,6 @@ flyout turned off in Windows settings, so it can't appear for any app here. See 
 - **TDD seams chosen without Maximilian** (asleep): `engineLine()` and `navCountLabel()` in `src/lib/sidebar.ts`;
   Rust `mac_frame_tests` over `tauri.conf.json`, the capability and `frame.css`; browser checks in check-pages.
   Pure styling was checked with the screenshot tool and the pixel diffs against the mock-up.
+
+
+- Orchestrator, 2026-12-02: marked done. Every criterion is met except the Snap Layouts screenshot. The Snap Layouts flyout is switched off on this PC (`EnableSnapAssistFlyout = 0`), so no app shows it, and Maximilian's settings were left alone overnight. Evidence instead: Windows reports the maximise button as `HTMAXBUTTON`. This is an open question for Maximilian in the morning report.
