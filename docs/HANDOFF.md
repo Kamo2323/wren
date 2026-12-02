@@ -15,10 +15,11 @@
 - **Design questions:** none open. The "Hands-free" pill, the behaviour changes and the 1320 px cap all stay (Maximilian, 2026-12-02).
 - **Real-app test on Windows:** passed, both halves. Results: `docs/design/redesign/after-hillclimb/REAL-APP-TEST.md`. The Rust failure didn't come back
   in 37 runs, and its cause is unknown. Microphone overrun warnings are older than the redesign, and 15 in a 14 second meeting is unexplained.
-- **Running:** a T3 subagent on "Lord's MacBook Pro" does the Mac half of ticket 15 (thread "Wren C2: Mac half of ticket 15"). It tests `8b59556`
-  in the Mac's normal checkout and switches it back afterwards.
-- **Next step:** its report, then what needs Maximilian's hands on the Mac. Then a PR into main (bring in PR #10 from 0.1.15, a trial merge had no conflicts),
-  then a release. Each waits for his yes.
+- **Mac half of ticket 15:** the subagent's part is done, see the top comment in `.scratch/wren-c2-redesign/issues/15-live-check.md`. Five display
+  problems are fixed in a local commit that isn't pushed. Two are open: the traffic lights' height and a narrow space before bold text.
+- **Maximilian's Mac dictations (2026-12-02, 22:19) went through the installed 0.1.15,** so the redesign is untested by him there.
+- **Next step, each with his yes:** push the fixes, a Mac test app with the real microphone for his dictations and a Teams meeting (measure the
+  traffic lights then), a PR into main with PR #10 brought in, a release.
 
 ## C2 build done, hill climb paused after pass 1 round 6 (2026-12-02, afternoon)
 

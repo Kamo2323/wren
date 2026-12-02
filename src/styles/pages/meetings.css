@@ -631,6 +631,10 @@
     padding-right: calc(var(--panel-x) - 10px);
   }
 }
+/* Mac: WebKit reserves no gutter (frame.css). */
+.shell--mac .mdoc__scroll {
+  overflow-y: scroll;
+}
 /* An empty state is centred in the panel, not over the text column. */
 .transcript.is-empty,
 .enh-body:has(.enh-empty) {

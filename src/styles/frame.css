@@ -508,6 +508,16 @@
   }
 }
 
+/* Mac: WebKit says it supports scrollbar-gutter, but reserves nothing for a styled scrollbar. A scrollbar that is
+   always there takes the same 10 px on every page, and the top strip, which has none, keeps the full padding. */
+.shell--mac .main-scroll {
+  overflow-y: scroll;
+}
+.shell--mac .main-head {
+  scrollbar-gutter: auto;
+  --page-pad-r: var(--page-pad-x);
+}
+
 /* The 960 × 640 window (the main area is 764 wide there). */
 @container main (max-width: 820px) {
   .main-head,

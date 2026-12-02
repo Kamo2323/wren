@@ -27,6 +27,27 @@ Mac, and the hill climb doesn't depend on it.
 
 ## Comments
 
+**Mac half, agent part (2026-12-02, late evening).** A T3 subagent on Maximilian's MacBook tested commit `8b59556` in a separate test app (own bundle
+ID, made-up data). The boxes above stay open until Maximilian has used the redesign on the Mac himself.
+- **Checks:** build ok, unit tests passed, `cargo test --lib --bins --tests` 566 passed, 0 failed, 16 ignored. Plain `cargo test` doesn't compile on
+  the Mac, because `examples/hotkey_probe.rs` is Windows only. That is older than the redesign, and it isn't fixed.
+- **Passed:** title bar, traffic lights clear of logo and starfield, dragging, long titles, "In short", audio playback, 13 popup states (sent as
+  events), 0 console errors in 40 shots. 1200x800 doesn't fit that screen (about 760 high). Setup wasn't walked.
+- **Found, and fixed on Windows since** (not yet looked at on the Mac):
+  1. WebKit reserves no scrollbar gutter, so pages were 10 px out of line. Reproduced and fixed in Playwright's WebKit: all six views end at
+     the same edge as the theme switch, at 1200 and 960.
+  2. The popup cut the bottoms off g and p. It did on Windows too. Fixed in WebKit and Edge.
+  3. "large-v3-turbo-q4 on GPU" was cut off in the sidebar. The line leaves "-q4" out.
+  4. The banner sat 2 px above the first panel. It has 12 px below it now, on Windows too.
+  5. The meeting date read "2 Dec at 09:30". It reads "2 Dec, 09:30" on both.
+- **Found, not fixed:** the traffic lights sit about 4 px above the page name (`trafficLightPosition.y`, has to be measured on the Mac), and a narrow
+  space before bold text in Enhanced (cause unknown).
+- **Not tested:** a real dictation, hands-free and a Teams meeting in the redesigned Mac app.
+- **Incident:** Maximilian was using the Mac when the first test app opened, and "Fix permissions" was pressed in it twice. It only reset
+  `com.maximilian.wren.t15`. Evidence is on the MacBook in `/Users/maximilian/Code/Wren/.live-test/mac-t15/`.
+
+**Windows half.**
+
 **Windows half done (2026-12-02).** Branch `worktree-agent-a4e3527ead1a3c224`. Raw numbers for everything below:
 `docs/design/redesign/after-15/real-windows/measurements.txt`.
 

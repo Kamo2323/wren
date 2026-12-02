@@ -54,6 +54,12 @@ export function formatClock(iso: string): string {
   return d.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
 }
 
+/** "Wed 2 Dec, 09:30". Built from its parts, because WebKit would write "Wed 2 Dec at 09:30". */
+export function dayAndClock(iso: string): string {
+  const day = new Date(iso).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" });
+  return `${day.replace(",", "")}, ${formatClock(iso)}`;
+}
+
 /** 72 → "3 days", 36 → "36 hours", 24 → "1 day". */
 export function retentionLabel(hours: number): string {
   if (hours > 0 && hours % 24 === 0) {

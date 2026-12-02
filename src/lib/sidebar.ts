@@ -27,10 +27,11 @@ export function engineWords(s: EngineStatus): { tone: "ok" | "busy" | "setup" | 
 }
 
 /** The footer's second line, under "Ready": the engine's name and where it runs, as in the C2 mock-up
- *  ("large-v3-turbo on GPU"). Apple Silicon (MLX) runs on the GPU too. Nothing until the engine is ready. */
+ *  ("large-v3-turbo on GPU"). Apple Silicon (MLX) runs on the GPU too. Nothing until the engine is ready.
+ *  The Mac model's "-q4" ending is left out, because the line doesn't fit with it. Settings shows the full name. */
 export function engineLine(s: EngineStatus): string | null {
   if (s.state !== "ready" || !s.model) return null;
-  return `${s.model} on ${s.device === "cpu" ? "CPU" : "GPU"}`;
+  return `${s.model.replace(/-q\d+$/, "")} on ${s.device === "cpu" ? "CPU" : "GPU"}`;
 }
 
 /** The count beside a nav item (Meetings, History, Dictionary). None for zero or before it has loaded,

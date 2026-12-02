@@ -12,6 +12,7 @@ import {
   type ActiveMeeting,
   type MeetingRow,
 } from "../../lib/meetings";
+import { dayAndClock } from "../../lib/format";
 import { captureNote, durationLabel, formatElapsed } from "../../lib/meetingText";
 import { Button, IconButton } from "../../components/Button";
 import { Chip } from "../../components/Chip";
@@ -174,8 +175,7 @@ export function MeetingHeader({
   }
 
   const paused = active?.status === "paused";
-  const startedAt = new Date(meeting.startedAtUtc);
-  const when = startedAt.toLocaleString("en-GB", { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+  const when = dayAndClock(meeting.startedAtUtc);
 
   return (
     <header ref={headerRef} className={`panel mh ${active ? "mh--live" : ""}`}>

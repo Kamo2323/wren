@@ -164,6 +164,7 @@ body {
 }
 
 .pill__text {
+  line-height: 1.4; /* room for the bottoms of g and p, which a line height of 1 clips */
   color: var(--pill-ink);
 }
 .pill__text strong {
@@ -317,6 +318,7 @@ body {
 }
 
 .shimmer-text {
+  line-height: 1.4; /* the gradient only paints inside the line box */
   background: linear-gradient(90deg, rgba(255, 255, 255, 0.42) 35%, #fff 50%, rgba(255, 255, 255, 0.42) 65%);
   background-size: 300% 100%;
   -webkit-background-clip: text;

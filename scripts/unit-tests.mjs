@@ -155,6 +155,7 @@ test("sidebar footer: Ready, with the engine name and where it runs on the line 
   assert.equal(engineWords(ready).text, "Ready");
   assert.equal(engineLine(ready), "large-v3-turbo on GPU");
   assert.equal(engineLine({ ...ready, device: "mlx" }), "large-v3-turbo on GPU");
+  assert.equal(engineLine({ ...ready, model: "large-v3-turbo-q4", device: "mlx" }), "large-v3-turbo on GPU");
   assert.equal(engineWords({ ...ready, device: "cpu" }).text, "Ready · slower");
   assert.equal(engineLine({ ...ready, device: "cpu" }), "large-v3-turbo on CPU");
 });
