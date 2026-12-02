@@ -319,8 +319,8 @@ the original Ollama version is gone.
     day's words.
   - Then come **Recent dictations**. **Clicking a dictation copies its text** ("Copied" confirmation).
     Hover icons: Fix a word, Delete.
-- **History:** search box + all transcriptions in the last 72 h grouped by day; same cards; "Deleted after
-  3 days" note.
+- **History:** search box + all transcriptions in the last 72 h grouped by day; same cards; the
+  description says they are kept for 3 days, then deleted.
 - **Dictionary:** add word / add replacement; lists for Words (terms), Replacements, Learned (with source,
   hits, undo/delete).
 - **Stats:** totals (all time, this week, today), 30-day daily chart, hour-of-day chart with busiest hour,
