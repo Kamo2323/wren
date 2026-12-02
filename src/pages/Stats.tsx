@@ -105,9 +105,16 @@ function DailyChart({ s, range, onRange }: { s: StatsData; range: Range; onRange
                 : `Words per day, last ${range} days: none yet.`
             }
             emptyText="Your words per day show here after your first dictation."
+            reference={avg > 0 ? { value: avg, label: "Average" } : null}
             className="stats-dots--daily"
           />
         </div>
+        {avg > 0 && (
+          <p className="stats-chart__foot">
+            <span className="num">{formatNumber(avg)}</span> words a day on average. You dictated on{" "}
+            <span className="num">{active}</span> of the last {days.length} days.
+          </p>
+        )}
       </PanelBody>
     </Panel>
   );
@@ -148,7 +155,7 @@ function HourChart({ s }: { s: StatsData }) {
 
 function SpeedChart({ s, range, typingWpm }: { s: StatsData; range: Range; typingWpm: number }) {
   const days = s.daily.slice(-Number(range));
-  const { wpm, dots } = speedTrend(days);
+  const { wpm, dots, floor } = speedTrend(days);
   const last = days.length - 1;
   const spoken = wpm.filter((v): v is number => v != null).map(Math.round);
   const avg = s.wpmAll != null ? Math.round(s.wpmAll) : null;
@@ -182,6 +189,9 @@ function SpeedChart({ s, range, typingWpm }: { s: StatsData; range: Range; typin
                 : "Speaking speed per day: none yet."
             }
             emptyText="Your speaking speed shows here."
+            // The dots count from a floor (speedTrend), so typing speed goes on the same scale. It's drawn only
+            // when it falls inside the chart; the line under the chart always says how the two compare.
+            reference={spoken.length ? { value: typingWpm - floor, label: `Typing ${typingWpm}` } : null}
             className="stats-dots--speed"
           />
         </div>

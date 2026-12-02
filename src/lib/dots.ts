@@ -29,6 +29,17 @@ export function dotFill(values: number[], rows: number): number[] {
 }
 
 /**
+ * The rows a reference value (an average, the typing speed) fills on the same scale as dotFill, for a line
+ * drawn across the chart at that height. Null when there's no line to draw: no stacks yet, or the value is
+ * at or below zero or above the best value (the chart has no room above its tallest stack).
+ */
+export function dotReference(values: number[], rows: number, value: number): number | null {
+  const max = Math.max(0, ...values.map((v) => (Number.isFinite(v) && v > 0 ? v : 0)));
+  if (max === 0 || !Number.isFinite(value) || value <= 0 || value > max) return null;
+  return dotFill([max, value], rows)[1];
+}
+
+/**
  * Sparkline bar heights, 0 to 1 of the box. Bars scale from `min` (default 0) to `max` (default the top
  * value); a small value keeps a 14 % stub so it still reads as a bar, and an empty day (zero, negative or
  * missing) is 0, drawn as a flat stub in the off colour.

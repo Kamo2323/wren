@@ -43,6 +43,11 @@
   font-size: 14px;
   color: var(--text-2);
 }
+/* When the line wraps (the 960 window), the time saved moves down whole, never leaving "saved." alone on the
+   second line (ticket 15). */
+.home-top__keep {
+  white-space: nowrap;
+}
 .home-top__sub b {
   font-weight: 500;
   color: var(--text-1);

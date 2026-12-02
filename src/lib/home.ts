@@ -8,6 +8,8 @@ import { computeTimeSavedMs, dayLabel, formatClock, formatNumber, formatSavedSho
 export interface Phrase {
   text: string;
   strong?: boolean;
+  /** Never broken across lines ("about 14 minutes saved."), so a wrapped line breaks before it. */
+  keep?: boolean;
 }
 
 /** One number and its unit in a stat ("9" "h"). A stat with no value yet has no unit. */
@@ -41,7 +43,8 @@ export function todayLine(stats: Stats | null, typingWpm: number): Phrase[] {
   if (stats.dictationsToday > 0) out.push({ text: " across " }, { text: plural(stats.dictationsToday, "dictation", "dictations"), strong: true });
   const today = stats.daily[stats.daily.length - 1];
   const minutes = today ? Math.round(computeTimeSavedMs(today.words, today.speakingMs, typingWpm) / 60_000) : 0;
-  out.push({ text: minutes > 0 ? ` so far today, about ${plural(minutes, "minute", "minutes")} saved.` : " so far today." });
+  if (minutes > 0) out.push({ text: " so far today, " }, { text: `about ${plural(minutes, "minute", "minutes")} saved.`, keep: true });
+  else out.push({ text: " so far today." });
   return out;
 }
 

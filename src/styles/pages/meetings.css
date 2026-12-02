@@ -556,15 +556,15 @@
   display: flex;
   flex-direction: column;
 }
-/* The one scrolling area. Its side padding centres a reading column of --read-w. */
+/* The one scrolling area. Its side padding centres a reading column of --read-w. Its scrollbar is base.css's
+   quiet pill like every other scroller's: a `scrollbar-width` or `scrollbar-color` here would make WebView2
+   drop those styles and draw Windows' own bar with arrow buttons (ticket 15). */
 .mdoc__scroll {
   flex: 1;
   min-height: 0;
   overflow-y: auto;
   overscroll-behavior: contain;
   padding: 24px max(28px, calc((100% - var(--read-w)) / 2)) 40px;
-  scrollbar-width: thin;
-  scrollbar-color: var(--scroll-thumb) transparent;
 }
 .mdoc__col {
   display: flex;

@@ -31,16 +31,17 @@ export function todaySavedMs(daily: DayPoint[], typingWpm: number): number {
  * Speaking speed per day (null when nothing was spoken) and the dot chart's values for its trend. Speeds
  * sit in a narrow band (about 125 to 150 wpm), so stacks counted from zero would all look full. The dots
  * count from a floor below the slowest day instead, half the spread lower (at least 5 wpm), rounded down
- * to 5. The chart has no axis, and its label shows each day's real wpm.
+ * to 5. The chart has no axis, and its label shows each day's real wpm. `floor` is that starting point, so a
+ * reference such as the typing speed goes on the same scale (`typingWpm - floor`).
  */
-export function speedTrend(daily: DayPoint[]): { wpm: Array<number | null>; dots: number[] } {
+export function speedTrend(daily: DayPoint[]): { wpm: Array<number | null>; dots: number[]; floor: number } {
   const wpm = daily.map((d) => dayWpm(d.words, d.speakingMs));
   const spoken = wpm.filter((v): v is number => v !== null);
-  if (!spoken.length) return { wpm, dots: wpm.map(() => 0) };
+  if (!spoken.length) return { wpm, dots: wpm.map(() => 0), floor: 0 };
   const lo = Math.min(...spoken);
   const hi = Math.max(...spoken);
   const floor = Math.max(0, Math.floor((lo - Math.max(5, (hi - lo) / 2)) / 5) * 5);
-  return { wpm, dots: wpm.map((v) => (v === null ? 0 : v - floor)) };
+  return { wpm, dots: wpm.map((v) => (v === null ? 0 : v - floor)), floor };
 }
 
 /** The busiest hour's share of all the words by hour, in whole percent; 0 with no hour or no words. */

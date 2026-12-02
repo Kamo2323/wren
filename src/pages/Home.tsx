@@ -170,7 +170,15 @@ export default function Home({
               {greeting(today.getHours(), userName)}
             </h1>
             <p className="home-top__sub">
-              {todayLine(stats, typingWpm).map((p, i) => (p.strong ? <b key={i}>{p.text}</b> : <span key={i}>{p.text}</span>))}
+              {todayLine(stats, typingWpm).map((p, i) =>
+                p.strong ? (
+                  <b key={i}>{p.text}</b>
+                ) : (
+                  <span key={i} className={p.keep ? "home-top__keep" : undefined}>
+                    {p.text}
+                  </span>
+                ),
+              )}
             </p>
           </div>
           <div className="home-hotkey">

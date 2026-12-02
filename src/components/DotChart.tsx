@@ -3,7 +3,7 @@
 // on keyboard focus the arrow keys walk the values. Dot size and rows follow the plot's measured size
 // (src/lib/dots.ts), so any number of values sits in any width.
 import { memo, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
-import { dotFill, dotLayout } from "../lib/dots";
+import { dotFill, dotLayout, dotReference } from "../lib/dots";
 import { formatNumber } from "../lib/format";
 
 export interface DotChartProps {
@@ -20,6 +20,9 @@ export interface DotChartProps {
   step?: string;
   /** Shown over the dots when every value is 0. */
   emptyText?: ReactNode;
+  /** A dashed line across the stacks at this value (Stats' daily average, the typing speed), with a short
+   *  label. Not drawn when the value falls outside the chart's scale (lib/dots.ts dotReference). */
+  reference?: { value: number; label: string } | null;
   className?: string;
 }
 
@@ -38,7 +41,7 @@ const Column = memo(function Column({ i, lit, rows, k, hi, active }: { i: number
   );
 });
 
-export function DotChart({ values, highlight, label, valueText, ariaLabel, step = "day", emptyText, className = "" }: DotChartProps) {
+export function DotChart({ values, highlight, label, valueText, ariaLabel, step = "day", emptyText, reference, className = "" }: DotChartProps) {
   const plotRef = useRef<HTMLDivElement>(null);
   const dotsRef = useRef<HTMLDivElement>(null);
   const tipRef = useRef<HTMLDivElement>(null);
@@ -64,6 +67,9 @@ export function DotChart({ values, highlight, label, valueText, ariaLabel, step 
   const start = layout?.start ?? 0;
   const rows = layout?.rows ?? 0;
   const fill = useMemo(() => (rows ? dotFill(values.slice(start), rows) : []), [values, start, rows]);
+  // Stacks sit on the plot's bottom edge, so a line over `refRows` rows sits half a gap above that row's top.
+  const refRows = layout && reference ? dotReference(values.slice(start), rows, reference.value) : null;
+  const refBottom = layout && refRows !== null ? refRows * (layout.size + layout.gap) - layout.gap / 2 : null;
   const hiIndex = highlight === undefined ? last : highlight;
   const empty = !values.some((v) => v > 0);
   const text = (i: number) => (valueText ? valueText(i) : defaultText(values[i]));
@@ -154,6 +160,11 @@ export function DotChart({ values, highlight, label, valueText, ariaLabel, step 
               return <Column key={i} i={i} lit={lit} rows={layout.rows} k={layout.k} hi={i === hiIndex} active={i === active} />;
             })}
         </div>
+        {reference && refBottom !== null && (
+          <div className="dotchart__ref" style={{ bottom: `${refBottom}px` }} aria-hidden="true">
+            <span className="dotchart__ref-label">{reference.label}</span>
+          </div>
+        )}
         {empty && emptyText && (
           <div className="dotchart__empty">
             <span>{emptyText}</span>

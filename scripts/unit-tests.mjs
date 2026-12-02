@@ -15,7 +15,7 @@ import { emailHtml, pdfDocument, plainText, buildDocx, exportFileName } from "..
 import { C2_NAME, C2_NOW, c2Dictionary, c2Meetings, c2Stats, c2Transcriptions } from "../src/lib/mockC2.ts";
 import { chartDay, greeting, hourParts, longDate, meetingWhen, savedContext, savedCountParts, savedParts, savedPerDay, todayLine } from "../src/lib/home.ts";
 import { engineLine, engineWords, navCountLabel } from "../src/lib/sidebar.ts";
-import { dotFill, dotLayout, sparkHeights } from "../src/lib/dots.ts";
+import { dotFill, dotLayout, dotReference, sparkHeights } from "../src/lib/dots.ts";
 import { ditherField, ditherPixels } from "../src/lib/dither.ts";
 import { GALLERY_SECTIONS, galleryPage } from "../src/lib/gallery.ts";
 import { daySummary, historyDays, rowsOnDay } from "../src/lib/history.ts";
@@ -679,6 +679,8 @@ test("Home: today's line with the C2 data is the mock-up's sentence, figures in 
     assert.equal(line(t), "1,160 words across 23 dictations so far today, about 14 minutes saved.");
     assert.deepEqual(strong(t), ["1,160 words", "23 dictations"]);
     assert.equal(c2Stats(C2_NOW).dictationsToday, C2.stats.today.dictations);
+    // Ticket 15: at 960 the line wraps; the time saved stays whole, so "saved." is never left alone.
+    assert.deepEqual(t.filter((p) => p.keep).map((p) => p.text), ["about 14 minutes saved."]);
   }));
 
 test("Home: today's line for one dictation, a quiet day, a new user and while loading", () => {
@@ -992,6 +994,17 @@ test("C2 colours: green (--ready) is only on the sidebar's Ready dot", () => {
   assert.deepEqual(uses, [".engine--ok .engine__dot"]);
 });
 
+test("scrollbars: no stylesheet sets scrollbar-width or scrollbar-color (WebView2 then draws Windows' arrow bar)", () => {
+  const offenders = [];
+  for (const dir of ["src/styles", "src/styles/pages"])
+    for (const name of readdirSync(join(repo, dir)).filter((n) => n.endsWith(".css")))
+      readFileSync(join(repo, dir, name), "utf8")
+        .replace(/\/\*[\s\S]*?\*\//g, (c) => c.replace(/[^\n]/g, " "))
+        .split("\n")
+        .forEach((l, i) => /scrollbar-(width|color)\s*:/.test(l) && offenders.push(`${dir}/${name}:${i + 1}`));
+  assert.deepEqual(offenders, []);
+});
+
 test("C2 type: no all-caps labels in the main window's stylesheets (monospace is only for code, paths and keys)", () => {
   const offenders = [];
   for (const dir of ["src/styles", "src/styles/pages"])
@@ -1011,6 +1024,19 @@ test("dot chart: 30 days at 1200 wide lay out as the mock-up's (2 dots across, 5
 });
 test("dot chart: 30 days at 960 wide lay out as the mock-up's (2 dots across, 7 px, 21 rows)", () => {
   assert.deepEqual(dotLayout(684, 190, 30), { start: 0, k: 2, size: 7, gap: 2, radius: 2, rows: 21 });
+});
+// Code review #7: Stats' average and typing-speed lines, drawn on the dot scale.
+test("dot chart: a reference line sits on the row its value would fill, and only inside the chart", () => {
+  const values = [0, 100, 200, 400];
+  // 5 rows: the best value (400) fills 4, so each row is 100.
+  assert.equal(dotReference(values, 5, 175), 2, "175 fills 2 rows, as a stack of 175 would");
+  assert.equal(dotReference(values, 5, 175), dotFill([...values, 175], 5)[4]);
+  assert.equal(dotReference(values, 5, 400), 4, "the best value's own height");
+  assert.equal(dotReference(values, 5, 30), 1, "a small value still sits on the first row");
+  assert.equal(dotReference(values, 5, 401), null, "above every stack: no line");
+  assert.equal(dotReference(values, 5, 0), null);
+  assert.equal(dotReference(values, 5, -20), null, "below the chart's floor (typing slower than its scale)");
+  assert.equal(dotReference([0, 0], 5, 10), null, "no stacks yet");
 });
 test("dot chart: any number of values fits the plot, never wider or taller than it", () => {
   for (const width of [240, 498, 684, 900])

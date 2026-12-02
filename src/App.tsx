@@ -42,6 +42,7 @@ import { Sidebar, type PageId } from "./components/Sidebar";
 import { ToastProvider, useToast } from "./components/Toast";
 import { AccessibilityBanner, OthersBanner } from "./components/Banner";
 import { Moon, Sun } from "./components/Icon";
+import { PageTitleReport } from "./components/PageHeader";
 import Home from "./pages/Home";
 import Meetings from "./pages/Meetings";
 import { QuitConfirm } from "./pages/meeting/QuitConfirm";
@@ -269,6 +270,9 @@ function AppShell() {
     scrollRef.current?.scrollTo(0, 0);
     setScrolled(false);
   }, [page]);
+  /** The page's own title is on screen (components/PageHeader.tsx): the strip then leaves the page name out,
+   *  so it isn't shown twice. Home has no title of its own, so its strip always says "Home". */
+  const [titleOnScreen, setTitleOnScreen] = useState(false);
   const navCounts = useNavCounts(page);
 
   const onSaved = useCallback((s: SettingsData) => {
@@ -362,9 +366,14 @@ function AppShell() {
       {confirmQuit && <QuitConfirm onClose={() => setConfirmQuit(false)} />}
       <main className="main">
         {/* On the Mac the title bar is transparent, so this strip (beside the traffic lights) drags the window. */}
-        <header className={`main-head${scrolled ? " is-scrolled" : ""}`} data-tauri-drag-region={mac ? "deep" : undefined}>
+        <header
+          className={`main-head${scrolled ? " is-scrolled" : ""}${titleOnScreen ? "" : " has-title"}`}
+          data-tauri-drag-region={mac ? "deep" : undefined}
+        >
           <div className="main-head__inner">
-            <div className="main-head__title">{TITLES[page]}</div>
+            <div className="main-head__title" aria-hidden={titleOnScreen || undefined}>
+              {TITLES[page]}
+            </div>
             <div className="theme-switch" role="group" aria-label="Appearance">
               {themeButton("dark", "Dark", <Moon size={14} strokeWidth={1.5} aria-hidden="true" />)}
               {themeButton("light", "Light", <Sun size={14} strokeWidth={1.5} aria-hidden="true" />)}
@@ -391,6 +400,7 @@ function AppShell() {
             />
           )}
           <div className="stage-inner" ref={stageRef}>
+            <PageTitleReport.Provider value={setTitleOnScreen}>
             <Fragment key={page}>
               {page === "home" && (
                 <Home
@@ -430,6 +440,7 @@ function AppShell() {
                 />
               )}
             </Fragment>
+            </PageTitleReport.Provider>
           </div>
         </div>
       </main>

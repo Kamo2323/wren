@@ -17,6 +17,7 @@ import { Chip, KeyChord } from "../components/Chip";
 import { ChordKeys } from "../components/Empty";
 import { DitherBand } from "../components/DitherBand";
 import { ListRow, RowList } from "../components/ListRow";
+import { usePageTitleRef } from "../components/PageHeader";
 import { Panel, PanelBody } from "../components/Panel";
 import {
   AudioLines,
@@ -56,9 +57,12 @@ function Size({ bytes }: { bytes: number }) {
 
 /** The dither band's text before setup is done: the page title and why setup is needed. */
 function Heading({ where }: { where: string }) {
+  const titleRef = usePageTitleRef<HTMLHeadingElement>();
   return (
     <div className="setup-hero__text">
-      <h1 className="page__title setup-hero__title">Set up speech recognition</h1>
+      <h1 className="page__title setup-hero__title" ref={titleRef}>
+        Set up speech recognition
+      </h1>
       <p className="setup-hero__sub">
         Wren turns your voice into text on this {where}. Before your first dictation it needs its speech engine and models — a
         one-time download.
@@ -70,13 +74,16 @@ function Heading({ where }: { where: string }) {
 function ReadyHeading({ status }: { status: Extract<SetupStatus, { state: "done" }> }) {
   const where =
     status.device === "cpu" ? "on the processor (slower than a graphics card)" : status.device === "mlx" ? "on Apple Silicon" : "on your graphics card";
+  const titleRef = usePageTitleRef<HTMLHeadingElement>();
   return (
     <div className="setup-hero__text setup-ready">
       <p className="setup-ready__title">
         <Check size={14} strokeWidth={2.4} aria-hidden="true" />
         Speech is ready
       </p>
-      <h1 className="page__title setup-hero__title">You're all set</h1>
+      <h1 className="page__title setup-hero__title" ref={titleRef}>
+        You're all set
+      </h1>
       <p className="setup-hero__sub">
         The speech engine ({status.model}) started {where} and passed its test clip.
       </p>

@@ -1059,6 +1059,58 @@ await page.setViewportSize({ width: 1200, height: 800 });
   await rctx.close();
 }
 
+// ---------------- the page name shows once (ticket 15) ----------------
+// The top strip leaves the page name out while the page's own title is on screen, and shows it once the
+// title scrolls away. Home has no title of its own, so its strip always says "Home"; an open meeting's
+// strip says "Meetings" over the meeting's own title.
+{
+  const strip = () =>
+    page.evaluate(() => {
+      const t = document.querySelector(".main-head__title");
+      const own = document.querySelector(".page-header__title, .setup-hero__title");
+      const out = own ? own.getBoundingClientRect().bottom <= document.querySelector(".main-scroll").getBoundingClientRect().top : true;
+      return { text: t.textContent, shown: getComputedStyle(t).opacity === "1", hidden: t.getAttribute("aria-hidden") === "true", out };
+    });
+  const settle = () => wait(400);
+  await page.goto(`${base}/index.html?mock=c2&platform=windows#home`);
+  await page.waitForSelector(".home-top__title");
+  await settle();
+  const home = await strip();
+  check("page name: Home's strip says Home", home.text === "Home" && home.shown && !home.hidden, JSON.stringify(home));
+  // 960 × 640, so every page here is tall enough to scroll its title away.
+  await page.setViewportSize({ width: 960, height: 640 });
+  const pages = [];
+  for (const id of ["stats", "history", "dictionary", "settings", "meetings"]) {
+    await page.evaluate((h) => (location.hash = h), id);
+    await page.waitForSelector(".page-header__title");
+    await settle();
+    const top = await strip();
+    await page.evaluate(() => document.querySelector(".main-scroll").scrollTo(0, 400));
+    await settle();
+    const scrolled = await strip();
+    await page.evaluate(() => document.querySelector(".main-scroll").scrollTo(0, 0));
+    await settle();
+    const back = await strip();
+    pages.push({ id, top: top.shown, scrolledOut: scrolled.out, scrolled: scrolled.shown, back: back.shown, aria: top.hidden && scrolled.hidden === !scrolled.out });
+  }
+  check(
+    "page name: shown once, in the strip only after the page's own title scrolls away",
+    pages.every((p) => !p.top && p.scrolled === p.scrolledOut && !p.back && p.aria) && pages.filter((p) => p.scrolledOut).length >= 3,
+    JSON.stringify(pages),
+  );
+  await page.setViewportSize({ width: 1200, height: 800 });
+  await page.evaluate(() => [...document.querySelectorAll(".meeting-card")][0].click());
+  await page.waitForSelector(".mh-title");
+  await settle();
+  const meeting = await strip();
+  check("page name: an open meeting's strip says Meetings", meeting.text === "Meetings" && meeting.shown, JSON.stringify(meeting));
+  await page.goto(`${base}/index.html?mock=c2&setup=needed#setup`);
+  await page.waitForSelector(".setup-hero__title");
+  await settle();
+  const setup = await strip();
+  check("page name: Setup's strip leaves it out under its own title", !setup.shown, JSON.stringify(setup));
+}
+
 await browser.close();
 server.close();
 console.log(failed ? `${failed} check(s) failed` : "all checks passed");

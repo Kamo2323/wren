@@ -373,6 +373,19 @@
   font-size: 13.5px;
   font-weight: 600;
   color: var(--text-1);
+  /* The page name shows once: out of the strip while the page's own title is on screen (App's has-title,
+     PageHeader's usePageTitleRef). It goes at once, so a new page's name never fades out on arrival, and
+     fades in once the title scrolls away. Home has no title of its own, so it always shows "Home". */
+  opacity: 0;
+}
+.main-head.has-title .main-head__title {
+  opacity: 1;
+  transition: opacity 160ms ease;
+}
+@media (prefers-reduced-motion: reduce) {
+  .main-head.has-title .main-head__title {
+    transition: none;
+  }
 }
 
 /* The theme switch: the small Dark / Light pill. */
