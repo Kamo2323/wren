@@ -1,0 +1,111 @@
+{
+ "gates": {
+  "G1": {
+   "result": "pass",
+   "where": "Dark shots use a near-black canvas (#08070a) with subtly purple-tinted panels (#0e0d11); light shots use a cool lavender-grey canvas (#edecf1), near-white panels (#fcfbfd), white active controls, and a deeper purple accent (#6d58ec) built for light backgrounds."
+  },
+  "G2": {
+   "result": "pass",
+   "where": "Purple/lavender is the only accent across the Wren tile, active Home nav icon, dither band, today's sparkline bar, today's Words per day column, and meeting sparkle icons; green appears only on the Ready dot at bottom-left, and the Claude app icon in Recent dictations is desaturated to greyscale."
+  },
+  "G3": {
+   "result": "pass",
+   "where": "Inter is used for all headings, labels, body copy, and figures with tabular numerals on stats, totals, counts, and timestamps; no serif or monospace all-caps labels appear anywhere."
+  },
+  "G4": {
+   "result": "pass",
+   "where": "Words per day uses a round-dot matrix chart and Time saved uses a 14-bar thin sparkline; no solid bar charts or line charts appear."
+  },
+  "G5": {
+   "result": "pass",
+   "where": "Home renders in order: top panel with purple dither band (Wednesday 2 December, Good morning Maximilian, summary line, Hold fn + Control to dictate), stats row D (9h 42m lead with context and sparkline, then Speed, Day streak, Busiest hour), Words per day card with header and dots only, Recent meetings, and Recent dictations."
+  },
+  "G6": {
+   "result": "pass",
+   "where": "No photo backdrops appear, the purple dither band is the only decoration in the top panel, and the sidebar logo sits on a plain background with the starfield off."
+  },
+  "G7": {
+   "result": "pass",
+   "where": "The Dark / Light pill switch sits in the fixed top-right strip across all four shots; the sidebar shows Mac traffic lights inside its top strip, nav links with counts (Meetings 4, History 12, Dictionary 38), Settings at the bottom, and the Ready status with model line."
+  },
+  "G8": {
+   "result": "pass",
+   "where": "No text or panel is clipped, overlapped, or unreadable in either theme at 1200x800 or 960x640, no horizontal scrollbar appears, and all text tokens exceed 4.5:1 contrast."
+  }
+ },
+ "scores": {
+  "home": {
+   "C1": {
+    "score": 8.9,
+    "why": "In Recent meetings at 1200x800, row 3 ('Transcript only') wears a 1px bordered pill at weight 500 while rows 1, 2, and 4 ('Enhanced notes ready') are unboxed weight-400 text, giving the fallback state more visual weight than the primary state; at 960x640 the hotkey pill in the top panel shifts up to align with the date instead of the greeting, leaving an unanchored void beside the headline and two-line summary."
+   },
+   "C2": {
+    "score": 8.7,
+    "why": "In Stats row D at 1200x800, spacing jumps sharply from 40 px after the vertical divider to 149 px between Speed, Day streak, and Busiest hour, and the divider (x=618) sits noticeably left of the panel split below it (x=785); in Recent meetings row 3 at 1200x800, the Transcript only pill border aligns to the 20 px right margin while its text shifts 9 px inward relative to Enhanced notes ready; at 960x640 the top-panel hotkey pill resets to margin-top 0 instead of aligning vertically with the greeting."
+   },
+   "C3": {
+    "score": 9.2,
+    "why": "Inter scale, tracking, tabular numerals, and wrapping are very crisp, but Recent meetings mixes weight 500 on 'Transcript only' (row 3) with weight 400 on 'Enhanced notes ready' (rows 1, 2, and 4), and in Stats row D the 12.5 px weight-500 labels ('Day streak', 'Busiest hour') carry nearly the same visual weight as their single-digit 17 px weight-500 values ('9 days', '3 pm')."
+   },
+   "C4": {
+    "score": 9.1,
+    "why": "In dark theme's top-right Dark / Light switch, the active Dark pill fill (#141319) is nearly indistinguishable from the track behind it; the desaturated Claude app icon inside the dark Recent dictations chip reads as a slightly bright grey block next to the thin outline icons; at 960x640 the dither band's steep left fade-in just right of 'Maximilian' feels less smooth than the wider diagonal sweep at 1200x800."
+   },
+   "C5": {
+    "score": 8.6,
+    "why": "At 960x640 (both themes), the Words per day dot chart inflates from 5 px dots across 36 rows to chunky 7 px dots across only 12 rows, collapsing five distinct low-volume days into identical 1-dot stubs and losing the crisp resolution of the 1200x800 chart and references; in Stats row D, the 14-bar Time saved sparkline sits next to a '2h 18m this week' label without indicating that the bars span 14 days rather than 7."
+   },
+   "C6": {
+    "score": 8.9,
+    "why": "In light theme's top panel (especially at 960x640 right above the hotkey pill), the darkest dither ramp stops (#9886ee, #7f6aea) form a dense, saturated purple patch along the top border that feels heavier than dark theme's soft glow, and the panel drop shadow (0.03 alpha) plus internal top-panel dividers (#e9e7ec under the dither band and between stats) read slightly flatter and fainter than Fulcrum's crisp layered panel finish."
+   },
+   "C7": {
+    "score": 8.3,
+    "why": "In the 960x640 screenshots (both themes), the stacked Words per day card inflates its dots to 7 px across 12 coarse rows, looking noticeably heavier than the surrounding chrome; the top-panel hotkey pill jumps to the top-right corner beside 'Wednesday 2 December' despite ~168 px of open space beside 'Good morning, Maximilian', and crowds the narrow dither band's abrupt central peak."
+   },
+   "C8": {
+    "score": 8.7,
+    "why": "Recent meetings uses two conflicting treatments in the same status slot (bare weight-400 icon+text for 'Enhanced notes ready' vs a bordered weight-500 pill for 'Transcript only'); Words per day changes dot diameter from 5 px at 1200x800 to 7 px at 960x640; and the Dark / Light switch active pill has crisp surface lift in light theme but almost none in dark theme."
+   }
+  }
+ },
+ "fixes": {
+  "home": [
+   {
+    "criterion": "C5",
+    "change": "Cap DotChart dot diameter at 5 px in src/lib/dots.ts (instead of 7 px) and keep at least 15-16 dot rows at 960x640 so the narrow Words per day chart keeps the same refined density and vertical precision as 1200x800.",
+    "where": "Words per day panel at 960x640 (both themes)"
+   },
+   {
+    "criterion": "C8",
+    "change": "Style 'Transcript only' as quiet unboxed weight-400 icon + text matching 'Enhanced notes ready' (padding 0, no border, muted grey icon and text) so both statuses align flush to the 20 px right edge and the fallback state never outweighs the enriched state.",
+    "where": "Recent meetings panel, row 3 ('Call with the Mac beta testers') at 1200x800"
+   },
+   {
+    "criterion": "C7",
+    "change": "Keep the hotkey pill vertically aligned with 'Good morning, Maximilian' at 960x640 (e.g. margin-top: 20px instead of 0) and widen the narrow homeGlow fade-in slightly so the purple beam arches cleanly above the pill without an abrupt central edge.",
+    "where": "Top panel dither band and hotkey pill at 960x640 (both themes)"
+   },
+   {
+    "criterion": "C2",
+    "change": "Rebalance Stats row D's horizontal rhythm at 1200x800 by aligning the vertical divider closer to the 1.42fr / 1fr panel split below (or using balanced columns in .statrow__minor) so the gaps between Speed, Day streak, and Busiest hour are not 3.7x wider than the divider padding.",
+    "where": "Top panel, Stats row D at 1200x800 (both themes)"
+   },
+   {
+    "criterion": "C6",
+    "change": "Lighten the top two purple stops of the light-theme dither ramp slightly (so the peak blends as a softer lavender wash) and raise light panel elevation slightly (e.g. subtle shadow alpha ~0.06 and marginally firmer internal divider contrast) to match Fulcrum's airy card finish.",
+    "where": "Top panel dither band, panel edges, and Stats row dividers in light theme (both sizes)"
+   },
+   {
+    "criterion": "C4",
+    "change": "Lift the active Dark pill surface slightly in dark theme's theme switch (e.g. mix 6-8% white into --panel-hi or soften the track background) so the selected state reads as clearly in dark mode as in light mode, and slightly dim grayscale app icons inside dark dictation chips (opacity ~0.78).",
+    "where": "Top-right Dark / Light switch and Recent dictations Claude chip in dark theme"
+   },
+   {
+    "criterion": "C3",
+    "change": "Set Stats row D labels (.statrow__label, .statrow__item dt) to font-weight 400 so single-digit secondary values ('9 days', '3 pm') clearly lead their labels.",
+    "where": "Top panel, Stats row D labels and minor values (both themes and sizes)"
+   }
+  ]
+ }
+}

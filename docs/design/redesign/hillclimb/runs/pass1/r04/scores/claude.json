@@ -1,0 +1,126 @@
+{
+ "gates": {
+  "G1": {
+   "result": "pass",
+   "where": "All four shots. The dark page is #08070a with purple-tinted panels at #0e0d11. Light has its own #edecf1 page, #fcfbfd panels, a white selected nav row and its own darker accent."
+  },
+  "G2": {
+   "result": "pass",
+   "where": "All four shots. Lavender/purple appears in the logo, active nav icon, dither band, today's sparkline bar, today's dot stack and the notes sparkles. Green appears only on the Ready dot, apart from the Mac traffic lights, which are system window controls. The Claude app icon is grey."
+  },
+  "G3": {
+   "result": "pass",
+   "where": "Greeting, numerals, panel titles, rows and key caps in all four shots are Inter. There is no serif and there are no monospace caps labels."
+  },
+  "G4": {
+   "result": "pass",
+   "where": "Words per day uses round dots in every shot. Time saved has a thin 14-bar sparkline. There are no solid bar charts or line charts."
+  },
+  "G5": {
+   "result": "pass",
+   "where": "1200x800 shows the top panel with the band, date, greeting, summary and hotkey hint, then stats row D, Words per day with header and dots only, Recent meetings and Recent dictations, in that order. At 960x640 the order holds down to Recent meetings. Recent dictations is below the fold, and Home.tsx renders it next."
+  },
+  "G6": {
+   "result": "pass",
+   "where": "The dither band in the top panel is the only decoration. There is no photo, and no starfield behind the logo."
+  },
+  "G7": {
+   "result": "pass",
+   "where": "The Dark / Light switch is at the top right in every shot. The sidebar has the traffic lights, nav with counts 4, 12 and 38, Settings at the bottom, and Ready with 'large-v3-turbo on GPU'."
+  },
+  "G8": {
+   "result": "pass",
+   "where": "All four shots. No text overlaps or is cut off inside a panel, and there is no horizontal scrollbar. Content at the bottom edge continues by normal page scroll. The smallest grey labels remain readable."
+  }
+ },
+ "scores": {
+  "home": {
+   "C1": {
+    "score": 8.9,
+    "why": "The greeting and 9h 42m lead clearly. In Recent meetings, each row has four separate items (title, initials, date, status), and 'Enhanced notes ready' with a sparkle repeats on three of four rows, so the routine state is louder than it needs to be. At 1200 the 35-row dot field is also the heaviest block on the page and pulls against the 9h 42m lead."
+   },
+   "C2": {
+    "score": 9,
+    "why": "Left ink edges line up at x=265 and the stats share a baseline at about y=232. The remaining faults are on the right of Recent meetings at 1200. The 'Transcript only' text ends at x=1146 while the 'Enhanced notes ready' text ends at x=1155, because only the first has chip padding. In the stats row at 1200, Speed, Day streak and Busiest hour sit about 212 px apart, so the right half looks sparse beside the tightly grouped lead."
+   },
+   "C3": {
+    "score": 8.9,
+    "why": "The scale is clear and the figures are easy to read. The small text uses several near-identical sizes (12.5 px date and hotkey hint, 13.5 px summary at 960, 14 px summary at 1200). The minor stat values at 1200 (141 wpm, 9 days, 3 pm) are only slightly larger than the body text, so they look small next to the 9h 42m numeral and the 23,820 total."
+   },
+   "C4": {
+    "score": 9,
+    "why": "Near-black, thin borders and consistent radii come close to T3 Code. In dark, the brightest part of the band at the top centre-right of the top panel is almost white-lavender and is cut hard by the panel's top edge, so it is the brightest area on the page. The outlined hotkey pill with two outlined key caps inside it adds three nested borders on top of that texture."
+   },
+   "C5": {
+    "score": 8.7,
+    "why": "Today stands out in the accent and the empty days are honest. At 1200 each day is a pair of roughly 5 px dots over 35 rows, so the stacks read as fine perforated bars instead of the distinct dots in Fulcrum's chart. The unlit grid fills the whole plot and adds texture behind the grey stacks. At 960 only 12 rows remain, so several different days round to the same height. The Time saved sparkline's low days shrink to specks."
+   },
+   "C6": {
+    "score": 8.9,
+    "why": "Light is a finished theme with crisp panels and a correct accent. The lit dots (#938da0 on #fcfbfd) are a soft mid-grey, so the month's shape is weaker than in Fulcrum's chart, especially at 1200 where the dots are small. The band's outer dots, left of the hotkey pill and along its lower edge, fade to a pale lilac speckle that looks slightly washed out."
+   },
+   "C7": {
+    "score": 8.8,
+    "why": "The stacked layout works and two whole meeting rows show. The hotkey pill moves up to the date's line and sits over the brightest part of the band, hiding much of the glow. The full-width chart drops to 12 coarse rows and looks squat next to its 1200 version. The third meeting is cut off by the window edge right after the divider at y=634, so little hints at more content, and no dictation is visible."
+   },
+   "C8": {
+    "score": 8.9,
+    "why": "Panel heads, links and dividers follow one pattern. The meeting status does not: 'Transcript only' is an outlined chip with medium-weight text, while 'Enhanced notes ready' is bare regular-weight text with a lavender icon in the same slot. The chart's dot size and density also change noticeably between 1200 and 960, so it looks like two chart styles."
+   }
+  }
+ },
+ "fixes": {
+  "home": [
+   {
+    "criterion": "C8",
+    "change": "Give both meeting statuses the same treatment: drop the outline, padding and medium weight from 'Transcript only' so it is plain regular-weight text with a grey icon, keeping lavender only on the notes sparkle.",
+    "where": "Recent meetings, third row, right side at 1200x800 (the .chip without .home-notes)"
+   },
+   {
+    "criterion": "C2",
+    "change": "With the padding gone, end every status at the panel's right content edge, so 'Transcript only' ends at x=1155 like the other three rows and the avatars.",
+    "where": "Recent meetings, right column at 1200x800"
+   },
+   {
+    "criterion": "C5",
+    "change": "Use larger dots and fewer rows at 1200, about 22 to 26 rows instead of 35, with a clear gap between dots so each one reads as a round dot.",
+    "where": "Words per day plot at 1200x800, dark and light"
+   },
+   {
+    "criterion": "C5",
+    "change": "Lower the unlit dots' opacity by about a quarter so the lit stacks stand out from the grid.",
+    "where": "Words per day plot, --dot-off in both themes"
+   },
+   {
+    "criterion": "C6",
+    "change": "Darken the light theme's lit dots from 0.47 to about 0.56 alpha, and match the Time saved sparkline to them.",
+    "where": "--dot-on and --spark in the light theme, Words per day and Time saved"
+   },
+   {
+    "criterion": "C3",
+    "change": "Raise the minor stat values by 2 to 3 px at 1200 while keeping their units and labels as they are, so they read as figures and still sit well below 9h 42m.",
+    "where": "Stats row, 141 wpm, 9 days and 3 pm at 1200x800"
+   },
+   {
+    "criterion": "C4",
+    "change": "Reduce the peak brightness of the dark band by about 10 to 15 percent at the top edge, so the near-white core becomes lavender and the greeting stays the brightest item.",
+    "where": "Top panel, band core around x=700 to 900, y=50 to 90 at 1200x800 dark"
+   },
+   {
+    "criterion": "C7",
+    "change": "Move the band's glow left or lower at 960 so its bright core sits clear of the hotkey pill.",
+    "where": "Top panel, top right at 960x640, dark and light"
+   },
+   {
+    "criterion": "C7",
+    "change": "Trim 12 to 16 px of height above the fold at 960, from the stats row padding or the top panel, so the third meeting's title shows below the divider and signals that the list continues.",
+    "where": "960x640, bottom edge of Recent meetings around y=634"
+   },
+   {
+    "criterion": "C1",
+    "change": "Shorten the routine status from 'Enhanced notes ready' to 'Enhanced notes' so the meeting titles lead each row more clearly.",
+    "where": "Recent meetings, right side of rows 1, 2 and 4 at 1200x800, and both visible rows at 960x640"
+   }
+  ]
+ }
+}
