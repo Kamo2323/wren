@@ -198,21 +198,24 @@ export function Sidebar({
       <div className="sidebar__foot">
         <UpdatePill update={update} onInstall={onInstallUpdate} />
         <NavItem id="settings" label="Settings" icon={<Settings {...ICON} />} active={page === "settings"} onSelect={onSelect} />
-        {actionable ? (
-          <button
-            type="button"
-            className={`engine engine--${status.tone} engine--action ${onSetup ? "is-active" : ""}`}
-            aria-current={onSetup ? "page" : undefined}
-            title={`${status.detail ?? status.text}. ${engine.state === "needsSetup" || setup?.state === "running" ? "Open speech setup." : "Open the speech settings."}`}
-            onClick={onOpenEngine}
-          >
-            {body}
-          </button>
-        ) : (
-          <div className={`engine engine--${status.tone}`} title={status.detail}>
-            {body}
-          </div>
-        )}
+        {/* One height for any status, so Settings never moves. */}
+        <div className="sidebar__status">
+          {actionable ? (
+            <button
+              type="button"
+              className={`engine engine--${status.tone} engine--action ${onSetup ? "is-active" : ""}`}
+              aria-current={onSetup ? "page" : undefined}
+              title={`${status.detail ?? status.text}. ${engine.state === "needsSetup" || setup?.state === "running" ? "Open speech setup." : "Open the speech settings."}`}
+              onClick={onOpenEngine}
+            >
+              {body}
+            </button>
+          ) : (
+            <div className={`engine engine--${status.tone}`} title={status.detail}>
+              {body}
+            </div>
+          )}
+        </div>
       </div>
     </aside>
   );

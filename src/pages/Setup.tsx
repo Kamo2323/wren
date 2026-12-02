@@ -7,19 +7,22 @@
 // retry). The details sit in panels below it. Class names that scripts/check-pages.mjs looks for are kept:
 // .page__title, .setup-card, .setup-part, .setup-space (.is-bad), .setup-bar, .setup-step__count,
 // .setup-alert, .setup-ready, .setup-ready__title and .setup-check.
+//
+// The heading says something other than the page's name, so the window's top strip always shows the name, as it
+// does over Home's greeting (no usePageTitleRef here).
 import { Fragment, useEffect, useState, type CSSProperties, type ReactNode } from "react";
+import { Folder } from "lucide-react"; // not in components/Icon yet
 import type { EngineStatus, SetupPlan, SetupStatus } from "../lib/types";
 import { accessibilityStatus, openAccessibilitySettings, popupOpenMicSettings } from "../lib/api";
 import { FixPermissionsButton, FIX_PERMISSIONS_HINT } from "../components/FixPermissions";
 import { homeGlow, setupGlow } from "../lib/dither";
-import { spaceVerdict } from "../lib/setupSpace";
+import { downloadTotal, spaceVerdict } from "../lib/setupSpace";
 import { useMicLevel } from "../lib/useMicLevel";
 import { Button } from "../components/Button";
 import { Chip, KeyChord, dictationKeys } from "../components/Chip";
 import { ChordKeys } from "../components/Empty";
 import { DitherBand } from "../components/DitherBand";
 import { ListRow, RowList } from "../components/ListRow";
-import { usePageTitleRef } from "../components/PageHeader";
 import { Panel, PanelBody } from "../components/Panel";
 import {
   AudioLines,
@@ -75,12 +78,9 @@ function Path({ path }: { path: string }) {
 
 /** The dither band's text before setup is done: the page title and why setup is needed. */
 function Heading({ where }: { where: string }) {
-  const titleRef = usePageTitleRef<HTMLHeadingElement>();
   return (
     <div className="setup-hero__text">
-      <h1 className="page__title setup-hero__title" ref={titleRef}>
-        Set up speech recognition
-      </h1>
+      <h1 className="page__title setup-hero__title">Set up speech recognition</h1>
       <p className="setup-hero__sub">
         Wren turns your voice into text on this {where}. Before your first dictation it needs its speech engine and models.
         It's a one-time download.
@@ -92,16 +92,13 @@ function Heading({ where }: { where: string }) {
 function ReadyHeading({ status }: { status: Extract<SetupStatus, { state: "done" }> }) {
   const where =
     status.device === "cpu" ? "on the processor (slower than a graphics card)" : status.device === "mlx" ? "on Apple Silicon" : "on your graphics card";
-  const titleRef = usePageTitleRef<HTMLHeadingElement>();
   return (
     <div className="setup-hero__text setup-ready">
       <p className="setup-ready__title">
         <Check size={14} strokeWidth={2.4} aria-hidden="true" />
         Speech is ready
       </p>
-      <h1 className="page__title setup-hero__title" ref={titleRef}>
-        You're all set
-      </h1>
+      <h1 className="page__title setup-hero__title">You're all set</h1>
       <p className="setup-hero__sub">
         The speech engine ({status.model}) started {where} and passed its test clip.
       </p>
@@ -344,7 +341,9 @@ function PartName({ label }: { label: string }) {
   );
 }
 
-function PartsPanel({ plan }: { plan: SetupPlan }) {
+/** The install list, its total, and the install folder when "Good to know" isn't there to say it (`alone`). */
+function PartsPanel({ plan, phase, alone }: { plan: SetupPlan; phase: "idle" | "running" | "stopped"; alone?: boolean }) {
+  const total = downloadTotal(plan.parts, phase);
   return (
     <Panel title="What setup installs" className="setup-parts-panel">
       <PanelBody flush>
@@ -366,18 +365,34 @@ function PartsPanel({ plan }: { plan: SetupPlan }) {
               }
             />
           ))}
+          {total && (
+            <ListRow
+              className="setup-total"
+              leading={<Download size={16} strokeWidth={1.5} />}
+              title={total.label}
+              trailing={<span className="setup-total__size num">{total.bytes > 0 ? sizeLabel(total.bytes) : "Nothing new"}</span>}
+            />
+          )}
+          {alone && (
+            <ListRow
+              className="setup-where"
+              leading={<Folder size={16} strokeWidth={1.5} />}
+              title={
+                <>
+                  Installs into <Path path={plan.location} />
+                </>
+              }
+            />
+          )}
         </RowList>
       </PanelBody>
-      <p className="setup-where">
-        Installs into <Path path={plan.location} />
-      </p>
     </Panel>
   );
 }
 
-function Note({ icon, lead, children }: { icon: ReactNode; lead: string; children: ReactNode }) {
+function Note({ icon, lead, className = "", children }: { icon: ReactNode; lead: string; className?: string; children: ReactNode }) {
   return (
-    <li className="setup-note">
+    <li className={`setup-note ${className}`}>
       {icon}
       <span className="setup-note__text">
         <strong className="setup-note__lead">{lead}</strong>
@@ -402,6 +417,10 @@ function NotesPanel({ plan }: { plan: SetupPlan }) {
           </Note>
           <Note icon={<Info size={16} strokeWidth={1.5} aria-hidden="true" />} lead="No admin rights needed">
             , and setup can be paused at any time.
+          </Note>
+          <Note icon={<Folder size={16} strokeWidth={1.5} aria-hidden="true" />} lead="Installs into" className="setup-where">
+            {" "}
+            <Path path={plan.location} />
           </Note>
         </ul>
       </PanelBody>
@@ -544,19 +563,19 @@ export default function Setup({
       strip = <IntroStrip plan={setup.plan} reason={setup.reason} onStart={onStart} />;
       if (setup.plan.supported)
         below = (
-          <div className="setup-row2" style={{ "--rows": Math.max(3, setup.plan.parts.length) } as CSSProperties}>
-            <PartsPanel plan={setup.plan} />
+          <div className="setup-row2" style={{ "--rows": Math.max(4, setup.plan.parts.length + 1) } as CSSProperties}>
+            <PartsPanel plan={setup.plan} phase="idle" />
             <NotesPanel plan={setup.plan} />
           </div>
         );
       break;
     case "running":
       strip = <RunningStrip status={setup} onPause={onPause} />;
-      below = <PartsPanel plan={setup.plan} />;
+      below = <PartsPanel plan={setup.plan} phase="running" alone />;
       break;
     case "failed":
       strip = <StoppedStrip status={setup} onRetry={onStart} />;
-      below = <PartsPanel plan={setup.plan} />;
+      below = <PartsPanel plan={setup.plan} phase="stopped" alone />;
       break;
     case "starting":
       strip = <WarmingStrip engine={engine} />;
