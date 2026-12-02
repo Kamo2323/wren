@@ -1,0 +1,116 @@
+{
+ "gates": {
+  "G1": {
+   "result": "pass",
+   "where": "All four captures. Dark has a near-black frame and subtly purple panels. Light has a pale grey frame, near-white panels and its own border and shadow treatment."
+  },
+  "G2": {
+   "result": "fail",
+   "where": "The top-left macOS controls show red, amber and a second green dot in all four captures. These are standard window controls, but the literal gate allows green only on Ready and excludes every other hue."
+  },
+  "G3": {
+   "result": "pass",
+   "where": "The greeting, panel headers and body use Inter. The stats row and chart total use tabular figures. The compact labels use the same sans serif."
+  },
+  "G4": {
+   "result": "pass",
+   "where": "Words per day uses round dots. Time saved uses a thin bar sparkline."
+  },
+  "G5": {
+   "result": "pass",
+   "where": "The dithered greeting panel includes the date, summary and hotkey hint. Stats row D sits beneath it, followed by the header-and-dots chart, Recent meetings and Recent dictations. The chart and meetings sit side by side at 1200 and stack at 960."
+  },
+  "G6": {
+   "result": "pass",
+   "where": "The greeting's purple dither band is the only decoration. The sidebar behind the Wren logo is plain, and the page has no photo backdrop."
+  },
+  "G7": {
+   "result": "pass",
+   "where": "The theme switch stays at the upper right. The sidebar shows the navigation counts, Settings and Ready. The macOS traffic lights sit inside its top strip."
+  },
+  "G8": {
+   "result": "pass",
+   "where": "At both sizes and in both themes, the visible text fits without collisions and remains readable. No horizontal scrollbar appears. The lower lists continue below the vertical scroll viewport."
+  }
+ },
+ "scores": {
+  "home": {
+   "C1": {
+    "score": 8.8,
+    "why": "The time-saved figure leads the stats row. The brightest lavender streak at the top centre of the greeting panel catches the eye before the greeting, especially in dark at 960."
+   },
+   "C2": {
+    "score": 8.9,
+    "why": "At 1200, Words per day and Recent meetings match in height, but the chart has about 55 px between its title and first dot row while the first meeting title starts about 34 px below its panel title."
+   },
+   "C3": {
+    "score": 8.9,
+    "why": "At 960, the Speed, Day streak and Busiest hour figures are too close in size and weight to the labels above them. The small stats take a second look to scan."
+   },
+   "C4": {
+    "score": 8.9,
+    "why": "Dark has the thin borders and near-black finish of the T3 Code reference. The three lavender sparkles in Recent meetings add repeated accent marks beside the highlighted today stack."
+   },
+   "C5": {
+    "score": 8.6,
+    "why": "Today stands out at the right edge. At 1200, neighbouring two-dot day stacks sit close enough that longer stretches of dots read as a single block, especially in dark."
+   },
+   "C6": {
+    "score": 8.8,
+    "why": "The light theme keeps the hierarchy and is readable. The large chart and meeting cards have a cool grey cast close to the window background, so their outlines are less distinct than Fulcrum's white panels."
+   },
+   "C7": {
+    "score": 8.7,
+    "why": "The chart and meetings stack cleanly at 960 × 640. The greeting still takes about 142 px above the stats row, leaving room for only one complete meeting row and the next meeting's title."
+   },
+   "C8": {
+    "score": 9.2,
+    "why": "The list panels share the same header and chevron treatment, but their links use different labels for the same kind of action. Recent meetings says 'All meetings' and Recent dictations says 'Open History'."
+   }
+  }
+ },
+ "fixes": {
+  "home": [
+   {
+    "criterion": "C1",
+    "change": "Move the brightest part of the dither band farther right, behind the hotkey hint.",
+    "where": "Greeting panel in both themes"
+   },
+   {
+    "criterion": "C2",
+    "change": "Spread the plot rows vertically so the first dot row begins about 20 px higher and the baseline stays aligned with the current bottom inset.",
+    "where": "Words per day at 1200 × 800"
+   },
+   {
+    "criterion": "C3",
+    "change": "Set the three small stat figures to semibold.",
+    "where": "Speed, Day streak and Busiest hour at 960 × 640"
+   },
+   {
+    "criterion": "C4",
+    "change": "Use the same muted grey for the enhanced-notes sparkle as for the transcript icon.",
+    "where": "Recent meetings status chips"
+   },
+   {
+    "criterion": "C5",
+    "change": "Make the gap between days visibly wider than the gap inside each two-dot pair.",
+    "where": "Words per day plot at 1200 × 800"
+   },
+   {
+    "criterion": "C6",
+    "change": "Use a neutral off-white fill on the panels against the existing cool grey frame.",
+    "where": "Light Home panels"
+   },
+   {
+    "criterion": "C7",
+    "change": "Trim the greeting band's combined top and bottom padding by about 16 px at the small breakpoint.",
+    "where": "Greeting panel at 960 × 640"
+   },
+   {
+    "criterion": "C8",
+    "change": "Use the same verb for both panel links, such as 'View meetings' and 'View history'.",
+    "where": "Recent meetings and Recent dictations headers"
+   }
+  ]
+ }
+}

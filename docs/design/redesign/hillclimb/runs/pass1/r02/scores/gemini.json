@@ -1,0 +1,111 @@
+{
+ "gates": {
+  "G1": {
+   "result": "pass",
+   "where": "Dark shots use a near-black canvas with purple-tinted dark panels, and light shots use a cool off-white canvas with crisp near-white panels, raised active pills, and a dedicated darker lavender accent."
+  },
+  "G2": {
+   "result": "pass",
+   "where": "Wren lavender is the sole app accent across the logo, active Home icon, dither band, today sparkline bar, today dot column, and sparkle icon. Green appears only on the Ready status dot in the sidebar footer, and the Claude app icon is grayscale."
+  },
+  "G3": {
+   "result": "pass",
+   "where": "Inter renders every heading, label, body paragraph, and tabular numeral across all four screenshots, with no serif type and no monospace uppercase labels."
+  },
+  "G4": {
+   "result": "pass",
+   "where": "Words per day uses a round-dot matrix and Time saved uses a thin-bar sparkline. No solid bar charts or line charts appear."
+  },
+  "G5": {
+   "result": "pass",
+   "where": "Home displays the top panel with the purple dither band containing date, greeting, summary line, and hotkey hint, followed by stats row D with Time saved leading Speed, Day streak, and Busiest hour, then a Words per day card with only header and dots, Recent meetings, and Recent dictations."
+  },
+  "G6": {
+   "result": "pass",
+   "where": "No photo backdrops appear, the purple dither band is the only decoration, and the sidebar header behind the Wren logo has no starfield."
+  },
+  "G7": {
+   "result": "pass",
+   "where": "The Dark and Light switch sits at the top right of all four views, the Mac traffic lights sit inside the top of the sidebar, nav items show counts, and Settings and the Ready status sit at the sidebar footer."
+  },
+  "G8": {
+   "result": "pass",
+   "where": "No text or panel overlaps or clips inside its container, no horizontal scrollbar appears, and all labels remain readable at both 1200x800 and 960x640 in dark and light themes."
+  }
+ },
+ "scores": {
+  "home": {
+   "C1": {
+    "score": 8.7,
+    "why": "The bright dither flare at the top center of the greeting panel competes with Good morning, Maximilian in both dark views and in the 960x640 light view. Wide 4px gaps before h and m in 9 h 42 m split the lead numeral visually, and the roughly 45px blank gap below the Words per day header detaches the dots from the 23,820 words total at 1200x800."
+   },
+   "C2": {
+    "score": 8.4,
+    "why": "At 1200x800, Words per day leaves a roughly 45px vertical void between its header and the top dot row, so the chart starts down near the bottom of Weekly sync with Sarah across the gutter. Recent meetings puts wide 8px gaps around its middle dot compared to Recent dictations, avatar circles sit within about 6px of the row hairlines above them, and large-v3-turbo on GPU sits about 2px from the sidebar right edge at 960x640."
+   },
+   "C3": {
+    "score": 8.5,
+    "why": "In Stats row D, 9 h 42 m has loose 4px spacing before h and m while 2h 18m this week beside it uses tight unit spacing, and Time saved is 13px medium while Speed, Day streak, and Busiest hour are 12.5px regular on the same line. At 960x640 dark, the grey summary text so far today, loses contrast where it crosses bright purple dither pixels. Avatar initials at 9.5px in Recent meetings look slightly soft."
+   },
+   "C4": {
+    "score": 8.6,
+    "why": "The brightest dither ramp stops at the top center of the hero panel create a glowing patch in dark mode and a dense violet patch in light mode that break T3 Code restraint and spill behind so far today, at 960x640. Borderless grey status chips in Recent meetings and Recent dictations look less finished than the 1px-bordered avatar circles directly above them."
+   },
+   "C5": {
+    "score": 8,
+    "why": "At 1200x800, Words per day caps at 22 rows and stretches vertical dot gaps to roughly 4 to 5px while keeping the horizontal pair gap at 2px, turning columns into spindly stacks of horizontal pairs instead of an even Fulcrum or Quarra dot grid, while still leaving a roughly 45px empty band above the dots. At 960x640, the 28px Time saved sparkline stays taller than the 32px numeral cap height, so its tallest bar sticks up above 9 h 42 m."
+   },
+   "C6": {
+    "score": 8.5,
+    "why": "In the light theme, the 3px purple dither pixels at the top center look slightly blocky on the crisp white hero card and dot the background behind so far today, about 14 minutes saved. The 45px blank gap and stretched vertical dot spacing in Words per day stand out more sharply on white than on dark, and borderless pale grey chips look softer than Fulcrum's bordered pills and the bordered avatars above them."
+   },
+   "C7": {
+    "score": 8.3,
+    "why": "At 960x640, the dither peak crowds Maximilian and passes behind so far today,, reducing text contrast in dark mode. The Time saved sparkline stays 28px tall and rises above the 32px 9 h 42 m numeral. The second meeting row Design review, Wren Home splits right across the bottom edge of the 640px viewport with its second line hidden, and large-v3-turbo on GPU ends about 2px from the sidebar edge."
+   },
+   "C8": {
+    "score": 8.5,
+    "why": "Middle-dot spacing is wider in Recent meetings than in Recent dictations because row__sep lacks the -2px side margins used on tcard__sep. Stats row D mixes detached 9 h 42 m units with tight 2h 18m units and mixes 13px medium Time saved with 12.5px regular minor labels. Recent meetings mixes 1px-bordered avatar circles with borderless chips inside the same row."
+   }
+  }
+ },
+ "fixes": {
+  "home": [
+   {
+    "criterion": "C5",
+    "change": "Keep vertical dot gap equal to the 2px horizontal pair gap in Words per day at 1200x800 and size the dots or row count to fill the plot up to about 14px below the panel header, removing the 45px blank gap above the matrix.",
+    "where": "Words per day panel at 1200x800 in both dark and light views"
+   },
+   {
+    "criterion": "C4",
+    "change": "Move the dither glow center further right and ease its peak brightness and left fade so the hottest pixels sit clear of Maximilian and so far today,, and soften the darkest purple ramp stop in light mode so the 3px pixels blend smoothly into the white card.",
+    "where": "Top greeting panel dither band in all four screenshots, especially 960x640 dark and light"
+   },
+   {
+    "criterion": "C3",
+    "change": "Reduce the unit left margin on 9 h 42 m from 4px to 1px or 2px so it reads as 9h 42m like 2h 18m beside it, and set Time saved, Speed, Day streak, and Busiest hour to the same font size and weight.",
+    "where": "Stats row D inside the top panel in all four screenshots"
+   },
+   {
+    "criterion": "C7",
+    "change": "Reduce the lead sparkline height from 28px to 23px below the 820px container breakpoint so the tallest bar aligns with the cap height of the 32px 9h 42m numeral.",
+    "where": "Time saved sparkline in home-dark-960x640.png and home-light-960x640.png"
+   },
+   {
+    "criterion": "C8",
+    "change": "Apply the same -2px horizontal margin used on dictation separators to Recent meetings row separators so Today, 09:30 · 32 min matches 3 min ago · 32 words, and increase avatar initials from 9.5px to 10.5px.",
+    "where": "Recent meetings rows in all four screenshots"
+   },
+   {
+    "criterion": "C6",
+    "change": "Add a subtle 1px inset hairline border to default grey status and app chips in light mode so Enhanced notes ready, Transcript only, and Claude match the crisp finish of the avatar circles and keycaps.",
+    "where": "Recent meetings and Recent dictations chips in home-light-1200x800.png and home-light-960x640.png"
+   },
+   {
+    "criterion": "C7",
+    "change": "Trim about 14px of vertical height across the 960x640 hero band or Words per day plot or adjust spacing so Design review, Wren Home is not sliced in half across the bottom edge of the 640px window, and add 6px of right breathing room for large-v3-turbo on GPU in the narrow sidebar.",
+    "where": "Bottom edge of Recent meetings and bottom left sidebar footer in home-dark-960x640.png and home-light-960x640.png"
+   }
+  ]
+ }
+}
