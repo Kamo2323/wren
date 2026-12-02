@@ -668,7 +668,7 @@ test("Stats: the scale labels are each chart's best value and its real start, an
 test("Stats: the speed chart's line is the typing speed when it's inside the chart, else the all-time average, else none", () => {
   const day = (wpm) => ({ date: "2026-12-02", words: wpm, speakingMs: 60_000 });
   const trend = speedTrend([day(120), day(150)]); // floor 105, best 150
-  assert.deepEqual(speedReference(trend, 52, 141), { value: 36, label: "All time 141" });
+  assert.deepEqual(speedReference(trend, 52, 141), { value: 36, label: "All time 141 wpm", bare: true });
   assert.deepEqual(speedReference(trend, 130, 141), { value: 25, label: "Typing 130" });
   assert.equal(speedReference(trend, 52, 170), null);
   assert.equal(speedReference(trend, 52, null), null);
@@ -1271,6 +1271,9 @@ test("dot chart: a reference label sits between two stacks with room for it, els
   tall[29] = 0;
   const left = refLabelLeft(890, month, tall, 70, [80, 97], 29);
   assert.ok(left >= 0 && left + 70 <= leftOf(month, 890, 30, 29), String(left));
+  // tall stacks with a gap that only just holds the label: it goes in the gap, off every lit dot
+  const gap = leftOf(week, 890, 7, 1) - leftOf(week, 890, 7, 0) - stackOf(week);
+  assert.equal(refLabelLeft(890, week, Array(7).fill(22), gap - 10, [80, 97], 6), leftOf(week, 890, 7, 0) + stackOf(week) + 4);
 });
 // Pass 2 round 1: Stats' charts have Home's dots.
 // Round 2: always Home's pairs. Round 1 had 4 to 5 dots across in wide plots and one in narrow ones.

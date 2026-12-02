@@ -11,7 +11,8 @@
 
 /* ---------- totals: all time as the lead, then three small totals behind a divider ----------
    The divider is the panel's middle, over the gap between the two lower charts. When one half's text is longer than
-   that, it takes its own width and the divider moves. The lead is centred on the small totals' three lines. */
+   that, it takes its own width and the divider moves. As in Home's stats row, the lead's label and number are on the
+   small totals' first two baselines. */
 .stats-totals {
   display: grid;
   grid-template-columns: minmax(min-content, 1fr) minmax(max-content, 1fr);
@@ -21,7 +22,6 @@
 .stats-lead {
   display: flex;
   align-items: flex-start;
-  align-self: center;
   gap: 16px;
   padding-right: 40px;
 }
@@ -82,30 +82,15 @@
   line-height: 17px;
   color: var(--text-3);
 }
-/* The lead's second line: its baseline is the big number's. When years of
-   dictations leave no room for "412 dictations · 9h 42m saved", the time saved moves whole to the third line. */
+/* The lead's dictations are on the numbers' baseline and its time saved on the third line, level with the others'. */
 .stats-lead__ctx {
-  --dot: 11px;
   display: flex;
-  flex-wrap: wrap;
-  gap: 8px 0;
-  margin-left: calc(-1 * var(--dot));
+  flex-direction: column;
+  gap: 8px;
   padding-top: 3px;
-  clip-path: inset(0 0 0 var(--dot)); /* hides the dot of whatever starts a line */
   font-size: 12px;
   line-height: 17px;
   color: var(--text-3);
-}
-.stats-lead__ctx span {
-  position: relative;
-  padding-left: var(--dot);
-}
-.stats-lead__ctx span::before {
-  content: "·" / "";
-  position: absolute;
-  left: 0;
-  width: var(--dot);
-  text-align: center;
 }
 /* Seven of Home's thin bars, Monday to Sunday, standing on the text's baseline. */
 .stats-week {
@@ -132,7 +117,7 @@
   height: 160px; /* 18 rows of Home's 4 px dots, and 54 px of labels: the scale's two ends and the days */
 }
 .stats-plot--daily {
-  height: 190px; /* 23 rows */
+  height: 172px; /* 20 rows */
 }
 .stats-head-aside {
   display: flex;
@@ -171,26 +156,17 @@
 .stats-foot {
   text-wrap: pretty;
   max-width: 72ch;
-  margin-top: 2px;
+  margin-top: 10px;
   padding: 0 4px;
   font-size: 12.5px;
   line-height: 1.55;
   color: var(--text-3);
 }
 
-/* Too narrow for the totals on one line each: the lead's dictations and time saved go under each other, on the small
-   totals' lines, and "since Monday" is for screen readers only. */
+/* Too narrow for "since Monday": it's for screen readers only. */
 @container main (max-width: 959px) {
   .stats-totals {
     grid-template-columns: minmax(min-content, 1fr) minmax(min-content, 1fr);
-  }
-  .stats-lead__ctx {
-    flex-direction: column;
-  }
-  /* beside three lines, the number is centred on them */
-  .stats-lead__value {
-    align-self: center;
-    margin-top: 0;
   }
   /* from a million words: room for the small totals beside it */
   .stats-lead.is-long {

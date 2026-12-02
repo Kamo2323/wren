@@ -41,17 +41,18 @@ export function speedTrend(daily: DayPoint[]): { wpm: Array<number | null>; dots
 
 /**
  * The dashed line across the speaking-speed chart: the typing speed when it falls inside the chart, otherwise the
- * all-time average when that does. Its value counts from the trend's floor, like the dots.
+ * all-time average when that does. Its value counts from the trend's floor, like the dots. The all-time line is `bare`:
+ * the panel's head has that number and its caption says what the line is, so the plot needs no label.
  */
 export function speedReference(
   { dots, floor }: { dots: number[]; floor: number },
   typingWpm: number,
   wpmAll: number | null,
-): { value: number; label: string } | null {
+): { value: number; label: string; bare?: boolean } | null {
   const top = Math.max(0, ...dots);
   const inside = (wpm: number) => wpm > floor && wpm - floor <= top;
   if (inside(typingWpm)) return { value: typingWpm - floor, label: `Typing ${typingWpm}` };
-  if (wpmAll !== null && inside(wpmAll)) return { value: wpmAll - floor, label: `All time ${Math.round(wpmAll)}` };
+  if (wpmAll !== null && inside(wpmAll)) return { value: wpmAll - floor, label: `All time ${Math.round(wpmAll)} wpm`, bare: true };
   return null;
 }
 
