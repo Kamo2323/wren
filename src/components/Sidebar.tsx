@@ -1,5 +1,7 @@
 import type { CSSProperties, ReactNode } from "react";
 import type { EngineStatus, SetupStatus, UpdateStatus } from "../lib/types";
+import { inTauri } from "../lib/api";
+import { useConstants } from "../lib/useConstants";
 import { BookA, ChartColumn, Download, History, House, RotateCw, Settings, Users, WrenTile } from "./Icon";
 
 export type PageId = "home" | "meetings" | "history" | "dictionary" | "stats" | "settings" | "setup";
@@ -152,8 +154,19 @@ export function Sidebar({
         ? { tone: "busy" as const, text: "Starting speech", detail: "The speech engine is warming up" }
         : engineWords(engine);
   const actionable = status.tone === "warn" || status.tone === "bad" || setup?.state === "running" || setup?.state === "starting";
+  // A browser has no macOS window buttons, so mock mode (screenshots) draws stand-ins where they sit.
+  // Never in the real app: there macOS draws them itself.
+  const { platform } = useConstants();
+  const mockMac = !inTauri && platform === "macos";
   return (
-    <aside className="sidebar" aria-label="Wren sidebar">
+    <aside className={`sidebar${mockMac ? " sidebar--mock-mac" : ""}`} aria-label="Wren sidebar">
+      {mockMac && (
+        <div className="mock-traffic" aria-hidden="true">
+          <span className="mock-traffic__l mock-traffic__l--close" />
+          <span className="mock-traffic__l mock-traffic__l--min" />
+          <span className="mock-traffic__l mock-traffic__l--zoom" />
+        </div>
+      )}
       <div className="sidebar__brand">
         <WrenTile size={32} />
         <span className="sidebar__name">Wren</span>

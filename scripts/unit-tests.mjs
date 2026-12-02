@@ -4,12 +4,14 @@ import assert from "node:assert/strict";
 import { niceTicks, dayWpm } from "../src/lib/chart.ts";
 import { replaceWord, wordCount, markMatches } from "../src/lib/text.ts";
 import { copyTextWith } from "../src/lib/copy.ts";
-import { appName, computeTimeSavedMs, formatBytes } from "../src/lib/format.ts";
+import { appName, computeTimeSavedMs, dayLabel, formatBytes, formatClock, formatSavedShort, hourLabel, whenLabel } from "../src/lib/format.ts";
 import { normalizeThemePreference, resolveTheme, toSettingsTheme } from "../src/lib/theme.ts";
 import { dismissMsFor } from "../src/popup/dismiss.ts";
-import { assignColours, speakerColour, groupRuns, formatElapsed, displayName, captureNote, footerLabel, spendLine } from "../src/lib/meetingText.ts";
+import { assignColours, speakerColour, groupRuns, formatElapsed, displayName, captureNote, footerLabel, spendLine, durationLabel } from "../src/lib/meetingText.ts";
 import { buildManifest, computeVersion, stampCargoVersion } from "./ci-release-meta.mjs";
 import { emailHtml, pdfDocument, plainText, buildDocx, exportFileName } from "../src/lib/notesExport.ts";
+import { C2_NAME, C2_NOW, c2Dictionary, c2Meetings, c2Stats, c2Transcriptions } from "../src/lib/mockC2.ts";
+import vm from "node:vm";
 import JSZip from "jszip";
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
@@ -288,6 +290,132 @@ test("developer setup scripts pin the same runtime as the in-app setup", () => {
       assert.ok(text.includes(revision), `${script} pins ${name} at ${revision}`);
     }
   }
+});
+
+// ---------- C2 screenshot data (`?mock=c2`, scripts/shots.mjs) ----------
+// The independent source is the C2 mock-up's own data file, so the app and the mock-up show the same
+// names and numbers. Times are checked in London, where the screenshot tool fixes the clock.
+const C2 = (() => {
+  const root = fileURLToPath(new URL("..", import.meta.url));
+  const ctx = { window: {} };
+  vm.runInNewContext(readFileSync(join(root, "docs/design/redesign/directions/shared/data.js"), "utf8"), ctx);
+  return JSON.parse(JSON.stringify(ctx.window.WREN_DATA)); // plain objects of this realm, for deepEqual
+})();
+const sum = (xs) => xs.reduce((n, x) => n + x, 0);
+function inLondon(fn) {
+  const tz = process.env.TZ;
+  process.env.TZ = "Europe/London";
+  try {
+    fn();
+  } finally {
+    if (tz === undefined) delete process.env.TZ;
+    else process.env.TZ = tz;
+  }
+}
+
+test("C2 mock: the clock is fixed at Wednesday 2 December 2026, 09:30 in London", () =>
+  inLondon(() => {
+    const d = new Date(C2_NOW);
+    assert.deepEqual([d.getFullYear(), d.getMonth() + 1, d.getDate(), d.getDay(), d.getHours(), d.getMinutes()], [2026, 12, 2, 3, 9, 30]);
+    assert.equal(C2_NAME, C2.user.name);
+  }));
+
+test("C2 mock: stats carry the mock-up's numbers", () =>
+  inLondon(() => {
+    const s = c2Stats(C2_NOW);
+    assert.deepEqual(s.daily.map((d) => d.words), C2.words30);
+    assert.equal(s.daily[0].date, "2026-11-03");
+    assert.equal(s.daily[29].date, "2026-12-02");
+    assert.equal(sum(s.daily.map((d) => d.words)), 23_820);
+    assert.equal(formatSavedShort(s.timeSavedMsAll), "9h 42m");
+    assert.equal(formatSavedShort(s.timeSavedMsWeek), "2h 18m");
+    assert.equal(s.wpmAll, C2.stats.speed.wpm);
+    assert.equal(s.wpmToday, C2.wpm30[29]);
+    assert.equal(s.streakDays, C2.stats.streak.days);
+    assert.equal(hourLabel(s.busiestHour), "3 pm");
+    assert.equal(s.wordsToday, C2.stats.today.words);
+    assert.equal(s.wordsWeek, 1870 + 1180 + 1160, "this week is Monday 30 Nov to today, like Rust");
+    assert.equal(s.wordsAll, 23_820);
+    assert.equal(s.dictationsAll, C2.stats.dictations30);
+    s.daily.forEach((d, i) => {
+      if (d.words) assert.equal(Math.round(dayWpm(d.words, d.speakingMs)), C2.wpm30[i], `speed on ${d.date}`);
+      else assert.equal(d.speakingMs, 0, `no speaking on ${d.date}`);
+    });
+  }));
+
+test("C2 mock: words per hour follow the mock-up's dictations per hour and add up to the 30 days", () => {
+  const h = c2Stats(C2_NOW).hourly;
+  assert.equal(h.length, 24);
+  assert.equal(sum(h), 23_820);
+  for (let i = 0; i < 24; i++) {
+    assert.equal(h[i] === 0, C2.byHour[i] === 0, `hour ${i} empty in both`);
+    for (let j = 0; j < 24; j++) if (C2.byHour[i] < C2.byHour[j]) assert.ok(h[i] < h[j], `hour ${i} below hour ${j}`);
+  }
+  assert.equal(h.indexOf(Math.max(...h)), 15);
+});
+
+test("C2 mock: History holds the mock-up's six recent dictations first, then six older ones", () =>
+  inLondon(() => {
+    const rows = c2Transcriptions(C2_NOW);
+    assert.equal(rows.length, C2.nav.find((n) => n.id === "history").count);
+    const recent = rows.slice(0, 6);
+    assert.deepEqual(recent.map((r) => appName(r.targetProcess)), C2.recentDictations.map((d) => d.app));
+    assert.deepEqual(recent.map((r) => r.finalText), C2.recentDictations.map((d) => d.text));
+    assert.deepEqual(recent.map((r) => r.words), C2.recentDictations.map((d) => d.words));
+    assert.deepEqual(recent.map((r) => r.mode === "handsFree"), C2.recentDictations.map((d) => !!d.handsFree));
+    // The mock-up's "1 h ago" and "2 h ago" are 08:30 and 07:30 in the app's own wording.
+    assert.deepEqual(recent.map((r) => whenLabel(r.createdAtUtc, C2_NOW)), ["3 min ago", "11 min ago", "26 min ago", "08:30", "07:30", "Yesterday, 18:40"]);
+    const times = rows.map((r) => Date.parse(r.createdAtUtc));
+    assert.deepEqual(times, [...times].sort((a, b) => b - a), "newest first");
+    assert.ok(times.every((t) => t < C2_NOW && t > C2_NOW - 72 * 3_600_000), "all inside the 72-hour History window");
+    assert.equal(new Set(rows.map((r) => r.id)).size, rows.length, "unique ids");
+    assert.ok(rows.every((r) => r.rawText === r.finalText && r.durationMs > 0 && r.pasteOutcome === "pasted"));
+  }));
+
+test("C2 mock: the four meetings match the mock-up", () =>
+  inLondon(() => {
+    const ms = c2Meetings(C2_NOW);
+    const want = C2.recentMeetings;
+    assert.equal(ms.length, C2.nav.find((n) => n.id === "meetings").count);
+    assert.deepEqual(ms.map((m) => m.meeting.title), want.map((m) => m.title));
+    assert.deepEqual(ms.map((m) => `${dayLabel(m.meeting.startedAtUtc, new Date(C2_NOW))}, ${formatClock(m.meeting.startedAtUtc)}`), want.map((m) => m.when));
+    assert.deepEqual(ms.map((m) => durationLabel(m.meeting.durationMs)), want.map((m) => m.duration));
+    assert.deepEqual(ms.map((m) => [...m.meeting.participants, "Me"]), want.map((m) => m.people));
+    assert.deepEqual(ms.map((m) => m.notes.some((n) => n.length === "medium")), want.map((m) => /enhanced/i.test(m.notes)));
+    assert.deepEqual(ms.map((m) => m.meeting.preview), want.map((m) => m.summary));
+    assert.ok(ms.every((m) => m.meeting.status === "ended" && m.segments.length > 0));
+    assert.equal(new Set(ms.map((m) => m.meeting.id)).size, 4, "unique ids");
+    assert.equal(new Set(ms.flatMap((m) => m.segments.map((s) => s.id))).size, sum(ms.map((m) => m.segments.length)), "unique line ids");
+  }));
+
+test("C2 mock: the open meeting has my notes, a transcript and Enhanced notes", () => {
+  const { meeting, segments, notes } = c2Meetings(C2_NOW)[0];
+  assert.equal(meeting.title, "Weekly sync with Sarah");
+  const doc = JSON.parse(meeting.myNotes);
+  assert.equal(doc.type, "doc");
+  assert.ok(doc.content.length >= 3, "a few blocks of notes");
+  assert.ok(segments.length >= 12, `${segments.length} transcript lines`);
+  assert.ok(segments.every((s, i) => s.meetingId === meeting.id && s.endMs > s.startMs && s.endMs <= meeting.durationMs && (i === 0 || s.startMs >= segments[i - 1].endMs)));
+  assert.deepEqual([...new Set(segments.map((s) => s.speaker))].sort(), [C2_NAME, "Sarah Lee", "Tom Ng"]);
+  assert.ok(segments.every((s) => (s.source === "me") === (s.speaker === C2_NAME)));
+  const medium = notes.find((n) => n.length === "medium");
+  assert.ok(medium.markdown.startsWith(`> **In short:** ${C2.recentMeetings[0].summary}\n`), medium.markdown.slice(0, 120));
+  assert.ok(!/<img|<video|!\[/.test(medium.markdown), "no images or other remote content, so shots stay offline");
+  assert.ok(!medium.stale);
+});
+
+test("C2 mock: the dictionary holds the mock-up's 38 entries, in every state the page shows", () => {
+  const d = c2Dictionary(C2_NOW);
+  assert.equal(d.length, C2.nav.find((n) => n.id === "dictionary").count);
+  assert.equal(new Set(d.map((e) => e.id)).size, d.length, "unique ids");
+  const has = (f) => d.some(f);
+  assert.ok(has((e) => e.kind === "term" && e.source === "manual"), "a word added by hand");
+  assert.ok(has((e) => e.kind === "replacement" && e.source === "manual"), "a replacement added by hand");
+  assert.ok(has((e) => e.source === "learnedPaste") && has((e) => e.source === "learnedHistory"), "learned from both places");
+  assert.ok(has((e) => e.status === "candidate") && has((e) => e.status === "disabled"), "a suggestion and a turned-off entry");
+  assert.ok(d.every((e) => (e.kind === "term") === (e.fromText === null)));
+  assert.ok(d.every((e) => Date.parse(e.createdAt) < C2_NOW));
+  assert.ok(has((e) => e.toText === "Kraków") && has((e) => e.toText === "Sarah Lee"), "names from the meetings");
 });
 
 // ---------- enhanced notes export ----------

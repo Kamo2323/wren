@@ -1,8 +1,9 @@
 // Typed wrappers for the meeting commands and events (src-tauri/src/meetings/commands.rs). Outside Tauri
 // they run on an in-memory mock so the pages can be built and checked in a browser. Mock switches:
 // `?meeting=recording` (a live meeting), `?big=1` (2,500-line transcript), `?claude=nokey|error`,
-// `?mock=empty` (no meetings).
+// `?mock=empty` (no meetings), `?mock=c2` (the C2 mock-up's four meetings, mockC2.ts).
 import { inTauri } from "./api";
+import { c2Meetings } from "./mockC2";
 import type { ClaudeSpend } from "./meetingText";
 import type {
   ActiveMeeting,
@@ -168,11 +169,13 @@ const mockStore: { meetings: MockMeeting[]; active: ActiveMeeting | null; key: b
   meetings:
     params.get("mock") === "empty"
       ? []
-      : [
-          mockMeeting("m1", "Weekly sync with Sarah", 2 * 3_600_000, 32 * 60_000, big ? 2500 : 8, true),
-          mockMeeting("m2", "Supplier call", 26 * 3_600_000, 48 * 60_000, 8, false),
-          mockMeeting("m3", "Quarterly planning", 50 * 3_600_000, 71 * 60_000, 8, true),
-        ],
+      : params.get("mock") === "c2"
+        ? c2Meetings(Date.now()).map((d) => ({ row: d.meeting, segments: d.segments, notes: d.notes }))
+        : [
+            mockMeeting("m1", "Weekly sync with Sarah", 2 * 3_600_000, 32 * 60_000, big ? 2500 : 8, true),
+            mockMeeting("m2", "Supplier call", 26 * 3_600_000, 48 * 60_000, 8, false),
+            mockMeeting("m3", "Quarterly planning", 50 * 3_600_000, 71 * 60_000, 8, true),
+          ],
   active: null,
   key: params.get("claude") !== "nokey",
   nextSeg: 900_000,

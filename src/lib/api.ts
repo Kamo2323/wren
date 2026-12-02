@@ -1,7 +1,8 @@
 // Typed wrappers over Tauri `invoke()` for every command the UI uses (Tasks 1, 4, 8, 9).
 // When the page is not running inside Tauri (Playwright screenshots, `vite` in a browser) every call
 // falls back to mock data from mock.ts, so the UI can be built and checked without the Rust side.
-// Add `?mock=empty` to the URL for the first-run (no data) look. Other mock switches (screenshots only):
+// Add `?mock=empty` to the URL for the first-run (no data) look, or `?mock=c2` for the C2 mock-up's data
+// (mockC2.ts; what scripts/shots.mjs shoots). Other mock switches (screenshots only):
 // `?others=Willow,Glaido` (apps running), `?claude=nokey` (no Claude key saved), `?watcher=off`,
 // `?big=1` (six-figure totals), `?fail=1` (every read fails, for the error states), `?engine=failed|cpu|setup`,
 // `?setup=needed|running|paused|failed|nospace|starting|done|unsupported` (first-run speech setup).
@@ -22,6 +23,7 @@ import type {
   WatcherStatus,
 } from "./types";
 import { emptyStats, mockDictionary, mockStats, mockTranscriptions } from "./mock";
+import { C2_NAME, c2Dictionary, c2Stats, c2Transcriptions } from "./mockC2";
 import { replaceWord, wordCount } from "./text";
 import { browserCopy, copyTextWith } from "./copy";
 
@@ -32,6 +34,7 @@ export const inTauri: boolean =
 
 const mockParams = typeof location !== "undefined" ? new URLSearchParams(location.search) : new URLSearchParams();
 const mockEmpty = mockParams.get("mock") === "empty";
+const mockC2 = mockParams.get("mock") === "c2";
 
 async function call<T>(cmd: string, args?: Record<string, unknown>): Promise<T> {
   const { invoke } = await import("@tauri-apps/api/core");
@@ -42,8 +45,8 @@ async function call<T>(cmd: string, args?: Record<string, unknown>): Promise<T> 
 // Every mock read hands out copies, like the real IPC does, so the pages can't share objects with the store.
 
 const mock = {
-  history: mockEmpty ? [] : mockTranscriptions(),
-  dictionary: mockEmpty ? [] : mockDictionary(),
+  history: mockEmpty ? [] : mockC2 ? c2Transcriptions(Date.now()) : mockTranscriptions(),
+  dictionary: mockEmpty ? [] : mockC2 ? c2Dictionary(Date.now()) : mockDictionary(),
   nextId: 100,
   settings: {
     version: 1,
@@ -68,7 +71,7 @@ const mock = {
       const t = mockParams.get("theme");
       return t === "dark" || t === "light" ? t : null;
     })(),
-    meetingName: mockParams.get("name") ?? "",
+    meetingName: mockParams.get("name") ?? (mockC2 ? C2_NAME : ""),
     claudeModel: "claude-opus-5-5",
     saveCallDiagnostics: false,
   } as Settings,
@@ -113,7 +116,7 @@ export const DEFAULT_CONSTANTS: UiConstants = {
 export const getConstants = (): Promise<UiConstants> =>
   inTauri ? call<UiConstants>("get_constants").then((c) => ({ ...DEFAULT_CONSTANTS, ...c })) : later({ ...DEFAULT_CONSTANTS });
 
-export const appVersion = (): Promise<string> => (inTauri ? call("app_version") : later("0.1.0"));
+export const appVersion = (): Promise<string> => (inTauri ? call("app_version") : later(mockC2 ? "0.1.14" : "0.1.0"));
 export const getSettings = (): Promise<Settings> => (inTauri ? call("get_settings") : read(structuredClone(mock.settings)));
 export const saveSettings = (settings: Settings): Promise<void> => {
   if (inTauri) return call("save_settings", { settings });
@@ -225,7 +228,9 @@ export const historyDeleteAll = (): Promise<number> => {
 };
 
 export const statsGet = (): Promise<Stats> =>
-  inTauri ? call("stats_get") : read(mockEmpty ? emptyStats() : mockStats(new Date(), mockParams.get("big") === "1"));
+  inTauri
+    ? call("stats_get")
+    : read(mockEmpty ? emptyStats() : mockC2 ? c2Stats(Date.now()) : mockStats(new Date(), mockParams.get("big") === "1"));
 
 /** Replace `from` with `to` in a transcription and teach the dictionary (Task 4 `fix_word`). */
 export const historyFixWord = (id: string, from: string, to: string): Promise<FixWordResult> => {
