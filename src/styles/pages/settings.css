@@ -15,22 +15,20 @@
   align-items: start;
 }
 
-/* ---------- section index: a column at full width, one row above the panels when narrow. The current section
+/* ---------- section index: a column at full width, two rows above the panels when narrow. The current section
    is the sidebar's filled pill (frame.css). ---------- */
+.settings-index,
+.settings-index__row {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
 .settings-index {
   position: sticky;
   top: 16px;
   min-width: 0;
   /* the first item's words are on one line with the first panel's title */
   padding-top: 15px;
-}
-.settings-index__row {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-.settings-index__more {
-  display: none;
 }
 .settings-index__item {
   flex: none;
@@ -126,8 +124,7 @@
   align-items: center;
   gap: 9px;
   font-size: 13.5px;
-  /* regular, so the panel's title leads */
-  font-weight: 400;
+  font-weight: 500;
   line-height: 1.4;
   color: var(--text-1);
 }
@@ -154,13 +151,10 @@
 .setrow__control :is(.select, .setrow__field, .choice--wide) {
   width: var(--set-wide);
 }
-.setrow__control :is(.wpm__box, .choice),
+.setrow__control .choice,
 .setrow__control > .btn,
 .setrow__buttons > .btn:only-child {
   min-width: var(--set-short);
-}
-.setrow__control .wpm__box {
-  width: var(--set-short);
 }
 .setrow__foot {
   display: flex;
@@ -282,37 +276,34 @@
 
 /* ---------- microphone test: the button, the level as a row of round dots and a note, straight in the row ---------- */
 .mictest {
+  /* the button's height: the dots and a one-line note are on its middle line */
+  --mictest-line: 28px;
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   flex-wrap: wrap;
   gap: 10px 16px;
-  /* room for a two-line note, so starting the test doesn't move the rows below */
-  min-height: 36px;
-  /* and, below, for the meter's end labels, with the rows' usual room before the next hairline */
-  margin: 10px 0;
+  margin-top: 10px;
 }
 /* "Test microphone" and "Stop test" are one width, so the dots stay put */
 .mictest > .btn {
   min-width: var(--set-short);
 }
-/* The dots are on the button's middle line, with their two ends named underneath like a chart's scale, so the
-   row reads as a meter and not a divider. The labels take no width from the note. */
+/* The dots' two ends are named underneath like a chart's scale, so the row reads as a meter and not a divider.
+   The labels end where a two-line note does, so starting the test doesn't move the rows below. */
 .mictest__scale {
-  position: relative;
+  display: grid;
+  grid-template-columns: 1fr auto;
+  row-gap: 5px;
+  padding-top: calc((var(--mictest-line) - 6px) / 2);
 }
 .mictest__end {
-  position: absolute;
-  top: calc(100% + 5px);
-  left: 0;
+  grid-row: 2;
   font-size: 11.5px;
   line-height: 14px;
   color: var(--text-3);
 }
-.mictest__end--loud {
-  left: auto;
-  right: 0;
-}
 .mictest__meter {
+  grid-area: 1 / 1 / 2 / -1;
   display: flex;
   align-items: center;
   gap: 3px;
@@ -332,10 +323,13 @@
   background: var(--warn);
 }
 .mictest__note {
+  display: flex;
+  align-items: center;
   flex: 1;
   min-width: 190px;
+  min-height: var(--mictest-line);
   font-size: 12.5px;
-  line-height: 1.45;
+  line-height: 18px;
   text-wrap: pretty;
   color: var(--text-2);
 }
@@ -354,6 +348,8 @@
   display: inline-flex;
   align-items: center;
   gap: 5px;
+  /* three digits and the unit, with a little room to spare */
+  width: 96px;
   height: 34px;
   padding: 0 14px;
   border-radius: var(--r-full);
@@ -573,7 +569,17 @@
   color: var(--text-2);
 }
 
-/* ---------- the 960 × 640 window: the index becomes one row above the panels, as wide as they are ---------- */
+/* Between the two layouts the panel is at its narrowest, and the microphone note goes under the button: plain
+   text there, with the rows' usual room below. */
+@container main (min-width: 821px) and (max-width: 887px) {
+  .mictest__note {
+    flex-basis: 100%;
+    min-height: 0;
+  }
+}
+
+/* ---------- the 960 × 640 window: the index becomes two compact rows above the panels, every section in view.
+   A row whose labels outgrow the width wraps, so nothing is ever cut off. ---------- */
 @container main (max-width: 820px) {
   .settings {
     --set-wide: 240px;
@@ -581,81 +587,19 @@
     gap: 14px;
   }
   .settings-index {
-    position: relative;
-    top: 0;
+    position: static;
+    gap: 4px;
     padding-top: 0;
-    /* how the row's ends look: --before and --after are each fade's width, --cut-* the part under an arrow */
-    --before: 0px;
-    --after: 0px;
-    --cut-before: 0px;
-    --cut-after: 0px;
-  }
-  .settings-index.has-before {
-    --before: 28px;
-  }
-  .settings-index.has-after {
-    --after: 28px;
   }
   .settings-index__row {
-    --ends: linear-gradient(
-      to right,
-      rgba(0, 0, 0, 0) var(--cut-before),
-      #000 calc(var(--cut-before) + var(--before)),
-      #000 calc(100% - var(--cut-after) - var(--after)),
-      rgba(0, 0, 0, 0) calc(100% - var(--cut-after))
-    );
-    flex-direction: row;
-    overflow-x: auto;
-    overflow-y: hidden;
-    overscroll-behavior-x: contain;
-    -webkit-mask-image: var(--ends);
-    mask-image: var(--ends);
+    flex-flow: row wrap;
+    gap: 4px;
   }
-  .settings-index__row::-webkit-scrollbar {
-    display: none;
-  }
-  /* The current item is its fill alone: no ring, and no shadow for the row to cut off. */
-  .settings-index__item.is-current,
-  :root[data-theme="light"] .settings-index__item.is-current {
-    box-shadow: none;
+  .settings-index__item {
+    height: 28px;
   }
   .choice .tabs__tab {
     padding: 0 8px;
-  }
-}
-
-/* With a mouse over the row, an arrow at each end that has more. */
-@media (hover: hover) {
-  @container main (max-width: 820px) {
-    .settings-index.has-before:hover {
-      --cut-before: 22px;
-    }
-    .settings-index.has-after:hover {
-      --cut-after: 22px;
-    }
-    .settings-index.has-before:hover .settings-index__more--before,
-    .settings-index.has-after:hover .settings-index__more--after {
-      display: flex;
-    }
-    .settings-index__more {
-      position: absolute;
-      top: 0;
-      bottom: 0;
-      align-items: center;
-      width: 22px;
-      color: var(--text-2);
-      cursor: pointer;
-    }
-    .settings-index__more:hover {
-      color: var(--text-1);
-    }
-    .settings-index__more--before {
-      left: 0;
-    }
-    .settings-index__more--after {
-      right: 0;
-      justify-content: flex-end;
-    }
   }
 }
 

@@ -268,78 +268,55 @@ await page.locator(".main-scroll").evaluate((el) => {
 });
 await wait(300);
 check("scrolled to Dictation, the index marks Dictation", (await markedSection()) === "Dictation");
-// At 960 the index is one row that scrolls sideways (hill climb, pass 2 round 3).
-await page.setViewportSize({ width: 960, height: 640 });
-await page.locator(".main-scroll").evaluate((el) => el.scrollTo({ top: 0 }));
-await wait(700);
-const indexRow = () =>
+// Beside the panels the index is one column. Narrower, it's two rows above them, with every section in view
+// (hill climb, pass 2 round 4).
+const indexShape = () =>
   page.evaluate(() => {
-    const row = document.querySelector(".settings-index__row");
-    const view = row.getBoundingClientRect();
-    const items = [...row.children].map((b) => ({ name: b.textContent, box: b.getBoundingClientRect() }));
+    const buttons = [...document.querySelectorAll(".settings-index__item")];
+    const items = buttons.map((b) => b.getBoundingClientRect());
     const panel = document.querySelector(".setgroup").getBoundingClientRect();
+    const rows = [...new Set(items.map((b) => b.top))].map((top) => items.filter((b) => b.top === top));
+    const gaps = rows.flatMap((row) => row.slice(1).map((b, n) => Math.round((b.left - row[n].right) * 10) / 10));
     return {
-      oneRow: new Set(items.map((i) => i.box.top)).size === 1,
-      flush: Math.abs(view.left - panel.left) < 1 && Math.abs(view.right - panel.right) < 1,
-      noBar: row.offsetHeight === row.clientHeight,
-      shown: items.filter((i) => i.box.left >= view.left - 1 && i.box.right <= view.right + 1).map((i) => i.name),
-      more: document.querySelector(".settings-index").className.match(/has-\w+/g) ?? [],
-      pageTop: document.querySelector(".main-scroll").scrollTop,
+      rows: rows.map((row) => row.length).join(),
+      gaps: [...new Set(gaps)].join(),
+      flush: rows.every((row) => Math.abs(row[0].left - panel.left) < 1),
+      above: items.every((b) => b.right <= panel.right + 1 && b.bottom <= panel.top),
+      labelsFit: buttons.every((b) => b.scrollWidth <= b.clientWidth),
     };
   });
-const rowStart = await indexRow();
-check(
-  "960: the Settings index is one row as wide as the panels, with no scroll bar and a fade where it goes on",
-  rowStart.oneRow && rowStart.flush && rowStart.noBar && rowStart.shown.includes("Appearance") && !rowStart.shown.includes("Updates") && rowStart.more.join() === "has-after",
-  JSON.stringify(rowStart),
-);
-await page.locator(".settings-index__row").hover();
-await page.locator(".settings-index__more--after").click();
-await wait(700);
-const rowArrow = await indexRow();
-check(
-  "960: the row's arrow brings the last items in with a plain mouse, without moving the page",
-  rowArrow.shown.includes("Updates") && rowArrow.more.join() === "has-before" && rowArrow.pageTop === 0,
-  JSON.stringify(rowArrow),
-);
-await page.locator(".settings-index__more--before").click();
-await wait(700);
+await page.locator(".main-scroll").evaluate((el) => el.scrollTo({ top: 0 }));
+for (const width of [960, 1000, 1040, 1080, 1120, 1160, 1200]) {
+  await page.setViewportSize({ width, height: 640 });
+  await wait(250);
+  const shape = await indexShape();
+  const twoRows = shape.rows === "5,4" && shape.gaps === "4" && shape.flush && shape.above;
+  const column = width > 1000 && shape.rows === "1,1,1,1,1,1,1,1,1";
+  check(`${width}: the Settings index shows all nine sections, in two even rows flush with the panels or one column`, shape.labelsFit && (twoRows || column), JSON.stringify(shape));
+}
+await page.setViewportSize({ width: 960, height: 640 });
+await wait(250);
 await page.locator(".settings-index").getByRole("button", { name: "Appearance" }).focus();
 const tabbed = ["Appearance"];
 for (let i = 0; i < 8; i++) {
   await page.keyboard.press("Tab");
   tabbed.push(await page.evaluate(() => document.activeElement.textContent));
 }
-await wait(700);
-const rowTabbed = await indexRow();
 await page.keyboard.press("Tab");
 check(
-  "960: Tab goes through all nine sections in order, scrolls the last one in, then moves on to the theme choice",
+  "960: Tab goes through all nine sections in order, then moves on to the theme choice",
   tabbed.join() === "Appearance,Microphone,Dictation,Learning,AI clean-up,Meeting notes,Speech engine,History,Updates" &&
-    rowTabbed.shown.includes("Updates") &&
     (await page.evaluate(() => document.activeElement.dataset.themeOpt)) === "dark",
   tabbed.join(),
 );
-await page.locator(".settings-index__row").evaluate((el) => el.scrollTo({ left: 0 }));
-await wait(200);
-{
-  // press on the visible sliver of the item cut off at the row's end
-  const at = await page.evaluate(() => {
-    const view = document.querySelector(".settings-index__row").getBoundingClientRect();
-    const cut = [...document.querySelectorAll(".settings-index__item")].find((b) => b.getBoundingClientRect().right > view.right + 1).getBoundingClientRect();
-    return { x: cut.left + 8, y: cut.top + cut.height / 2 };
-  });
-  await page.mouse.click(at.x, at.y, { delay: 120 });
-  await wait(900);
-  const picked = await markedSection();
-  const rowPicked = await indexRow();
-  check("960: clicking a partly hidden section opens it and scrolls it fully into the row", picked === "History" && rowPicked.shown.includes("History"), `${picked} ${JSON.stringify(rowPicked)}`);
-}
+await page.locator(".settings-index").getByRole("button", { name: "Updates" }).click();
+await wait(900);
+check("960: picking Updates marks it", (await markedSection()) === "Updates");
 await page.locator(".main-scroll").evaluate((el) => el.scrollTo({ top: 0 }));
 await page.mouse.move(700, 400);
 await page.mouse.wheel(0, 1);
 await wait(900);
-check("960: back at the top, Appearance is marked and scrolled into the row", (await markedSection()) === "Appearance" && (await indexRow()).shown.includes("Appearance"));
+check("960: back at the top, the index marks Appearance", (await markedSection()) === "Appearance");
 await page.setViewportSize({ width: 1200, height: 800 });
 await wait(200);
 // Window frame (C2, ticket 04): nav counts, the theme switch that never scrolls away, the Mac top strip
