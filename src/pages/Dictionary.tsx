@@ -1,5 +1,7 @@
-// Dictionary: Words (teal), Replacements (violet) and Learned (amber) with semantic tinted lists,
-// inline add forms, toggle switches, candidate promotion, Undo and Delete.
+// Dictionary in C2: a page header, then one panel. The panel's head holds the Words / Replacements / Learned
+// tabs; under it sit that tab's add form (Learned has a short note instead) and its list. Words is an A-to-Z
+// index in columns; Replacements and Learned share one column grid, so "heard → written" lines up down the
+// list and under the add form's two fields. Typing something that's already there highlights its row.
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
 import type { DictionaryEntry, EntrySource, EntryStatus } from "../lib/types";
 import { dictionaryAddReplacement, dictionaryAddTerm, dictionaryDelete, dictionaryList, dictionarySetStatus } from "../lib/api";
@@ -8,6 +10,10 @@ import { Tabs } from "../components/Tabs";
 import { Button, IconButton } from "../components/Button";
 import { Toggle } from "../components/Toggle";
 import { EmptyState, LoadError } from "../components/Empty";
+import { PageHeader } from "../components/PageHeader";
+import { Panel } from "../components/Panel";
+import { RowList } from "../components/ListRow";
+import { Chip } from "../components/Chip";
 import { useToast } from "../components/Toast";
 import { ArrowLeftRight, ArrowRight, BookA, Check, Plus, RotateCcw, Sparkles, Trash2, Undo2 } from "../components/Icon";
 
@@ -57,13 +63,28 @@ function learnedRows(entries: DictionaryEntry[]): LearnedRow[] {
 
 // ---------------------------------------------------------------- add forms
 
-function AddWord({ existing, onAdd }: { existing: DictionaryEntry[]; onAdd: (word: string) => Promise<void> }) {
+/** Tells the page which row in this tab's list the typed text already matches (null for none), so it can
+ *  highlight it. Learned entries live in another tab, so they never count. Clears on unmount (tab switch). */
+function useReportMatch(match: DictionaryEntry | undefined, onMatch: (id: number | null) => void) {
+  const id = match && !isLearned(match) ? match.id : null;
+  useEffect(() => onMatch(id), [id, onMatch]);
+  useEffect(() => () => onMatch(null), [onMatch]);
+}
+
+type AddProps<T extends unknown[]> = {
+  existing: DictionaryEntry[];
+  onAdd: (...args: T) => Promise<void>;
+  onMatch: (id: number | null) => void;
+};
+
+function AddWord({ existing, onAdd, onMatch }: AddProps<[word: string]>) {
   const [word, setWord] = useState("");
   const [busy, setBusy] = useState(false);
   const w = word.trim();
   const match = w === "" ? undefined : existing.find((e) => e.kind === "term" && lower(e.toText) === lower(w));
   const dupe = match !== undefined;
   const dupeText = !match ? "" : isLearned(match) ? "Wren has already learned that one. It's under Learned." : "That one is already in your words.";
+  useReportMatch(match, onMatch);
 
   async function submit(e: FormEvent) {
     e.preventDefault();
@@ -78,25 +99,23 @@ function AddWord({ existing, onAdd }: { existing: DictionaryEntry[]; onAdd: (wor
   }
 
   return (
-    <form className="addbar" onSubmit={submit}>
-      <div className="addbar__fields">
-        <label className="field field--grow">
-          <span className="field__label">Word or name</span>
-          <input
-            className="input input--lg"
-            value={word}
-            maxLength={MAX_LEN}
-            placeholder="e.g. Siobhan, Kubernetes, WebView2"
-            spellCheck={false}
-            onChange={(e) => setWord(e.target.value)}
-            aria-invalid={dupe}
-            aria-describedby="add-word-hint"
-          />
-        </label>
-        <Button type="submit" variant="primary" icon={<Plus size={16} strokeWidth={2.2} />} disabled={!w || dupe || busy}>
-          Add word
-        </Button>
-      </div>
+    <form className="addbar addbar--word dict-grid" onSubmit={submit}>
+      <label className="field">
+        <span className="field__label">Word or name</span>
+        <input
+          className="input addbar__input"
+          value={word}
+          maxLength={MAX_LEN}
+          placeholder="e.g. Siobhan, Kubernetes, WebView2"
+          spellCheck={false}
+          onChange={(e) => setWord(e.target.value)}
+          aria-invalid={dupe}
+          aria-describedby="add-word-hint"
+        />
+      </label>
+      <Button type="submit" variant="primary" className="addbar__submit" icon={<Plus size={15} strokeWidth={2} />} disabled={!w || dupe || busy}>
+        Add word
+      </Button>
       <p id="add-word-hint" className={`addbar__hint ${dupe ? "is-warn" : ""}`}>
         {dupe ? dupeText : "Give Wren the spellings of names and terms you use often."}
       </p>
@@ -104,7 +123,7 @@ function AddWord({ existing, onAdd }: { existing: DictionaryEntry[]; onAdd: (wor
   );
 }
 
-function AddReplacement({ existing, onAdd }: { existing: DictionaryEntry[]; onAdd: (from: string, to: string) => Promise<void> }) {
+function AddReplacement({ existing, onAdd, onMatch }: AddProps<[from: string, to: string]>) {
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
   const [busy, setBusy] = useState(false);
@@ -122,6 +141,7 @@ function AddReplacement({ existing, onAdd }: { existing: DictionaryEntry[]; onAd
         ? `Wren has already learned “${match.fromText}” → “${match.toText}”. It's under Learned.`
         : `There's already a replacement for “${match.fromText}”, just below.`
       : "Whole words only, and it keeps your capitals at the start of a sentence.";
+  useReportMatch(match, onMatch);
 
   async function submit(e: FormEvent) {
     e.preventDefault();
@@ -138,40 +158,38 @@ function AddReplacement({ existing, onAdd }: { existing: DictionaryEntry[]; onAd
   }
 
   return (
-    <form className="addbar" onSubmit={submit}>
-      <div className="addbar__fields">
-        <label className="field field--grow">
-          <span className="field__label">When Wren hears</span>
-          <input
-            ref={fromRef}
-            className="input input--lg"
-            value={from}
-            maxLength={MAX_LEN}
-            placeholder="e.g. pie test"
-            spellCheck={false}
-            onChange={(e) => setFrom(e.target.value)}
-            aria-invalid={dupe || same}
-            aria-describedby="add-rep-hint"
-          />
-        </label>
-        <ArrowRight className="addbar__arrow" size={18} strokeWidth={2} aria-hidden="true" />
-        <label className="field field--grow">
-          <span className="field__label">Write</span>
-          <input
-            className="input input--lg"
-            value={to}
-            maxLength={MAX_LEN}
-            placeholder="e.g. pytest"
-            spellCheck={false}
-            onChange={(e) => setTo(e.target.value)}
-            aria-invalid={same}
-            aria-describedby="add-rep-hint"
-          />
-        </label>
-        <Button type="submit" variant="primary" icon={<Plus size={16} strokeWidth={2.2} />} disabled={!f || !t || same || dupe || busy}>
-          Add
-        </Button>
-      </div>
+    <form className="addbar addbar--pair dict-grid" onSubmit={submit}>
+      <label className="field">
+        <span className="field__label">When Wren hears</span>
+        <input
+          ref={fromRef}
+          className="input addbar__input"
+          value={from}
+          maxLength={MAX_LEN}
+          placeholder="e.g. pie test"
+          spellCheck={false}
+          onChange={(e) => setFrom(e.target.value)}
+          aria-invalid={dupe || same}
+          aria-describedby="add-rep-hint"
+        />
+      </label>
+      <ArrowRight className="addbar__arrow" size={15} strokeWidth={1.8} aria-hidden="true" />
+      <label className="field">
+        <span className="field__label">Write</span>
+        <input
+          className="input addbar__input"
+          value={to}
+          maxLength={MAX_LEN}
+          placeholder="e.g. pytest"
+          spellCheck={false}
+          onChange={(e) => setTo(e.target.value)}
+          aria-invalid={same}
+          aria-describedby="add-rep-hint"
+        />
+      </label>
+      <Button type="submit" variant="primary" className="addbar__submit" icon={<Plus size={15} strokeWidth={2} />} disabled={!f || !t || same || dupe || busy}>
+        Add
+      </Button>
       <p id="add-rep-hint" className={`addbar__hint ${same || dupe ? "is-warn" : ""}`}>
         {hint}
       </p>
@@ -189,34 +207,71 @@ function DeleteButton({ onDelete, label }: { onDelete: () => void; label: string
     return () => window.clearTimeout(t);
   }, [confirm]);
   return confirm ? (
-    <button type="button" className="tcard__confirm" onClick={onDelete}>
+    <button type="button" className="tcard__confirm dict-confirm" onClick={onDelete}>
       Delete?
     </button>
   ) : (
-    <IconButton label={label} tone="danger" onClick={() => setConfirm(true)}>
-      <Trash2 size={15} strokeWidth={1.9} />
+    <IconButton label={label} tone="danger" className="dict-del" onClick={() => setConfirm(true)}>
+      <Trash2 size={15} strokeWidth={1.7} />
     </IconButton>
   );
 }
 
-function Swap({ from, to }: { from: string; to: string }) {
+/** A Replacements or Learned row on the shared column grid: heard → written, a meta column, the actions.
+ *  A learned word has nothing heard, so the word takes the whole first stretch. `sub` is a second line. */
+function PairRow({
+  entry,
+  meta,
+  actions,
+  sub,
+  muted,
+  match,
+}: {
+  entry: DictionaryEntry;
+  meta: ReactNode;
+  actions: ReactNode;
+  sub?: ReactNode;
+  muted?: boolean;
+  match?: boolean;
+}) {
   return (
-    <span className="swap">
-      <span className="swap__from">{from}</span>
-      <ArrowRight className="swap__arrow" size={15} strokeWidth={2} aria-hidden="true" />
-      <span className="swap__to">{to}</span>
-    </span>
+    <div className={`drow dict-grid ${sub ? "drow--sub" : ""} ${muted ? "is-muted" : ""} ${match ? "is-match" : ""}`}>
+      {entry.kind === "replacement" ? (
+        <>
+          <span className="drow__from">{entry.fromText}</span>
+          <ArrowRight className="drow__arrow" size={15} strokeWidth={1.8} aria-hidden="true" />
+          <span className="drow__to">
+            <span className="sr-only">becomes </span>
+            {entry.toText}
+          </span>
+        </>
+      ) : (
+        <span className="drow__to drow__to--word">{entry.toText}</span>
+      )}
+      {sub && <span className="drow__sub">{sub}</span>}
+      {/* With no meta (a suggestion, or one that's undone), the actions may use its column too. */}
+      {meta ? <span className="drow__meta num">{meta}</span> : null}
+      <span className={`drow__actions ${meta ? "" : "drow__actions--wide"}`}>{actions}</span>
+    </div>
   );
 }
 
-function Row({ icon, children, muted, className = "" }: { icon: ReactNode; children: ReactNode; muted?: boolean; className?: string }) {
+/** The quiet second line of a learned row: plain parts joined with dots, then any chips. */
+function SubLine({ parts, chips }: { parts: string[]; chips: ReactNode[] }) {
   return (
-    <li className={`drow ${muted ? "is-muted" : ""} ${className}`}>
-      <span className="tinted-icon" aria-hidden="true">
-        {icon}
-      </span>
-      {children}
-    </li>
+    <>
+      {parts.map((p, i) => (
+        <span key={p} className="drow__part">
+          {i > 0 && (
+            <span className="drow__sep" aria-hidden="true">
+              ·
+            </span>
+          )}
+          {p}
+        </span>
+      ))}
+      {chips}
+    </>
   );
 }
 
@@ -225,6 +280,8 @@ function Row({ icon, children, muted, className = "" }: { icon: ReactNode; child
 export default function Dictionary() {
   const [entries, setEntries] = useState<DictionaryEntry[] | null>(null);
   const [tab, setTabState] = useState<TabId>(savedTab);
+  /** The row the add form's text already matches, highlighted in the list. */
+  const [matchId, setMatchId] = useState<number | null>(null);
   const toast = useToast();
 
   const setTab = (t: TabId) => {
@@ -381,139 +438,173 @@ export default function Dictionary() {
     }
   }
 
+  const loaded = entries !== null;
+  // Like the sidebar's counts: none before the list loads, and none for an empty list.
+  const count = (n: number) => (loaded && n > 0 ? n : undefined);
   const tabs = [
-    { id: "words" as const, label: "Words", count: words.length, icon: <BookA size={14} strokeWidth={2} /> },
-    { id: "replacements" as const, label: "Replacements", count: replacements.length, icon: <ArrowLeftRight size={14} strokeWidth={2} /> },
-    { id: "learned" as const, label: "Learned", count: learned.length, icon: <Sparkles size={14} strokeWidth={2} /> },
+    { id: "words" as const, label: "Words", count: count(words.length), icon: <BookA size={14} strokeWidth={1.8} /> },
+    { id: "replacements" as const, label: "Replacements", count: count(replacements.length), icon: <ArrowLeftRight size={14} strokeWidth={1.8} /> },
+    { id: "learned" as const, label: "Learned", count: count(learned.length), icon: <Sparkles size={14} strokeWidth={1.8} /> },
   ];
+  const shown = { words: words.length, replacements: replacements.length, learned: learned.length }[tab];
+  const order = tab === "learned" ? "Newest first" : "A to Z";
+
+  function body(): ReactNode {
+    if (tab === "words")
+      return (
+        <>
+          <AddWord existing={all} onAdd={addWord} onMatch={setMatchId} />
+          {words.length === 0 ? (
+            <EmptyState plain icon={<BookA size={20} strokeWidth={1.6} />} title="No words yet">
+              Add names, product names and jargon you say often. Wren will listen out for them and spell them your way.
+            </EmptyState>
+          ) : (
+            <ul className="dict-words" aria-label="Words">
+              {words.map((w) => (
+                <li
+                  key={w.id}
+                  className={`wordchip ${w.status === "disabled" ? "is-muted" : ""} ${w.id === matchId ? "is-match" : ""}`}
+                  title={usedLabel(w.hits)}
+                >
+                  <span className="wordchip__text">{w.toText}</span>
+                  <span className="wordchip__meta num">{w.hits > 0 ? usedLabel(w.hits) : "New"}</span>
+                  <IconButton label={`Remove ${w.toText}`} tone="danger" className="dict-del" onClick={() => void removeWord(w)}>
+                    <Trash2 size={15} strokeWidth={1.7} />
+                  </IconButton>
+                </li>
+              ))}
+            </ul>
+          )}
+        </>
+      );
+
+    if (tab === "replacements")
+      return (
+        <>
+          <AddReplacement existing={all} onAdd={addReplacement} onMatch={setMatchId} />
+          {replacements.length === 0 ? (
+            <EmptyState plain icon={<ArrowLeftRight size={20} strokeWidth={1.6} />} title="No replacements yet">
+              When Wren hears one thing and you want another, add it above. For example{" "}
+              <span className="dict-example">
+                pie test
+                <ArrowRight size={13} strokeWidth={1.8} aria-hidden="true" />
+                <b>pytest</b>
+              </span>
+            </EmptyState>
+          ) : (
+            <RowList label="Replacements" className="dict-rows">
+              {replacements.map((r) => (
+                <PairRow
+                  key={r.id}
+                  entry={r}
+                  muted={r.status === "disabled"}
+                  match={r.id === matchId}
+                  meta={r.status === "disabled" ? "Off" : usedLabel(r.hits)}
+                  actions={
+                    <>
+                      <Toggle checked={r.status !== "disabled"} onChange={(on) => void setOn(r, on)} label={`Use ${r.fromText} → ${r.toText}`} />
+                      <DeleteButton label={`Delete ${r.fromText} → ${r.toText}`} onDelete={() => void removeReplacement(r)} />
+                    </>
+                  }
+                />
+              ))}
+            </RowList>
+          )}
+        </>
+      );
+
+    // With nothing learned yet the empty state explains it all, so the note only sits above a list.
+    return (
+      <>
+        {learned.length > 0 && (
+          <p className="dict-intro">
+            Wren learns when you fix a word in History, and when you correct a word right after it pastes.
+            <br />
+            <b>Undo</b> stops it for good. <b>Delete</b> lets Wren learn it again.
+          </p>
+        )}
+        {learned.length === 0 ? (
+          <EmptyState plain icon={<Sparkles size={20} strokeWidth={1.6} />} title="Nothing learned yet">
+            Fix a word in History, or correct one straight after Wren pastes it, and it will show up here.
+          </EmptyState>
+        ) : (
+          <RowList label="Learned" className="dict-rows">
+            {learned.map((row) => {
+              const e = row.main;
+              const off = e.status === "disabled";
+              const waiting = e.status === "candidate";
+              const parts = [
+                e.source === "learnedHistory" ? "Fixed in History" : "From your edit",
+                ...(e.kind === "term" ? ["Word"] : []),
+                ...(row.term && e.kind === "replacement" ? ["Added to Words too"] : []),
+              ];
+              const chips = [
+                waiting && (
+                  <Chip key="waiting" tone="accent">
+                    Seen once · needs one more
+                  </Chip>
+                ),
+                off && <Chip key="off">Undone</Chip>,
+              ].filter(Boolean);
+              return (
+                <PairRow
+                  key={e.id}
+                  entry={e}
+                  muted={off}
+                  sub={<SubLine parts={parts} chips={chips} />}
+                  meta={waiting || off ? "" : usedLabel(e.hits)}
+                  actions={
+                    <>
+                      {off ? (
+                        <Button size="sm" variant="quiet" icon={<RotateCcw size={14} strokeWidth={1.9} />} onClick={() => void setLearned(row, "active")}>
+                          Turn back on
+                        </Button>
+                      ) : waiting ? (
+                        <>
+                          <Button size="sm" variant="secondary" icon={<Check size={14} strokeWidth={2} />} onClick={() => void setLearned(row, "active")}>
+                            Keep
+                          </Button>
+                          <Button size="sm" variant="quiet" icon={<Undo2 size={14} strokeWidth={1.9} />} onClick={() => void setLearned(row, "disabled")}>
+                            Undo
+                          </Button>
+                        </>
+                      ) : (
+                        <Button size="sm" variant="quiet" icon={<Undo2 size={14} strokeWidth={1.9} />} onClick={() => void setLearned(row, "disabled")}>
+                          Undo
+                        </Button>
+                      )}
+                      <DeleteButton
+                        label={e.kind === "replacement" ? `Delete ${e.fromText} → ${e.toText}` : `Delete ${e.toText}`}
+                        onDelete={() => void removeLearned(row)}
+                      />
+                    </>
+                  }
+                />
+              );
+            })}
+          </RowList>
+        )}
+      </>
+    );
+  }
 
   return (
     <div className="page page--dictionary">
-      <header className="page-head">
-        <div>
-          <h1 className="page__title">Dictionary</h1>
-          <p className="page__lede">Keep the names, phrases and spellings you use. Wren learns from your fixes too.</p>
-        </div>
-      </header>
+      <PageHeader title="Dictionary" description="Keep the names, phrases and spellings you use. Wren learns from your fixes too." />
 
-      <div className="dictionary-content" data-tab={tab}>
-        <Tabs items={tabs} value={tab} onChange={setTab} label="Dictionary lists" idPrefix="dict" />
-
-        <div className="tabpanel" role="tabpanel" id={`dict-panel-${tab}`} aria-labelledby={`dict-tab-${tab}`} key={tab}>
-          {entries === null ? (
-            failed ? <LoadError compact what="your dictionary" onRetry={() => void load()} /> : null
-          ) : tab === "words" ? (
-            <>
-              <AddWord existing={all} onAdd={addWord} />
-              {words.length === 0 ? (
-                <EmptyState compact icon={<BookA size={20} strokeWidth={2} />} title="No words yet">
-                  Add names, product names and jargon you say often. Wren will listen out for them and spell them your way.
-                </EmptyState>
-              ) : (
-                <ul className="dict-list" aria-label="Words">
-                  {words.map((w) => (
-                    <li key={w.id} className={`wordchip ${w.status === "disabled" ? "is-muted" : ""}`} title={usedLabel(w.hits)}>
-                      <span className="tinted-icon" aria-hidden="true">
-                        <BookA size={15} strokeWidth={2} />
-                      </span>
-                      <div className="wordchip__body">
-                        <span className="wordchip__text">{w.toText}</span>
-                        <span className="wordchip__meta num">{w.hits > 0 ? usedLabel(w.hits) : "New"}</span>
-                      </div>
-                      <IconButton label={`Remove ${w.toText}`} tone="danger" onClick={() => void removeWord(w)}>
-                        <Trash2 size={15} strokeWidth={1.9} />
-                      </IconButton>
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </>
-          ) : tab === "replacements" ? (
-            <>
-              <AddReplacement existing={all} onAdd={addReplacement} />
-              {replacements.length === 0 ? (
-                <EmptyState compact icon={<ArrowLeftRight size={20} strokeWidth={2} />} title="No replacements yet">
-                  When Wren hears one thing and you want another, add it here. For example “pie test” → “pytest”.
-                </EmptyState>
-              ) : (
-                <ul className="dlist" aria-label="Replacements">
-                  {replacements.map((r) => (
-                    <Row key={r.id} icon={<ArrowLeftRight size={15} strokeWidth={2} />} muted={r.status === "disabled"}>
-                      <div className="drow__main">
-                        <Swap from={r.fromText ?? ""} to={r.toText} />
-                      </div>
-                      <span className="drow__meta num">{r.status === "disabled" ? "Off" : usedLabel(r.hits)}</span>
-                      <div className="drow__actions">
-                        <Toggle checked={r.status !== "disabled"} onChange={(on) => void setOn(r, on)} label={`Use ${r.fromText} → ${r.toText}`} />
-                        <DeleteButton label={`Delete ${r.fromText} → ${r.toText}`} onDelete={() => void removeReplacement(r)} />
-                      </div>
-                    </Row>
-                  ))}
-                </ul>
-              )}
-            </>
-          ) : (
-            <>
-              <p className="tab-intro">
-                Wren learns when you fix a word in History, and when you correct a word right after it pastes. Undo stops it
-                for good; Delete lets Wren learn it again.
-              </p>
-              {learned.length === 0 ? (
-                <EmptyState compact icon={<Sparkles size={20} strokeWidth={2} />} title="Nothing learned yet">
-                  Fix a word in History, or correct one straight after Wren pastes it, and it will show up here.
-                </EmptyState>
-              ) : (
-                <ul className="dlist dlist--learned" aria-label="Learned">
-                  {learned.map((row) => {
-                    const e = row.main;
-                    const off = e.status === "disabled";
-                    const waiting = e.status === "candidate";
-                    return (
-                      <Row key={e.id} icon={<Sparkles size={15} strokeWidth={2} />} muted={off}>
-                        <div className="drow__main">
-                          {e.kind === "replacement" ? <Swap from={e.fromText ?? ""} to={e.toText} /> : <span className="swap swap__to">{e.toText}</span>}
-                          <div className="drow__tags">
-                            <span className="chip chip--plain">{e.source === "learnedHistory" ? "Fixed in History" : "From your edit"}</span>
-                            {e.kind === "term" && <span className="chip chip--plain">Word</span>}
-                            {row.term && e.kind === "replacement" && <span className="chip chip--plain">Added to Words too</span>}
-                            {waiting && <span className="chip chip--quiet">Seen once · needs one more</span>}
-                            {off && <span className="chip chip--plain">Undone</span>}
-                          </div>
-                        </div>
-                        <span className="drow__meta num">{waiting || off ? "" : usedLabel(e.hits)}</span>
-                        <div className="drow__actions">
-                          {off ? (
-                            <Button size="sm" variant="ghost" icon={<RotateCcw size={14} strokeWidth={2.2} />} onClick={() => void setLearned(row, "active")}>
-                              Turn back on
-                            </Button>
-                          ) : waiting ? (
-                            <>
-                              <Button size="sm" variant="secondary" icon={<Check size={14} strokeWidth={2.4} />} onClick={() => void setLearned(row, "active")}>
-                                Keep
-                              </Button>
-                              <Button size="sm" variant="ghost" icon={<Undo2 size={14} strokeWidth={2.2} />} onClick={() => void setLearned(row, "disabled")}>
-                                Undo
-                              </Button>
-                            </>
-                          ) : (
-                            <Button size="sm" variant="ghost" icon={<Undo2 size={14} strokeWidth={2.2} />} onClick={() => void setLearned(row, "disabled")}>
-                              Undo
-                            </Button>
-                          )}
-                          <DeleteButton
-                            label={e.kind === "replacement" ? `Delete ${e.fromText} → ${e.toText}` : `Delete ${e.toText}`}
-                            onDelete={() => void removeLearned(row)}
-                          />
-                        </div>
-                      </Row>
-                    );
-                  })}
-                </ul>
-              )}
-            </>
-          )}
-        </div>
-      </div>
+      {failed && !loaded ? (
+        <LoadError what="your dictionary" onRetry={() => void load()} />
+      ) : (
+        <Panel as="div" className="dict-panel">
+          <div className="panel__head dict-panel__head">
+            <Tabs items={tabs} value={tab} onChange={setTab} label="Dictionary lists" idPrefix="dict" />
+            {loaded && shown > 0 && <span className="panel__note">{order}</span>}
+          </div>
+          <div className="dict-tabpanel" data-tab={tab} role="tabpanel" id={`dict-panel-${tab}`} aria-labelledby={`dict-tab-${tab}`} key={tab}>
+            {loaded && body()}
+          </div>
+        </Panel>
+      )}
     </div>
   );
 }
