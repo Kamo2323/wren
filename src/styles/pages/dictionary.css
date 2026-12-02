@@ -1,7 +1,8 @@
 /* Dictionary (C2): the page header, then one panel. Its head holds the tabs and the list's order; under it
    sit the tab's add form (Learned: a short note), a hairline, and the list. Words is an A-to-Z index in
    columns. Replacements and Learned rows share one column grid (`.dict-grid`) with the add form above them,
-   so heard → written lines up from the two fields down the whole list. */
+   so heard → written lines up from the two fields down the whole list. On every tab the form, the hairlines
+   and the last thing in each row end at the panel's 20 px edge. */
 
 .page--dictionary {
   display: flex;
@@ -17,47 +18,56 @@
 
 /* A tab switch is a short fade (nothing moves with reduced motion; see components.css). */
 .dict-tabpanel {
+  container: dict / inline-size;
   animation: page-in 160ms var(--ease-out-far) both;
 }
 
-/* The shared column grid: heard, arrow, written, the meta column, the actions. The actions column is wide
-   enough for the delete confirm ("Delete?") beside the toggle, or beside Undo, so it never covers the meta. */
+/* The shared column grid: heard, arrow, written, then the right end (the count and the actions). The end is wide
+   enough for the count to slide left of the delete confirm ("Delete?"), so nothing ever covers anything. */
 .dict-tabpanel {
-  --dict-meta: 104px;
-  --dict-act: 112px;
-}
-.dict-tabpanel[data-tab="learned"] {
-  --dict-act: 148px;
+  --dict-end: 232px;
 }
 .dict-grid {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 16px minmax(0, 1fr) var(--dict-meta) var(--dict-act);
+  grid-template-columns: minmax(0, 1fr) 16px minmax(0, 1fr) var(--dict-end);
   column-gap: 12px;
 }
 
 /* ---------- add form ---------- */
 .addbar,
 .dict-intro {
-  margin: 0 20px;
-  padding: 6px 0 18px;
-  border-bottom: 1px solid var(--line);
+  margin: 0 var(--panel-x);
+  padding: 2px 0 16px;
+  border-bottom: 1px solid var(--row-line);
 }
 .addbar {
   align-items: end;
 }
-.addbar--word .field {
-  grid-column: 1 / 4;
+.addbar__top {
+  display: flex;
+  align-items: baseline;
+  gap: 4px 10px;
+  margin-bottom: 8px;
 }
-.addbar--pair .field:first-child {
-  grid-column: 1;
+.addbar__top .field__label {
+  flex: none;
 }
-.addbar--pair .field:nth-of-type(2) {
-  grid-column: 3;
+/* The last field and the button: the field fills what's left, so the button ends at the panel's edge. */
+.addbar__line {
+  display: flex;
+  align-items: flex-end;
+  gap: 12px;
+}
+.addbar__line .field {
+  flex: 1;
+}
+.addbar--pair .addbar__line {
+  grid-column: 3 / -1;
 }
 .field {
   display: flex;
   flex-direction: column;
-  gap: 7px;
+  gap: 8px;
   min-width: 0;
 }
 .field__label {
@@ -75,16 +85,19 @@
   color: var(--text-3);
 }
 .addbar .addbar__submit {
-  grid-column: 4 / -1;
-  justify-self: start;
+  flex: none;
   height: 34px;
 }
 .addbar__hint {
-  grid-column: 1 / -1;
-  margin-top: 9px;
+  min-width: 0;
   font-size: 12.5px;
   line-height: 1.45;
   color: var(--text-3);
+  overflow-wrap: anywhere;
+}
+.addbar--pair .addbar__hint {
+  grid-column: 1 / -1;
+  margin-top: 8px;
 }
 .addbar__hint.is-warn {
   color: var(--warn);
@@ -111,40 +124,79 @@
   color: var(--text-1);
 }
 
-/* ---------- Words: an A-to-Z index, three columns wide, two in the small window ---------- */
+/* ---------- Words: an A-to-Z index, two columns in the small window, three when there's room ---------- */
+/* Each word's own spot comes from the page (lib/wordColumns.ts): down a column, then the next. */
 .dict-words {
-  columns: 3 260px;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   column-gap: 8px;
   margin: 0;
   padding: 8px;
+  clip-path: inset(8px 0 0);
   list-style: none;
 }
 .wordchip {
-  break-inside: avoid;
+  position: relative;
+  grid-area: var(--r2) / var(--c2);
   display: flex;
   align-items: center;
-  gap: 10px;
-  min-height: 40px;
-  padding: 4px 6px 4px 12px;
+  min-height: 36px;
+  padding: 4px 12px;
   border-radius: var(--r-row);
   transition: background-color 150ms ease;
+}
+/* Home's hairline between rows. The first row's sits just above the list's rows, where the list clips it away. */
+.wordchip::before {
+  content: "";
+  position: absolute;
+  top: -1px;
+  left: 12px;
+  right: 12px;
+  height: 1px;
+  background: var(--row-line);
+  pointer-events: none;
+}
+@container dict (min-width: 800px) {
+  .dict-words {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .wordchip {
+    grid-area: var(--r3) / var(--c3);
+    min-height: 40px;
+  }
 }
 .wordchip__text {
   flex: 1;
   min-width: 0;
+  margin-right: 44px; /* a gap, plus the room the count slides into when delete shows */
   font-size: 13.5px;
   font-weight: 500;
   line-height: 1.35;
   color: var(--text-1);
   overflow-wrap: anywhere;
 }
-.wordchip__meta {
+.wordchip.is-muted .wordchip__text {
+  color: var(--text-3);
+}
+
+/* ---------- the use count, the same on all three tabs ---------- */
+.dict-count {
   flex: none;
+  display: inline-flex;
+  align-items: center;
+  transition: transform 160ms var(--ease-out-far);
+}
+.dict-uses {
   font-size: 12.5px;
   color: var(--text-3);
   white-space: nowrap;
 }
-.wordchip.is-muted .wordchip__text {
+.dict-uses__n {
+  font-size: 13.5px;
+  font-weight: 500;
+  color: var(--text-1);
+}
+.is-muted .dict-uses__n {
   color: var(--text-3);
 }
 
@@ -209,24 +261,29 @@
 .drow__sub .chip {
   margin-left: 10px;
 }
-.drow__meta {
+.drow__end {
   grid-column: 4;
-  grid-row: 1 / -1;
-  text-align: right;
-  font-size: 12.5px;
-  color: var(--text-3);
-  white-space: nowrap;
-}
-.drow__actions {
-  grid-column: 5;
   grid-row: 1 / -1;
   display: flex;
   align-items: center;
   justify-content: flex-end;
+  gap: 14px;
+}
+.drow__actions {
+  position: relative;
+  display: flex;
+  align-items: center;
   gap: 4px;
 }
-.drow__actions--wide {
-  grid-column: 4 / -1;
+/* Delete hangs off the actions' left side, so it takes no room until it shows. */
+.drow__del {
+  position: absolute;
+  right: calc(100% + 6px);
+  display: flex;
+}
+/* A quiet button has no edge of its own, so its label (not its padding) ends at the panel's edge. */
+.drow__actions > .btn--quiet:last-child {
+  margin-right: -11px;
 }
 .drow.is-muted :is(.drow__from, .drow__to) {
   color: var(--text-3);
@@ -238,6 +295,14 @@
 .drow:hover,
 .drow:has(:focus-visible) {
   background: var(--hover);
+}
+.wordchip:hover::before,
+.wordchip:hover + .wordchip::before,
+.wordchip:has(:focus-visible)::before,
+.wordchip:has(:focus-visible) + .wordchip::before,
+.wordchip.is-match::before,
+.wordchip.is-match + .wordchip::before {
+  opacity: 0;
 }
 /* The row the add form's text already matches: the accent marks "this one" */
 .wordchip.is-match,
@@ -255,7 +320,8 @@
   width: 28px;
   height: 28px;
 }
-/* Delete shows on the row under the pointer or holding focus, like the dictation rows' actions.
+/* Delete shows on the row under the pointer or holding keyboard focus, like the dictation rows' actions. It takes
+   no room at rest: the count ends at the edge and slides left of it, so the count is never covered.
    Its confirm ("Delete?") always shows. */
 .dict-del {
   opacity: 0;
@@ -265,12 +331,31 @@
     color 150ms ease,
     transform 110ms ease;
 }
-:is(.wordchip, .drow):is(:hover, :focus-within) .dict-del {
+.wordchip .dict-del {
+  position: absolute;
+  top: calc(50% - 14px);
+  right: 6px;
+}
+.dict-tabpanel .dict-confirm {
+  width: 64px;
+  margin: 0;
+  padding: 0;
+}
+:is(.wordchip, .drow):is(:hover, :has(:focus-visible)) .dict-del {
   opacity: 1;
+}
+:is(.wordchip, .drow):is(:hover, :has(:focus-visible)) .dict-count {
+  transform: translateX(-32px);
+}
+.drow:has(.dict-confirm) .dict-count {
+  transform: translateX(-66px);
 }
 @media (hover: none) {
   .dict-del {
     opacity: 1;
+  }
+  .dict-count {
+    transform: translateX(-32px);
   }
 }
 
