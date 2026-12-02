@@ -19,6 +19,7 @@ import { dotFill, dotLayout, dotReference, homeDotLayout, sparkFit, sparkHeights
 import { ditherField, ditherPixels, homeGlow, meetingGlow, setupGlow } from "../src/lib/dither.ts";
 import { GALLERY_SECTIONS, galleryPage } from "../src/lib/gallery.ts";
 import { daySummary, historyDays, rowsOnDay } from "../src/lib/history.ts";
+import { meetingMs, meetingsTotal } from "../src/lib/meetingList.ts";
 import { currentSection, engineSpecs } from "../src/lib/settingsPage.ts";
 import { LOAD_IN, LOAD_IN_BAND, LOAD_IN_COUNT, LOAD_IN_MAX_MS, bandLevel, countProgress, createLoadInGate } from "../src/lib/loadIn.ts";
 import { MAC_LIGHTS, starfieldStars } from "../src/lib/starfield.ts";
@@ -1544,6 +1545,27 @@ test("history: a day's note counts its dictations and words, or its matches whil
   assert.equal(daySummary([hRow("big", "2026-12-02T08:00:00Z", 1234)], false), "1 dictation · 1,234 words");
   assert.equal(daySummary([H_ROWS[0]], true), "1 match");
   assert.equal(daySummary(H_ROWS, true), "5 matches");
+});
+
+// ---------- Meetings list: each meeting's length and the list's total ----------
+
+const mRow = (id, minutes, status = "ended") => ({ id, status, durationMs: minutes * 60_000 });
+test("meetings: the total counts the meetings and adds up their lengths", () => {
+  assert.equal(meetingsTotal([mRow("a", 32), mRow("b", 47), mRow("c", 58), mRow("d", 24)], null), "4 meetings · 2 h 41 min");
+  assert.equal(meetingsTotal([mRow("a", 32)], null), "1 meeting · 32 min");
+  assert.equal(meetingsTotal([mRow("a", 32), mRow("b", 10, "interrupted")], null), "2 meetings · 42 min");
+});
+test("meetings: the total leaves its time out when no meeting has one", () => {
+  assert.equal(meetingsTotal([mRow("a", 0), mRow("b", 0)], null), "2 meetings");
+  assert.equal(meetingsTotal([mRow("a", 0, "recording")], null), "1 meeting");
+});
+test("meetings: the live meeting counts its time so far, never its stored length", () => {
+  const live = { id: "a", elapsedMs: 12 * 60_000 };
+  assert.equal(meetingMs(mRow("a", 500, "recording"), live), 12 * 60_000);
+  assert.equal(meetingMs(mRow("a", 500, "recording"), null), null);
+  assert.equal(meetingMs(mRow("a", 500, "paused"), null), null);
+  assert.equal(meetingsTotal([mRow("a", 500, "recording"), mRow("b", 47)], live), "2 meetings · 59 min");
+  assert.equal(meetingsTotal([mRow("a", 500, "recording"), mRow("b", 47)], null), "2 meetings · 47 min");
 });
 
 // ---------- Settings (ticket 11): the speech engine's facts and the section index ----------

@@ -49,13 +49,31 @@
   gap: var(--page-gap);
 }
 .meetings-list {
-  padding: 12px 8px;
+  padding: 0 8px 12px;
 }
+/* A day heads the rows under it: larger and brighter than their times, and clearly nearer to them than to the
+   hairline above. */
 .meetings-list .day__label {
   margin: 0;
-  padding: 8px 12px 2px;
+  padding: 20px 12px 1px;
+  font-size: 13.5px;
+  font-weight: 550;
   line-height: 16px;
-  color: var(--text-2);
+  color: var(--text-1);
+}
+/* The list's total, on the first day heading's line and ending at the rows' right edge. */
+.meetings-total {
+  position: absolute;
+  top: 20px;
+  right: var(--panel-x);
+  font-size: 13.5px;
+  line-height: 16px;
+  white-space: nowrap;
+  color: var(--text-3);
+}
+.meetings-total strong {
+  font-weight: 500;
+  color: var(--text-1);
 }
 /* Home's hairline between days, hidden next to a hovered or focused row like the ones between rows. */
 .meetings-day + .meetings-day {
@@ -101,8 +119,10 @@
   line-height: 20px;
   color: var(--text-3);
 }
+/* At least 32 px between the summary and the status column, however long the summary is. */
 .meeting-card .row__body {
   gap: 4px;
+  margin-right: 18px;
 }
 .meeting-card .row__title {
   font-size: 14px;
@@ -113,7 +133,7 @@
   overflow: hidden;
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
-  font-size: 13px;
+  font-size: 12.5px;
   line-height: 20px;
   color: var(--text-2);
   overflow-wrap: anywhere;
@@ -123,6 +143,7 @@
   align-items: flex-end;
   justify-content: flex-end;
   gap: 4px;
+  min-width: 146px; /* "Enhanced notes ready", so every summary ends at the same edge */
   min-height: 44px;
 }
 .meeting-card .avatars {
@@ -139,7 +160,7 @@
 .meetings-skeleton__day {
   width: 52px;
   height: 10px;
-  margin: 11px 12px 5px;
+  margin: 23px 12px 4px;
   border-radius: 5px;
   background: var(--chip);
 }

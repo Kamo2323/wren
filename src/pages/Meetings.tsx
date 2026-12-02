@@ -18,6 +18,7 @@ import {
   type ActiveMeeting,
   type MeetingRow,
 } from "../lib/meetings";
+import { meetingMs, meetingsTotal } from "../lib/meetingList";
 import { durationLabel } from "../lib/meetingText";
 import { otherPeople } from "../lib/people";
 import { Button } from "../components/Button";
@@ -42,7 +43,8 @@ function MeetingItem({ m, me, active, onOpen }: { m: MeetingRow; me: string; act
   const status = live ? active.status : m.status;
   const people = otherPeople(m.participants, me);
   // Live: how long so far ("12 min"), never a clock-like "12:02" that could pass for a second start time.
-  const length = live ? durationLabel(active.elapsedMs) : m.status !== "recording" && m.status !== "paused" ? durationLabel(m.durationMs) : "";
+  const ms = meetingMs(m, active);
+  const length = ms === null ? "" : durationLabel(ms);
   return (
     <button type="button" className={`row meeting-card ${live ? "is-live" : ""}`} onClick={onOpen}>
       <span className="meeting-card__when num">
@@ -80,6 +82,15 @@ function SystemAudioCard({ onFixed }: { onFixed: () => void }) {
         <FixPermissionsButton onDone={onFixed} />
       </div>
     </div>
+  );
+}
+
+/** The list's total in History's style: quiet words, brighter numbers. */
+function ListTotal({ text }: { text: string }) {
+  return (
+    <p className="meetings-total num">
+      {text.split(/([\d,]+)/).map((part, i) => (i % 2 ? <strong key={i}>{part}</strong> : part))}
+    </p>
   );
 }
 
@@ -193,7 +204,7 @@ function MeetingList({ userName, onOpen }: { userName: string; onOpen: (id: stri
   }, [rows]);
 
   // "1 h 11 min" needs a wider time column than "32 min"; the whole list gets it, so the titles stay in line.
-  const hasLong = (rows ?? []).some((r) => durationLabel(active?.id === r.id ? active.elapsedMs : r.durationMs).includes("h"));
+  const hasLong = (rows ?? []).some((r) => durationLabel(meetingMs(r, active) ?? 0).includes("h"));
 
   async function start() {
     if (active) return onOpen(active.id);
@@ -235,6 +246,7 @@ function MeetingList({ userName, onOpen }: { userName: string; onOpen: (id: stri
       {rows && rows.length === 0 && <NoMeetings />}
       {groups.length > 0 && (
         <Panel label="All meetings" className={`meetings-list ${hasLong ? "has-long" : ""}`}>
+          <ListTotal text={meetingsTotal(rows ?? [], active)} />
           {groups.map((g) => (
             <section className="day meetings-day" key={g.label} aria-label={g.label}>
               <h2 className="day__label">{g.label}</h2>
