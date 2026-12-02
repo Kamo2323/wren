@@ -457,7 +457,7 @@ export default function Dictionary() {
     { id: "learned" as const, label: "Learned", count: count(learned.length), icon: <Sparkles size={14} strokeWidth={1.8} /> },
   ];
   const shown = { words: words.length, replacements: replacements.length, learned: learned.length }[tab];
-  const order = tab === "learned" ? "Newest first" : "A to Z";
+  const order = tab === "learned" ? "Sorted newest first" : "Sorted A to Z";
 
   function body(): ReactNode {
     if (tab === "words")

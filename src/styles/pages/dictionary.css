@@ -12,6 +12,10 @@
 }
 
 /* ---------- the panel and its head ---------- */
+/* White shows the hairlines less than black does, so light takes them one step up. */
+:root[data-theme="light"] .dict-panel {
+  --row-line: var(--line-strong);
+}
 .dict-panel__head {
   padding-bottom: 10px;
 }
@@ -37,7 +41,7 @@
 .addbar,
 .dict-intro {
   margin: 0 var(--panel-x);
-  padding: 2px 0 16px;
+  padding: 10px 0 16px;
   border-bottom: 1px solid var(--row-line);
 }
 .addbar {
@@ -72,8 +76,9 @@
 }
 .field__label {
   font-size: 12.5px;
-  font-weight: 500;
-  color: var(--text-2);
+  line-height: 18px; /* whole pixels, so the field and the button's label sit level under it */
+  font-weight: 600;
+  color: var(--text-1);
 }
 .addbar__input {
   width: 100%;
@@ -91,7 +96,7 @@
 .addbar__hint {
   min-width: 0;
   font-size: 12.5px;
-  line-height: 1.45;
+  line-height: 18px;
   color: var(--text-3);
   overflow-wrap: anywhere;
 }
@@ -112,7 +117,6 @@
 
 /* Learned's note, where the other tabs have their add form */
 .dict-intro {
-  padding-top: 2px;
   max-width: none;
   font-size: 13.5px;
   line-height: 1.5;
@@ -140,7 +144,7 @@
   grid-area: var(--r2) / var(--c2);
   display: flex;
   align-items: center;
-  min-height: 36px;
+  min-height: 33px; /* 19 words, the panel's edge and the page's own margin fit in 640 px */
   padding: 4px 12px;
   border-radius: var(--r-row);
   transition: background-color 150ms ease;
@@ -165,15 +169,27 @@
     min-height: 40px;
   }
 }
+@container dict (max-width: 799.98px) {
+  .addbar--word {
+    padding-bottom: 12px;
+  }
+  .dict-words {
+    padding-block: 6px;
+    clip-path: inset(6px 0 0);
+  }
+}
 .wordchip__text {
   flex: 1;
   min-width: 0;
   margin-right: 44px; /* a gap, plus the room the count slides into when delete shows */
   font-size: 13.5px;
   font-weight: 500;
-  line-height: 1.35;
+  line-height: 19px; /* the count's too, so both sit on one baseline at either row height */
   color: var(--text-1);
   overflow-wrap: anywhere;
+}
+.wordchip .dict-uses {
+  line-height: 19px;
 }
 .wordchip.is-muted .wordchip__text {
   color: var(--text-3);
@@ -196,6 +212,10 @@
   font-weight: 500;
   color: var(--text-1);
 }
+:root[data-theme="light"] .dict-uses {
+  color: var(--text-2);
+}
+:root[data-theme="light"] .is-muted .dict-uses,
 .is-muted .dict-uses__n {
   color: var(--text-3);
 }
