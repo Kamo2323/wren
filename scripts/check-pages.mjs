@@ -1024,6 +1024,15 @@ await page.goto(`${base}/index.html?setup=needed#home`);
 await page.waitForSelector(".page--setup");
 check("missing speech runtime opens the setup screen", (await page.locator(".page--setup .page__title").textContent()) === "Set up speech recognition");
 check("setup lists what it downloads with sizes", (await page.locator(".setup-part").count()) === 3 && /GB/.test(await page.locator(".setup-space").textContent()));
+const setupWhere = await page.locator(".setup-where").evaluate((el) => {
+  getSelection().selectAllChildren(el);
+  const picked = getSelection().toString().trim();
+  getSelection().removeAllRanges();
+  return picked;
+});
+check("setup's install folder can be selected and copies whole", /^(\/Users\/you\/Library\/Application Support\/Wren|C:\\Users\\you\\AppData\\Local\\Wren)$/.test(setupWhere), setupWhere);
+const setupLefts = await page.evaluate(() => [".setup-hero__sub", ".setup-fact", ".setup-parts-panel .panel__title", ".setup-part .row__lead"].map((s) => Math.round(document.querySelector(s).getBoundingClientRect().left)));
+check("setup's text, figures and panels share one left edge", new Set(setupLefts).size === 1, setupLefts.join(", "));
 check("sidebar footer asks to set up speech", (await page.locator(".engine").textContent())?.includes("Set up speech"));
 await page.getByRole("button", { name: "Download and set up" }).click();
 await page.waitForSelector(".setup-bar");

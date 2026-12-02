@@ -24,12 +24,14 @@
   justify-content: space-between;
   gap: 20px;
   min-height: 140px;
-  padding: 24px 24px 26px;
+  padding: 24px var(--panel-x) 26px;
 }
 .setup-hero__text {
   min-width: 0;
 }
+/* Pulled left by its own side bearing, like Home's greeting, so its ink starts where the text under it does. */
 .page--setup .setup-hero__title {
+  margin-left: -0.03em;
   font-size: 30px;
   line-height: 1.12;
   font-weight: 500;
@@ -42,6 +44,10 @@
   font-size: 14px;
   line-height: 1.5;
   color: var(--text-2);
+}
+/* Never one or two words alone on the second line. */
+.is-ready .setup-hero__sub {
+  text-wrap: balance;
 }
 /* Above the title once speech is ready, where Home has the date. */
 .setup-ready__title {
@@ -58,14 +64,15 @@
   color: var(--accent-text);
 }
 
-/* Home's hotkey hint on the band's glass (the mock-up's `.hotkey`; the parts gallery's `.gal-hotkey`). */
+/* Home's hotkey hint on the band's glass, centred on the heading's line as it is there. */
 .setup-hotkey {
   flex: none;
+  margin-top: 25px;
   display: flex;
   align-items: center;
   gap: 8px;
   height: 34px;
-  padding: 0 7px 0 13px;
+  padding: 0 13px;
   border-radius: var(--r-full);
   background: var(--glass);
   box-shadow: inset 0 0 0 1px var(--glass-line);
@@ -140,7 +147,7 @@
   white-space: nowrap;
 }
 .setup-fact__unit {
-  margin-left: 3px;
+  margin-left: 6px;
   font-size: 13px;
   font-weight: 500;
   letter-spacing: 0;
@@ -167,6 +174,9 @@
   font-size: 13.5px;
   line-height: 1.5;
   color: var(--text-1);
+}
+.setup-alert p {
+  text-wrap: pretty;
 }
 .setup-alert svg {
   flex: none;
@@ -201,11 +211,13 @@
   color: var(--text-3);
 }
 .setup-path {
-  font-family: var(--font-mono);
-  font-size: 12px;
+  font-weight: 400;
   color: var(--text-2);
   overflow-wrap: anywhere;
   user-select: text;
+}
+.setup-path__part {
+  white-space: nowrap;
 }
 .setup-detail {
   min-height: 1.5em;
@@ -270,6 +282,10 @@
   --pitch: 7px;
   --r: 2px;
   position: relative;
+  /* whole dots only, and the first one's ink starts where the text does */
+  width: 100%;
+  width: round(down, calc(100% + 3px), var(--pitch));
+  margin-left: -1.5px;
   height: calc(var(--pitch) * 2);
   background: radial-gradient(circle, var(--dot-on) var(--r), transparent calc(var(--r) + 0.6px)) 0 0 / var(--pitch) var(--pitch);
 }
@@ -328,8 +344,12 @@
 .setup-part {
   min-height: 56px;
 }
+.setup-part__detail {
+  font-weight: 400;
+  color: var(--text-2);
+}
 .setup-part__size {
-  font-size: 13px;
+  font-size: 13.5px; /* the title's size, so the two always share a baseline */
   color: var(--text-2);
   white-space: nowrap;
 }
@@ -344,25 +364,31 @@
   border-top: 1px solid var(--line);
   font-size: 12.5px;
   line-height: 1.5;
-  color: var(--text-2);
+  color: var(--text-3);
 }
 
+/* Small plain icons, quieter than the install list beside them. The first line is level with the first install row. */
 .setup-notes {
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: 16px;
   margin: 0;
-  padding: 0;
+  padding: 14px 0 0;
   list-style: none;
 }
 .setup-note {
   display: flex;
   align-items: flex-start;
-  gap: 12px;
+  gap: 10px;
+}
+.setup-note svg {
+  flex: none;
+  margin-top: 2px;
+  color: var(--text-3);
 }
 .setup-note__text {
   min-width: 0;
-  padding-top: 6px;
+  text-wrap: pretty;
   font-size: 13px;
   line-height: 1.5;
   color: var(--text-2);
@@ -405,6 +431,7 @@
   gap: 8px 14px;
 }
 .setup-check__note {
+  text-wrap: pretty;
   font-size: 13px;
   line-height: 1.5;
   color: var(--text-2);
@@ -416,6 +443,9 @@
   display: flex;
   align-items: center;
   gap: 16px;
+}
+.setup-try .setup-check__note {
+  text-wrap: balance;
 }
 .setup-try .empty__keys {
   flex: none;
@@ -441,7 +471,24 @@
 @container main (max-width: 820px) {
   .setup-hero__band {
     min-height: 124px;
-    padding: 20px 20px 22px;
+    padding: 20px var(--panel-x) 22px;
+  }
+  /* as on Home: the pill beside the heading. The text under it stays in two short lines, clear of the light. */
+  .setup-hero__band.is-ready {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-content: start;
+    gap: 0 20px;
+  }
+  .is-ready .setup-hero__text {
+    display: contents;
+  }
+  .is-ready .setup-hotkey {
+    grid-area: 1 / 2 / span 2;
+    margin: 21px 0 -10px;
+  }
+  .is-ready .setup-hero__sub {
+    grid-area: 3 / 1 / auto / -1;
   }
   .page--setup .setup-hero__title {
     font-size: 26px;
@@ -454,6 +501,25 @@
   }
   .setup-facts {
     column-gap: 28px;
+  }
+  /* tighter, so the first "Good to know" line is in the first screen */
+  .setup-part {
+    min-height: 46px;
+    padding-block: 7px;
+  }
+  .setup-where {
+    padding-block: 10px 14px;
+  }
+  .setup-notes {
+    gap: 12px;
+    padding-top: 0;
+  }
+  /* tighter too, so "Start using Wren" is in the first screen */
+  .setup-check {
+    padding-block: 10px 12px;
+  }
+  .setup-finish {
+    padding-block: 12px 14px;
   }
 }
 
