@@ -25,6 +25,11 @@ import MeetingView from "./meeting/MeetingView";
 /** The meeting left open when the user switched pages: reopened on return. */
 let lastOpen: string | null = null;
 
+/** What Meetings shows next time it opens: this meeting, or the list for null (Home's Recent meetings). */
+export function showOnMeetings(id: string | null): void {
+  lastOpen = id;
+}
+
 function timeOf(iso: string) {
   return new Date(iso).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
 }

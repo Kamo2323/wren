@@ -365,9 +365,9 @@ function AppShell() {
               {page === "home" && (
                 <Home
                   typingWpm={typingWpm}
-                  theme={resolvedTheme}
                   userName={savedSettings?.meetingName ?? ""}
                   onOpenHistory={() => select("history")}
+                  onOpenMeetings={() => select("meetings")}
                 />
               )}
               {page === "setup" && (

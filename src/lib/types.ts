@@ -107,6 +107,8 @@ export interface Stats {
   wordsWeek: number;
   wordsAll: number;
   dictationsAll: number;
+  /** Dictations so far today (local), deleted ones included: Home's summary line. */
+  dictationsToday: number;
   daily: DayPoint[]; // 30 entries, oldest first
   hourly: number[]; // 24 entries
 }

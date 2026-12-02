@@ -74,6 +74,8 @@ export function c2Stats(now: number): Stats {
     // The 30 days are all there is: Wren was first used on 3 November.
     wordsAll,
     dictationsAll: 412,
+    // The mock-up's "23 dictations so far today" (Rust counts these from the hourly totals).
+    dictationsToday: 23,
     daily,
     hourly: share(wordsAll, BY_HOUR),
   };
