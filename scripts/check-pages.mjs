@@ -1252,9 +1252,13 @@ await page.waitForFunction(() => performance.getEntriesByName("wren:load-in").le
 const setupRows = await page.evaluate(async () => {
   const moving = document.getAnimations().filter((a) => a.effect.getComputedTiming().endTime !== Infinity); // the load-in
   await Promise.all(moving.map((a) => a.finished.catch(() => {})));
-  return [".setup-part", ".setup-note"].map((s) => [...document.querySelectorAll(s)].map((e) => e.getBoundingClientRect()).map((r) => `${Math.round(r.top)}-${Math.round(r.bottom)}`).join(" "));
+  return [".setup-part, .setup-total", ".setup-note"].map((s) => [...document.querySelectorAll(s)].map((e) => e.getBoundingClientRect()).map((r) => `${Math.round(r.top)}-${Math.round(r.bottom)}`).join(" "));
 });
 check("setup's good-to-know points share the install rows' grid", setupRows[0] !== "" && setupRows[0] === setupRows[1], setupRows.join(" | "));
+const setupTotal = await page.evaluate(() => [".setup-total .row__title", ".setup-total__size", ".setup-fact dd"].map((s) => document.querySelector(s).textContent.replace(/\s/g, "")));
+check("setup's install list ends in the total, the same as the download above", setupTotal[0] === "Totaldownload" && setupTotal[1] === setupTotal[2], setupTotal.join(" | "));
+const settingsTop = () => page.evaluate(() => document.querySelector('[data-page="settings"]').getBoundingClientRect().top);
+const settingsOnSetup = await settingsTop();
 check("sidebar footer asks to set up speech", (await page.locator(".engine").textContent())?.includes("Set up speech"));
 await page.getByRole("button", { name: "Download and set up" }).click();
 await page.waitForSelector(".setup-bar");
@@ -1265,6 +1269,10 @@ check("ready state offers the microphone and try-it checks", (await page.locator
 await page.getByRole("button", { name: "Start using Wren" }).click();
 await page.waitForSelector(".page--home");
 check("finishing setup goes Home", true);
+await page.goto(`${base}/index.html#home`); // Ready, with the engine's line under it
+await page.waitForSelector(".engine__model");
+const settingsOnHome = await settingsTop();
+check("the sidebar's Settings stays at one height with a one-line or two-line status", settingsOnSetup === settingsOnHome, `${settingsOnSetup} | ${settingsOnHome}`);
 
 for (const [mode, text] of [["paused", "Continue setup"], ["failed", "Try again"], ["nospace", "Try again"]]) {
   await page.goto(`${base}/index.html?setup=${mode}&platform=windows#home`);
@@ -1471,7 +1479,7 @@ await page.setViewportSize({ width: 1200, height: 800 });
   await page.waitForSelector(".setup-hero__title");
   await settle();
   const setup = await strip();
-  check("page name: Setup's strip leaves it out under its own title", !setup.shown, JSON.stringify(setup));
+  check("page name: Setup's strip says it, as its heading says something else", setup.shown && !setup.hidden && /^(speech )?setup$/i.test(setup.text), JSON.stringify(setup));
 }
 
 await browser.close();

@@ -230,6 +230,7 @@
   color: var(--text-2);
   overflow-wrap: anywhere;
   user-select: text;
+  -webkit-user-select: text;
 }
 .setup-path__part {
   white-space: nowrap;
@@ -356,40 +357,38 @@
   color: var(--text-2);
 }
 
-.setup-part {
+/* Both lower panels: rows with a small plain icon, the same columns and the same hairlines. */
+.setup-parts .row {
   min-height: 56px;
+}
+.setup-parts .row__lead {
+  width: 16px;
+  height: 16px;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+  color: var(--text-3);
 }
 .setup-part__detail {
   font-weight: 400;
   color: var(--text-2);
 }
-.setup-part__size {
+.setup-part__size,
+.setup-total__size {
   font-size: 13.5px; /* the title's size, so the two always share a baseline */
   color: var(--text-2);
   white-space: nowrap;
 }
-/* The install folder, under the parts; the panel stretches to its neighbour, so it sits at the bottom. */
-.setup-parts-panel {
-  display: flex;
-  flex-direction: column;
-}
-.setup-where {
-  margin-top: auto;
-  padding: 12px 20px 16px;
-  border-top: 1px solid var(--line);
-  font-size: 12.5px;
-  line-height: 1.5;
-  color: var(--text-3);
-}
-.setup-where .setup-path {
+.setup-total__size {
+  font-weight: 500;
   color: var(--text-1);
 }
+/* The folder is shown whole, on as many lines as it takes. */
+.setup-where .row__title {
+  white-space: normal;
+}
 
-/* Small plain icons, quieter than the install list beside them. */
 .setup-notes {
-  display: flex;
-  flex-direction: column;
-  gap: 9px;
   margin: 0;
   padding: 0;
   list-style: none;
@@ -397,12 +396,19 @@
 .setup-note {
   position: relative;
   display: flex;
-  align-items: flex-start;
-  gap: 10px;
+  align-items: center;
+  gap: 12px;
+  padding-block: 8px 9px;
+}
+.setup-note + .setup-note::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto;
+  height: 1px;
+  background: var(--row-line);
 }
 .setup-note svg {
   flex: none;
-  margin-top: 2px;
   color: var(--text-3);
 }
 .setup-note__text {
@@ -417,11 +423,12 @@
   color: var(--text-1);
 }
 
-/* Side by side: the two panels share one row grid (head, the rows, the install folder), so each point is level with an
-   install row and has the same hairlines. The rows are all as tall as the tallest: a third line makes them all grow. */
+/* Side by side: the two panels share one row grid (head, the rows, the panels' bottom padding), so each point is level with
+   an install row. The rows are all as tall as the tallest, except the last (the total and the install folder): a long
+   folder makes only that one grow. */
 @container main (min-width: 821px) {
   .setup-row2 {
-    grid-template-rows: auto repeat(var(--rows), minmax(56px, 1fr)) auto;
+    grid-template-rows: auto repeat(calc(var(--rows) - 1), minmax(56px, 1fr)) minmax(56px, auto) 8px;
     row-gap: 0;
   }
   .setup-row2 > .panel {
@@ -438,25 +445,8 @@
     row-gap: 0;
     padding-block: 0;
   }
-  .setup-row2 .setup-part {
+  .setup-row2 .row {
     height: 100%;
-  }
-  .setup-row2 .setup-where {
-    margin-top: 8px;
-  }
-  .setup-note {
-    align-items: center;
-    padding-block: 8px 9px;
-  }
-  .setup-note svg {
-    margin-top: 0;
-  }
-  .setup-note + .setup-note::before {
-    content: "";
-    position: absolute;
-    inset: 0 0 auto;
-    height: 1px;
-    background: var(--row-line);
   }
 }
 
@@ -579,20 +569,16 @@
   }
   .setup-parts-panel .panel__head,
   .setup-notes-panel .panel__head {
-    min-height: 48px;
+    min-height: 44px;
     padding-block: 14px 8px;
   }
-  .setup-part {
-    min-height: 40px;
-    padding-block: 5px;
+  .setup-parts .row,
+  .setup-note {
+    min-height: 32px;
+    padding-block: 6px;
   }
-  .setup-part .row__lead {
-    width: 28px;
-    height: 28px;
-    border-radius: 9px;
-  }
-  .setup-where {
-    padding-block: 9px 11px;
+  .setup-notes-panel .panel__body {
+    padding-block: 0 8px; /* as the install list's */
   }
   /* tighter too, so "Start using Wren" is in the first screen */
   .setup-check {

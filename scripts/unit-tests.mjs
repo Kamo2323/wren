@@ -17,7 +17,7 @@ import { greeting, hourParts, longDate, meetingWhen, savedContext, savedCountPar
 import { engineLine, engineWords, navCountLabel } from "../src/lib/sidebar.ts";
 import { dotFill, dotLayout, dotReference, homeDotLayout, refLabelLeft, sparkFit, sparkHeights } from "../src/lib/dots.ts";
 import { ditherField, ditherPixels, homeGlow, meetingGlow, setupGlow } from "../src/lib/dither.ts";
-import { spaceVerdict } from "../src/lib/setupSpace.ts";
+import { downloadTotal, spaceVerdict } from "../src/lib/setupSpace.ts";
 import { GALLERY_SECTIONS, galleryPage } from "../src/lib/gallery.ts";
 import { daySummary, historyDays, historySpan, rowsOnDay } from "../src/lib/history.ts";
 import { meetingMs, meetingsTotal } from "../src/lib/meetingList.ts";
@@ -485,6 +485,16 @@ test("setup: says enough or not enough space only when both figures are known", 
   assert.equal(spaceVerdict({ neededBytes: 6.21 * gb, freeBytes: 0 }), "short");
   assert.equal(spaceVerdict({ neededBytes: 6.21 * gb, freeBytes: null }), null);
   assert.equal(spaceVerdict({ neededBytes: 0, freeBytes: 212.4 * gb }), null);
+});
+test("setup: the install list's total adds up what isn't installed yet, and says so", () => {
+  const parts = (...done) => [300, 400, 500].map((bytes, i) => ({ bytes, done: !!done[i] }));
+  assert.deepEqual(downloadTotal(parts(), "idle"), { label: "Total download", bytes: 1200 });
+  assert.deepEqual(downloadTotal(parts(true), "idle"), { label: "Still to download", bytes: 900 });
+  assert.deepEqual(downloadTotal(parts(true, true, true), "idle"), { label: "Still to download", bytes: 0 });
+  assert.deepEqual(downloadTotal(parts(), "stopped"), { label: "Still to download", bytes: 1200 });
+  assert.deepEqual(downloadTotal(parts(), "running"), { label: "Total download", bytes: 1200 });
+  assert.deepEqual(downloadTotal(parts(true), "running"), { label: "Download this time", bytes: 900 });
+  assert.equal(downloadTotal(parts(true, true, true), "running"), null);
 });
 test("developer setup scripts pin the same runtime as the in-app setup", () => {
   const root = fileURLToPath(new URL("..", import.meta.url));
