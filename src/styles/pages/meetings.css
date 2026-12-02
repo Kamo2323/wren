@@ -248,7 +248,7 @@
   /* Back, title and actions share a 38 px first line; a long title wraps downwards from it. */
   align-items: start;
   gap: 6px 12px;
-  padding: 16px 20px 18px 14px;
+  padding: 16px var(--panel-x) 18px 8px; /* the back arrow itself, not its round button, starts on the 20 px edge */
 }
 /* The dither band sits behind the whole header, inside its hairline (as on Home's greeting). */
 .mh .mh__band {
@@ -331,7 +331,6 @@
   outline: none;
 }
 
-/* Actions sit on the band's brightest corner, so they get the frosted pill Home's hotkey hint uses. */
 .mh-actions {
   grid-area: actions;
   position: relative;
@@ -339,15 +338,25 @@
   align-items: center;
   gap: 6px;
   min-height: 38px;
+}
+/* Delete: quieter than the title, on a solid fill so it reads on the band. */
+.mh-delete {
+  background: var(--panel);
+  color: var(--text-2);
+}
+.mh-delete:hover:not(:disabled),
+.mh-delete[aria-expanded="true"] {
+  background: var(--panel-hi);
+  color: var(--text-1);
+}
+/* Pause and Stop share the frosted pill Home's hotkey hint uses. */
+.mh--live .mh-actions {
   padding: 3px;
   border-radius: var(--r-full);
   background: var(--glass);
   box-shadow: inset 0 0 0 1px var(--glass-line);
   -webkit-backdrop-filter: blur(6px);
   backdrop-filter: blur(6px);
-}
-.mh-actions .btn--quiet {
-  color: var(--text-1);
 }
 
 /* Delete asks first, in a small card under the button. */
@@ -436,7 +445,7 @@
   font-weight: 500;
 }
 
-/* People: the same initials as the transcript's avatars; you in the accent. */
+/* People: the same initials as the transcript's avatars; you in the accent. A solid fill keeps the band out. */
 .mh-people {
   display: flex;
   flex-wrap: wrap;
@@ -450,10 +459,10 @@
   align-items: center;
   gap: 6px;
   height: 24px;
-  padding: 0 10px 0 3px;
+  padding: 0 10px 0 2px;
   border-radius: var(--r-full);
-  background: var(--chip);
-  box-shadow: inset 0 0 0 1px var(--chip-line);
+  background: var(--panel);
+  box-shadow: inset 0 0 0 1px var(--line-strong);
   font-size: 12.5px;
   font-weight: 500;
   color: var(--text-1);
@@ -462,13 +471,13 @@
 .mh-avatar {
   display: grid;
   place-items: center;
-  width: 18px;
-  height: 18px;
+  width: 20px;
+  height: 20px;
   border-radius: 50%;
   background: color-mix(in srgb, var(--text-1) 9%, var(--panel));
-  font-size: 8.5px;
+  font-size: 9.5px;
   font-weight: 600;
-  letter-spacing: 0.02em;
+  letter-spacing: 0;
   color: var(--text-2);
 }
 .mh-person--me .mh-avatar {
@@ -525,7 +534,7 @@
   justify-content: space-between;
   gap: 12px;
   min-height: 54px;
-  padding: 10px 12px 10px 13px;
+  padding: 10px var(--panel-x);
   border-bottom: 1px solid var(--line);
 }
 .mdoc__tools {
@@ -549,6 +558,7 @@
   flex-direction: column;
 }
 .mdoc__body > * {
+  position: relative;
   flex: 1;
   min-height: 0;
   display: flex;
@@ -558,11 +568,34 @@
    quiet pill like every other scroller's: a `scrollbar-width` or `scrollbar-color` here would make WebView2
    drop those styles and draw Windows' own bar with arrow buttons (ticket 15). */
 .mdoc__scroll {
+  --col-x: max(var(--panel-x), calc((100% - var(--read-w)) / 2)); /* where every tab's column starts */
   flex: 1;
   min-height: 0;
   overflow-y: auto;
   overscroll-behavior: contain;
-  padding: 24px max(28px, calc((100% - var(--read-w)) / 2)) 40px;
+  margin-bottom: 1px; /* text never runs over the panel's hairline, which the fade leaves uncovered */
+  padding: 24px var(--col-x) 52px;
+  scroll-padding-bottom: 44px;
+}
+/* A short fade where the text runs out of the panel, so no sliver of a cut line shows. It's shorter than the
+   scroller's bottom padding, so at the end of the scroll it lies over empty panel and can't be seen. It stays clear
+   of the scrollbar and the panel's round corners. */
+.mdoc__body > *::after,
+.enh-bar::before {
+  content: "";
+  position: absolute;
+  right: 18px;
+  bottom: 1px;
+  left: 18px;
+  height: 44px;
+  background: linear-gradient(to top, var(--panel) 30%, transparent);
+  pointer-events: none;
+}
+.enh-bar::before {
+  bottom: calc(100% + 1px); /* over the notes, not the bar's hairline */
+}
+.enhanced:has(> .enh-bar)::after {
+  content: none;
 }
 .mdoc__col {
   display: flex;
@@ -578,7 +611,7 @@
   display: flex;
   flex-direction: column;
   gap: 14px;
-  width: min(var(--read-w), calc(100% - 56px));
+  width: min(var(--read-w), calc(100% - 2 * var(--panel-x)));
   margin: 28px auto 0;
 }
 .sk--line {
@@ -593,6 +626,7 @@
   display: flex;
   align-items: center;
   gap: 2px;
+  margin-right: -10px; /* the B, not its round button, ends on the 20 px edge */
 }
 .notes-tool {
   display: inline-grid;
@@ -650,14 +684,14 @@
 .notes-editor > * + * {
   margin-top: 8px;
 }
-.notes-editor h2 {
-  font-size: 18px;
+.notes-editor :is(h1, h2) {
+  font-size: 20px;
   font-weight: 600;
   line-height: 1.35;
-  letter-spacing: -0.015em;
+  letter-spacing: -0.018em;
 }
-.notes-editor > h2:not(:first-child) {
-  margin-top: 24px;
+.notes-editor > :is(h1, h2):not(:first-child) {
+  margin-top: 28px;
 }
 .notes-editor strong {
   font-weight: 600;
@@ -700,15 +734,15 @@
   height: 17px;
   margin: 0;
   border-radius: 5px;
-  background: var(--panel-hi);
-  box-shadow: inset 0 0 0 1.5px var(--line-strong);
+  background: var(--panel);
+  box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--text-3) 80%, var(--panel)); /* over 3:1 on the panel */
   appearance: none;
   -webkit-appearance: none;
   cursor: pointer;
   transition: background-color 150ms ease, box-shadow 150ms ease;
 }
 .notes-editor input[type="checkbox"]:hover {
-  box-shadow: inset 0 0 0 1.5px var(--text-3);
+  box-shadow: inset 0 0 0 1.5px var(--text-2);
 }
 .notes-editor input[type="checkbox"]:checked {
   background: var(--accent);
@@ -724,18 +758,14 @@
   transform: rotate(-45deg);
 }
 .notes-editor ul[data-type="taskList"] li[data-checked="true"] > div {
-  color: var(--text-3);
+  color: var(--text-2);
   text-decoration: line-through;
-  text-decoration-color: var(--line-strong);
+  text-decoration-color: var(--text-3);
 }
 
 /* ---------- Transcript ---------- */
-.transcript-wrap {
-  position: relative;
-}
 .transcript {
-  --read-w: 720px;
-  padding-bottom: 28px;
+  padding-top: 14px; /* the first run has 10 px of its own */
   scroll-behavior: auto;
 }
 .transcript__empty {
@@ -746,51 +776,60 @@
 /* A run: the speaker's avatar at the left, their name and the time, then what they said. */
 .trun {
   position: relative;
-  padding: 10px 0 10px 42px;
+  padding: 10px 0 10px 36px;
 }
 .trun-slot {
   padding-bottom: 4px;
 }
-/* Solid fills, no ring: a ring (inset shadow, border or dashed) on these circles made the first fast scroll
-   through a long transcript stall for 80 ms or more in software rendering; a fill costs nothing. Initials
-   measure at least 4.8:1 on these fills in both themes. */
+/* Home's outlined avatar; only yours has a fill. The outline is two solid circles, the line's colour with the
+   panel's on top: a real ring (inset shadow, border or dashed) or a gradient on these circles made the first fast
+   scroll through a long transcript stall for 80 ms or more in software rendering. */
 .trun__avatar {
   position: absolute;
   top: 10px;
   left: 0;
   display: grid;
   place-items: center;
-  width: 28px;
-  height: 28px;
+  width: 24px;
+  height: 24px;
   border-radius: 50%;
-  background: color-mix(in srgb, var(--text-1) 9%, var(--panel));
+  isolation: isolate;
+  background: var(--row-line);
   font-size: 10.5px;
   font-weight: 600;
-  letter-spacing: 0.02em;
   color: var(--text-2);
+}
+.trun__avatar::before {
+  content: "";
+  position: absolute;
+  inset: 1px;
+  z-index: -1;
+  border-radius: 50%;
+  background: var(--panel);
+}
+.trun--me .trun__avatar::before {
+  content: none;
 }
 .trun--me .trun__avatar {
   background: color-mix(in srgb, var(--accent) 18%, var(--panel));
   color: var(--accent-text);
 }
-.trun--unknown .trun__avatar {
-  background: color-mix(in srgb, var(--text-1) 4%, var(--panel));
-  color: var(--text-3);
-}
+.trun--unknown .trun__avatar,
 .trun.is-unsure .trun__avatar {
   color: var(--text-3);
 }
 .trun__head {
   position: relative;
   display: flex;
-  align-items: center;
+  align-items: baseline;
   gap: 10px;
-  min-height: 28px;
-  margin-bottom: 2px;
+  margin-bottom: -2px;
+  padding: 2px 0;
 }
 .trun__name {
   font-size: 13.5px;
   font-weight: 600;
+  line-height: 20px;
   color: var(--text-1);
 }
 .trun--me .trun__name {
@@ -824,7 +863,7 @@ button.trun__name:active {
   margin: 0;
   padding: 2px 36px 2px 0;
   font-size: 15px;
-  line-height: 1.7;
+  line-height: 26px; /* 1.7, rounded so every run starts on a whole pixel */
   color: var(--text-1);
 }
 .tline + .tline {
@@ -887,7 +926,8 @@ button.trun__name:active {
 .tline--pending {
   align-items: center;
   gap: 10px;
-  min-height: 28px;
+  min-height: 24px;
+  padding-block: 0;
 }
 .dots {
   display: inline-flex;
@@ -958,6 +998,7 @@ button.trun__name:active {
 }
 .jump-live {
   position: absolute;
+  z-index: 1; /* over the fade */
   bottom: 16px;
   left: 50%;
   display: inline-flex;
@@ -1022,36 +1063,6 @@ button.trun__name:active {
 }
 
 /* ---------- Enhanced ---------- */
-.enh-lengths {
-  display: inline-flex;
-  align-items: center;
-  gap: 2px;
-}
-.enh-len {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  height: 28px;
-  padding: 0 11px;
-  border-radius: var(--r-full);
-  font-size: 12.5px;
-  font-weight: 500;
-  line-height: 1;
-  color: var(--text-2);
-  transition: background-color 150ms ease, color 150ms ease, box-shadow 150ms ease;
-}
-.enh-len:hover:not([aria-pressed="true"]) {
-  background: var(--hover);
-  color: var(--text-1);
-}
-.enh-len:active:not([aria-pressed="true"]) {
-  background: var(--active);
-}
-.enh-len[aria-pressed="true"] {
-  background: var(--chip);
-  box-shadow: inset 0 0 0 1px var(--line-strong);
-  color: var(--text-1);
-}
 .seg-dot {
   display: inline-block;
   width: 6px;
@@ -1059,9 +1070,6 @@ button.trun__name:active {
   border-radius: 50%;
   background: var(--accent);
   animation: live-pulse 1.2s ease-in-out infinite;
-}
-.enh-body {
-  padding-bottom: 32px;
 }
 .enh-empty {
   flex: 1;
@@ -1129,13 +1137,14 @@ button.trun__name:active {
 }
 /* The panel's foot: model and cost, then the export actions; or what's being written. */
 .enh-bar {
+  position: relative;
   flex: none;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
   min-height: 52px;
-  padding: 8px 10px 8px 20px;
+  padding: 8px var(--panel-x);
   border-top: 1px solid var(--line);
 }
 .enh-footer {
@@ -1150,6 +1159,7 @@ button.trun__name:active {
   display: flex;
   flex: none;
   gap: 2px;
+  margin-right: -11px; /* Regenerate's last letter, not its pill, ends on the 20 px edge */
 }
 .enh-writing {
   display: inline-flex;
@@ -1182,11 +1192,11 @@ button.trun__name:active {
 }
 .md h1,
 .md h2 {
-  margin: 32px 0 8px;
-  font-size: 18px;
+  margin: 30px 0 8px;
+  font-size: 20px;
   font-weight: 600;
   line-height: 1.35;
-  letter-spacing: -0.015em;
+  letter-spacing: -0.018em;
   color: var(--text-1);
 }
 .md h3 {
@@ -1195,6 +1205,10 @@ button.trun__name:active {
   font-weight: 600;
   line-height: 1.45;
   color: var(--text-1);
+}
+/* A topic straight under its section heading belongs to it. */
+.md :is(h1, h2) + h3 {
+  margin-top: 10px;
 }
 .md h4 {
   margin: 16px 0 4px;
@@ -1243,13 +1257,13 @@ button.trun__name:active {
   border: 0;
   border-top: 1px solid var(--line);
 }
-/* "In short": the note's opening line, in a soft accent box. */
+/* "In short": the note's opening line, on a faint accent tint. */
 .md > blockquote:first-child {
   margin: 0 0 6px;
   padding: 14px 18px;
   border-radius: 14px;
-  background: var(--accent-soft);
-  box-shadow: inset 0 0 0 1px var(--accent-line);
+  background: color-mix(in srgb, var(--accent) 8%, transparent);
+  box-shadow: none;
   font-size: 15.5px;
   line-height: 1.55;
   font-style: normal;
@@ -1366,7 +1380,7 @@ button.trun__name:active {
 /* ---------- the 960 × 640 window ---------- */
 @container main (max-width: 820px) {
   .mh {
-    padding: 14px 16px 14px 12px;
+    padding-block: 14px;
   }
   .mh--skeleton {
     min-height: 96px;
@@ -1376,12 +1390,27 @@ button.trun__name:active {
     font-size: 21px;
   }
   .mdoc__scroll {
+    --col-x: var(--panel-x);
     padding-top: 20px;
-    padding-left: max(24px, calc((100% - var(--read-w)) / 2));
-    padding-right: max(24px, calc((100% - var(--read-w)) / 2));
   }
-  .mdoc__hint {
-    display: none;
+  .transcript {
+    padding-top: 10px;
+  }
+  /* PDF, Word and Regenerate become icon buttons. The labels stay as their names; the tooltips say the rest. */
+  .enh-actions {
+    margin-right: -8px;
+  }
+  .enh-bar .enh-actions .enh-act--compact {
+    position: relative;
+    width: 28px;
+    padding: 0;
+  }
+  .enh-act--compact .enh-act__label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
   }
   .perm-card {
     flex-wrap: wrap;

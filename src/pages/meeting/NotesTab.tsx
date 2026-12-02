@@ -62,7 +62,12 @@ export function NotesTab({
   const editor = useEditor({
     extensions: [StarterKit.configure({ link: false }), TaskList, TaskItem.configure({ nested: true })],
     content: parse(getNotesDraft(meetingId) ?? initial),
-    editorProps: { attributes: { class: "notes-editor", "aria-label": "My notes", spellcheck: "true" } },
+    editorProps: {
+      attributes: { class: "notes-editor", "aria-label": "My notes", spellcheck: "true" },
+      // The line being typed stays above the fade at the panel's lower edge.
+      scrollThreshold: { top: 0, right: 0, bottom: 48, left: 0 },
+      scrollMargin: { top: 5, right: 5, bottom: 48, left: 5 },
+    },
     onUpdate: ({ editor }) => {
       revision.current++;
       setNotesDraft(meetingId, editor.isEmpty ? "" : JSON.stringify(editor.getJSON()));
