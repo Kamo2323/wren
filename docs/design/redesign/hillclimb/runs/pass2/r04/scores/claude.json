@@ -1,0 +1,535 @@
+{
+ "gates": {
+  "G1": {
+   "result": "pass",
+   "where": "All nine dark shots: near-black #08070a with faintly purple panels. sheet-light.png: near-white panels on a lilac-grey page, with hairlines and a soft shadow of their own."
+  },
+  "G2": {
+   "result": "pass",
+   "where": "Lavender only on the active nav icon, primary buttons, New, Hands-free, the user's own name and today's dots. Green appears only on the Ready dot. App icons in History are grey. The Mac traffic lights are system controls."
+  },
+  "G3": {
+   "result": "pass",
+   "where": "Inter on every page, with tabular figures in the Dictionary counts and Stats. No serif and no monospace caps labels."
+  },
+  "G4": {
+   "result": "pass",
+   "where": "Stats: three round-dot charts, a thin This week sparkline and streak dots. The dashed average lines are reference lines, not line charts."
+  },
+  "G6": {
+   "result": "pass",
+   "where": "The dither band is only on the open-meeting header and the Setup top panel. No photos, and no starfield behind the logo (its Settings toggle is off)."
+  },
+  "G7": {
+   "result": "pass",
+   "where": "All pages: theme switch top right, nav with counts, Settings at the bottom, traffic lights inside the sidebar. Setup shows 'Set up speech' in place of Ready, which is correct before the engine is installed."
+  },
+  "G8": {
+   "result": "pass",
+   "where": "All 1200x800 shots, sheet-light.png and sheet-960.png: no horizontal scrollbar, overlap or hard-clipped text. The half-faded last lines in Transcript (1200) and Enhanced (960) are scroll fades."
+  }
+ },
+ "scores": {
+  "meetings": {
+   "C1": {
+    "score": 9.1,
+    "why": "Four day labels for four meetings add a heading to every row, so the list reads as label, row, label, row. The titles lead less clearly than in Home's Recent meetings."
+   },
+   "C2": {
+    "score": 9.2,
+    "why": "Time, title and status columns line up well. With one meeting per day, each 106 px block holds only two lines of content, and about 200 px below the panel is empty."
+   },
+   "C3": {
+    "score": 9.1,
+    "why": "The day label, start time and duration at the left edge are all the same quiet grey at 12 to 13 px, so the start time doesn't read before the duration."
+   },
+   "C4": {
+    "score": 9.4,
+    "why": "Restrained. The solid lavender Start meeting notes pill, top right, is the brightest thing on the page and outweighs the list."
+   },
+   "C5": {
+    "score": 9,
+    "why": "The 2h 41m total is clear, but durations are only small grey text at the left, so the 58 min call doesn't stand out from the 24 min one."
+   },
+   "C6": {
+    "score": 9.1,
+    "why": "Clean white panel and correct accent. The day labels and times are pale at the left edge, and the single panel over a large flat grey area has less depth than Fulcrum's nested panels."
+   },
+   "C7": {
+    "score": 9.4,
+    "why": "All four meetings fit in one calm panel. The layout is the wide one narrowed, with the same day-label overhead."
+   },
+   "C8": {
+    "score": 9.1,
+    "why": "Rows, avatars and status match Home. The large title sits on the bare page with an empty top strip, while Home names the page in the strip and puts its large title inside a panel."
+   }
+  },
+  "meeting-notes": {
+   "C1": {
+    "score": 9.1,
+    "why": "The meeting title leads, then the notes. The band's brightest part sits just right of the title and above the people chips, so it competes with both in a short header."
+   },
+   "C2": {
+    "score": 9.1,
+    "why": "Title and notes share the 301 px edge. The notes end around x=715, leaving the right third and the bottom 250 px of the panel empty, so the page is weighted to the left."
+   },
+   "C3": {
+    "score": 9.3,
+    "why": "Comfortable reading size. The Q3 launch and To do headings at about 20 px are close to the 24 px meeting title, so the two levels are not far apart."
+   },
+   "C4": {
+    "score": 9.2,
+    "why": "The filled grey H2 circle at the right of the toolbar is heavier than the three bare icons beside it, and it draws the eye across an otherwise quiet bar."
+   },
+   "C5": {
+    "score": 9.1,
+    "why": "No chart is needed, and the checked and unchecked tasks are clear. Nothing shows how many to-dos are done, so progress has to be counted by eye."
+   },
+   "C6": {
+    "score": 9.1,
+    "why": "The band is recoloured well for light. The notes panel is a large blank white area, with only the toolbar hairline to give it structure."
+   },
+   "C7": {
+    "score": 9.3,
+    "why": "Everything fits and the notes fill the panel better than at 1200. The band's glow crowds the title's right end and sits directly above the Tom Ng and Maximilian chips."
+   },
+   "C8": {
+    "score": 9.2,
+    "why": "Uses Home's band, panels and strip title. The glow is centred at about x=820, where Home's leans in from the right, so the two headers don't read as the same lighting."
+   }
+  },
+  "meeting-transcript": {
+   "C1": {
+    "score": 9.2,
+    "why": "Names and text read in a clear order. Maximilian's lavender name and filled avatar repeat down the page and lead over the other speakers, although no speaker is more important."
+   },
+   "C2": {
+    "score": 9.2,
+    "why": "Avatar and text columns are exact. The text stops near x=905, so the right 250 px of the panel is empty on every row."
+   },
+   "C3": {
+    "score": 9.3,
+    "why": "Good size and line length. Speaker names are the same white as the speech under them and differ only in weight, so the two run together when scanning."
+   },
+   "C4": {
+    "score": 9.2,
+    "why": "Other speakers' avatars are faint outlined circles on the panel colour and nearly disappear, while the MA avatar is filled lavender."
+   },
+   "C5": {
+    "score": 9,
+    "why": "Timestamps are clear, but nothing shows who spoke most or where you are in the 32 minutes."
+   },
+   "C6": {
+    "score": 9.1,
+    "why": "Readable, with the correct accent. The SL and TN avatars are pale outlines on white, and the panel is otherwise flat."
+   },
+   "C7": {
+    "score": 9.2,
+    "why": "Header and tabs stay put and five turns fit. The view ends cleanly after the 09:37 turn with no partial line, so nothing shows that the transcript continues."
+   },
+   "C8": {
+    "score": 9.2,
+    "why": "Same panels and avatars as Home. At 1200 the bottom edge leaves a ghost of 'Maximilian 09:43' at y=765, an edge treatment Home doesn't use, and the header glow is centred where Home's comes from the right."
+   }
+  },
+  "meeting-enhanced": {
+   "C1": {
+    "score": 9,
+    "why": "The In short line is a good lead. Below it, Summary repeats the same fact, and two heading levels plus the tabs, the length switch and a four-action footer make this the busiest meeting tab."
+   },
+   "C2": {
+    "score": 9,
+    "why": "Text shares the 301 px edge. The In short box runs the full panel width while the prose stops at x=975, and the gap from the box to Summary is tighter than the gap from Summary's text to Topics discussed."
+   },
+   "C3": {
+    "score": 9.1,
+    "why": "Comfortable prose. Topics discussed (about 20 px) is followed directly by Launch date (about 16 px) with no text between them, so two headings stack."
+   },
+   "C4": {
+    "score": 9.3,
+    "why": "The accent is used with meaning on In short. In the footer, Copy has an outlined pill and the other three actions have none, so the row looks mixed."
+   },
+   "C5": {
+    "score": 8.9,
+    "why": "The footer packs model, tokens, cost and time into one grey line. It says 'Generated 09:30', which is the meeting's start time, so notes on a 32 minute meeting appear to predate its end."
+   },
+   "C6": {
+    "score": 9.2,
+    "why": "The pale lavender In short box suits light well. The footer's grey metadata is small and faint, and the body is one flat white area."
+   },
+   "C7": {
+    "score": 9,
+    "why": "It drops the token count sensibly. The header, toolbar and footer leave a short reading area, with the third topic line already fading out at the footer."
+   },
+   "C8": {
+    "score": 9.2,
+    "why": "Same band, panels and switches as Home. The tinted In short box is a filled block with its own radius that appears nowhere on Home."
+   }
+  },
+  "history": {
+   "C1": {
+    "score": 9.1,
+    "why": "Dictation text leads each row. The Hands-free pill, with its accent outline and fill, is the loudest item in the list and marks a minor detail."
+   },
+   "C2": {
+    "score": 9.2,
+    "why": "Rows follow Home's rhythm. The text wraps at about x=950 while the dividers run to x=1155, leaving an empty strip down the right of every row."
+   },
+   "C3": {
+    "score": 9.2,
+    "why": "Good text and metadata contrast. Times switch from '3 min ago' and '26 min ago' to '08:30' inside the same day, so the metadata column doesn't scan evenly."
+   },
+   "C4": {
+    "score": 9.1,
+    "why": "Grey app icons are right, but they are tiny and uneven in weight: the Claude and VS Code tiles are solid, Slack is a loose glyph and Notion is an outline."
+   },
+   "C5": {
+    "score": 9,
+    "why": "Totals are clear in the header and per day. The word counts sit in running metadata after app names of different widths, so they can't be compared down the list."
+   },
+   "C6": {
+    "score": 9.2,
+    "why": "The white search field and panels are well finished. The dividers are visibly darker than those on Home's light panels, which makes the list look more ruled."
+   },
+   "C7": {
+    "score": 9.2,
+    "why": "Rows tighten and text uses the full width. The page is dense, and the last visible dictation ends right at the window's bottom edge."
+   },
+   "C8": {
+    "score": 9.3,
+    "why": "Rows are Home's own. The outlined Hands-free pill departs from Home, where statuses became plain quiet text with a small lavender icon."
+   }
+  },
+  "dictionary": {
+   "C1": {
+    "score": 9,
+    "why": "Nothing leads once you're past the tabs: 19 words of equal weight, each with an equally bright number, so the counts compete with the words."
+   },
+   "C2": {
+    "score": 9.2,
+    "why": "The three columns align exactly. The first column has seven rows and the others six, leaving an open corner at the bottom right, and the lower 230 px of the page is empty."
+   },
+   "C3": {
+    "score": 9.1,
+    "why": "'uses' is repeated on 18 rows, and the count is as bright as the word it belongs to."
+   },
+   "C4": {
+    "score": 9.3,
+    "why": "Very restrained. Twenty or so short hairlines broken by column gaps make a faint grid that is busier than Home's lists."
+   },
+   "C5": {
+    "score": 8.8,
+    "why": "Counts run from 2 to 31, but the A to Z order and plain numbers hide which words are used most. Nothing shows the scale at a glance."
+   },
+   "C6": {
+    "score": 9.1,
+    "why": "Crisp and readable. The hairlines are strong against white, so the word list looks more like a table than Home's light lists."
+   },
+   "C7": {
+    "score": 9.4,
+    "why": "It moves to two columns and all 19 words fit. The last row, Priya Shah, sits alone in the left column."
+   },
+   "C8": {
+    "score": 9.1,
+    "why": "Panel, tabs and type match. The panel has a tab toolbar instead of Home's titled header, and the large page title is outside any panel."
+   }
+  },
+  "stats": {
+   "C1": {
+    "score": 9,
+    "why": "23,820 leads well, but it appears again in the Words per day subtitle just below. With 4,210, 1,160, 794, 3 pm and 141 also bright, many numbers compete on one screen."
+   },
+   "C2": {
+    "score": 9.1,
+    "why": "Panel edges and the two lower cards match. The lower cards end at y=795, so they almost touch the window's bottom edge, and the top panel has an empty stretch from x=580 to x=710."
+   },
+   "C3": {
+    "score": 8.9,
+    "why": "Axis and reference labels (1,870 words, Average 794, 115 wpm) are about 11 px in quiet grey and hard to read next to the 20 px totals."
+   },
+   "C4": {
+    "score": 9.3,
+    "why": "Grey dots with today in lavender is right. In Time of day the same lavender marks the busiest hour, so the accent has two meanings on one page."
+   },
+   "C5": {
+    "score": 8.9,
+    "why": "The Average 794 and All time 141 labels cover the unlit dots at the left of their plots, one above its line and one below. Speaking speed starts at 115 wpm, which makes small changes look large."
+   },
+   "C6": {
+    "score": 9.2,
+    "why": "Dots are clear and today stands out. The unlit dot columns are more visible than in dark, so the plots look busier than Fulcrum's very faint grid."
+   },
+   "C7": {
+    "score": 9,
+    "why": "The cards stack sensibly. The top panel is tight, with 23,820 close to its three stacked text lines, and the Time of day plot is cut by the fold."
+   },
+   "C8": {
+    "score": 9.2,
+    "why": "Same dot style and stats row as Home. Home's Words per day card has only a header and dots, while this one adds a range switch, axis labels and an average line."
+   }
+  },
+  "settings": {
+   "C1": {
+    "score": 9,
+    "why": "Each panel reads clearly, but every row has the same title and description weight. The Appearance heading, nav item and Colour theme row all sit close together at the top."
+   },
+   "C2": {
+    "score": 9,
+    "why": "Right-hand controls end on one edge. In Microphone, the Test microphone button, dot meter and status text form a loose row, and the Quiet and Loud labels hang below the button's centre line."
+   },
+   "C3": {
+    "score": 9.2,
+    "why": "Panel titles are only slightly larger than row titles and the same white, so Microphone and Which microphone read as nearly the same level."
+   },
+   "C4": {
+    "score": 9.2,
+    "why": "Calm. The off toggles are dark grey on near-black with a grey knob, so they can look disabled."
+   },
+   "C5": {
+    "score": 9,
+    "why": "The round-dot level meter fits the chart style. At rest it is an unlit row with no scale beyond Quiet and Loud, and 'Ready to test how loud you are.' is needed to explain it."
+   },
+   "C6": {
+    "score": 9,
+    "why": "Good panel finish. The off toggles are solid mid-grey and become the heaviest shapes on the page."
+   },
+   "C7": {
+    "score": 8.8,
+    "why": "The section index wraps into two uneven rows, five items then four, above the panels. It reads as overflow and takes space from the settings."
+   },
+   "C8": {
+    "score": 9.1,
+    "why": "Panels and switches match Home. The second nav column beside the sidebar is a pattern Home doesn't have, and the Dark / Light control appears twice on screen."
+   }
+  },
+  "setup": {
+   "C1": {
+    "score": 9.1,
+    "why": "The title and button lead well. In the facts row, 212.4 GB free is the widest figure, although the 1.3 GB download is the one that matters, and no large numeral leads as 9h 42m does on Home."
+   },
+   "C2": {
+    "score": 9.2,
+    "why": "The two lower cards share row lines exactly. The three facts are packed into the left half at uneven intervals, with a 265 px gap before the button, and the bottom 230 px is empty."
+   },
+   "C3": {
+    "score": 9.2,
+    "why": "Clear scale. The Good to know rows mix a bold phrase with grey text mid-sentence, and the install path breaks after 'Library/'."
+   },
+   "C4": {
+    "score": 9.2,
+    "why": "One accent, used on the action. The bright band and the solid lavender button sit one above the other on the right, so the two compete."
+   },
+   "C5": {
+    "score": 8.9,
+    "why": "Sizes are clear, but 1.3 GB appears twice, and nothing shows how the three parts make up the total or how small 2.6 GB is beside 212.4 GB free."
+   },
+   "C6": {
+    "score": 9.3,
+    "why": "The band and white panels look finished. The large empty lilac-grey area below the cards makes the page top-heavy."
+   },
+   "C7": {
+    "score": 9.4,
+    "why": "It stacks cleanly and everything fits without scrolling. The last panel ends close to the window's bottom edge."
+   },
+   "C8": {
+    "score": 9.2,
+    "why": "Closest to Home's structure. The band's glow is a steeper, more compact burst than Home's long streak from the right, and the facts row has no lead numeral or divider."
+   }
+  }
+ },
+ "fixes": {
+  "meetings": [
+   {
+    "criterion": "C1",
+    "change": "Move the day into the left column above the time, and drop the separate day label line when a day has one meeting",
+    "where": "All meetings list, every day group"
+   },
+   {
+    "criterion": "C3",
+    "change": "Set the start time in --text-2 and keep the duration in --text-3, so the time reads first",
+    "where": "Left column of each meeting row"
+   },
+   {
+    "criterion": "C5",
+    "change": "Add a short row of round dots for each meeting's length, one dot per 10 minutes, beside the duration",
+    "where": "Left column or status column of each row"
+   },
+   {
+    "criterion": "C8",
+    "change": "Show the page name in the top strip as Home does, and move the large title and Start button into the panel's head",
+    "where": "Page header, above All meetings"
+   }
+  ],
+  "meeting-notes": [
+   {
+    "criterion": "C8",
+    "change": "Move the band's glow right so it leans in from the right as on Home, clear of the title and chips",
+    "where": "Open-meeting header panel, all three tabs"
+   },
+   {
+    "criterion": "C4",
+    "change": "Give the active format button the same light tint as the active tab, at the same size as the other icons",
+    "where": "H2 button, right of the notes toolbar"
+   },
+   {
+    "criterion": "C5",
+    "change": "Show '1 of 2 done' in quiet text beside the To do heading",
+    "where": "To do section"
+   },
+   {
+    "criterion": "C3",
+    "change": "Drop note headings from about 20 px to 17 px (--text-h3)",
+    "where": "Q3 launch and To do"
+   }
+  ],
+  "meeting-transcript": [
+   {
+    "criterion": "C4",
+    "change": "Give the other speakers' avatars a faint --active fill so they're visible next to the lavender one",
+    "where": "SL and TN avatars in the transcript"
+   },
+   {
+    "criterion": "C1",
+    "change": "Keep the lavender on Maximilian's avatar only and set the name in white like the others",
+    "where": "Every Maximilian turn"
+   },
+   {
+    "criterion": "C3",
+    "change": "Set the spoken text one step quieter than the speaker names",
+    "where": "Transcript body"
+   },
+   {
+    "criterion": "C7",
+    "change": "Adjust the panel height or fade so a partial next line always shows at the bottom",
+    "where": "Bottom of the transcript panel at 960x640"
+   }
+  ],
+  "meeting-enhanced": [
+   {
+    "criterion": "C2",
+    "change": "End the In short box at the prose column's right edge and make the gap below it equal to the gap between sections",
+    "where": "In short box and Summary heading"
+   },
+   {
+    "criterion": "C5",
+    "change": "Make the generated time later than the meeting's end (for example 10:03), and shorten the footer to the model, cost and time",
+    "where": "Footer, left side"
+   },
+   {
+    "criterion": "C4",
+    "change": "Give all four footer actions the same quiet style",
+    "where": "Copy, Share, Export and Regenerate"
+   },
+   {
+    "criterion": "C7",
+    "change": "Reduce the footer's height and the body's top padding in the small window so one more line of notes shows",
+    "where": "Enhanced tab at 960x640"
+   }
+  ],
+  "history": [
+   {
+    "criterion": "C8",
+    "change": "Change the Hands-free pill to plain quiet text with a small lavender mic icon, like Home's meeting status",
+    "where": "Third dictation under Today"
+   },
+   {
+    "criterion": "C5",
+    "change": "Right-align the word count at the panel's 20 px edge, sliding left when the hover actions show",
+    "where": "Metadata line of every dictation"
+   },
+   {
+    "criterion": "C4",
+    "change": "Draw all app icons at one visual size and weight in the same grey",
+    "where": "App icon at the start of each row"
+   },
+   {
+    "criterion": "C6",
+    "change": "Use Home's light divider strength between rows",
+    "where": "Day panels in light"
+   }
+  ],
+  "dictionary": [
+   {
+    "criterion": "C5",
+    "change": "Add a most-used sort beside the A to Z order, or a tiny dot strip showing each word's relative use",
+    "where": "Panel head, right side, and the word rows"
+   },
+   {
+    "criterion": "C3",
+    "change": "Set the counts in --text-2 at regular weight so the words lead",
+    "where": "Right end of every word row"
+   },
+   {
+    "criterion": "C4",
+    "change": "Lighten the hairlines between words by one step",
+    "where": "Word list, all columns"
+   }
+  ],
+  "stats": [
+   {
+    "criterion": "C5",
+    "change": "Move the Average 794 and All time 141 labels off the plots, to the right end above the line or into the card header",
+    "where": "Words per day and Speaking speed charts"
+   },
+   {
+    "criterion": "C3",
+    "change": "Raise axis and reference labels to 12 px in --text-2",
+    "where": "All three charts"
+   },
+   {
+    "criterion": "C1",
+    "change": "Remove '23,820 words' from the subtitle and keep 'Last 30 days · 26 active days'",
+    "where": "Words per day header"
+   },
+   {
+    "criterion": "C2",
+    "change": "Shorten the Words per day plot by about 24 px so the lower cards end with a full page margin at 1200x800",
+    "where": "Words per day card and the row below it"
+   }
+  ],
+  "settings": [
+   {
+    "criterion": "C7",
+    "change": "Keep the section index on one line that scrolls sideways with a fade, or replace it with one dropdown",
+    "where": "Section index at 960x640"
+   },
+   {
+    "criterion": "C2",
+    "change": "Centre the Test microphone button, dot meter and status text on one line, with Quiet and Loud at the meter's two ends",
+    "where": "Microphone panel, test row"
+   },
+   {
+    "criterion": "C4",
+    "change": "Lighten the off toggle's knob and border in dark so it reads as off, not disabled",
+    "where": "Starfield, Keep the microphone open, Sounds"
+   },
+   {
+    "criterion": "C6",
+    "change": "Use a lighter track with a visible border for off toggles in light",
+    "where": "All off toggles in sheet-light.png"
+   }
+  ],
+  "setup": [
+   {
+    "criterion": "C1",
+    "change": "Make 1.3 GB the large lead numeral, with Needed while installing and Free now small beside it after a divider, as in Home's stats row",
+    "where": "Facts row in the top panel"
+   },
+   {
+    "criterion": "C5",
+    "change": "Add one row of round dots split by the three parts' sizes",
+    "where": "What setup installs, beside Total download"
+   },
+   {
+    "criterion": "C8",
+    "change": "Use Home's glow shape and angle for the band",
+    "where": "Top panel, right side"
+   },
+   {
+    "criterion": "C3",
+    "change": "Break the install path only after a full folder name, or shorten it to ~/Library/Application Support/Wren",
+    "where": "Good to know, last row"
+   }
+  ]
+ }
+}
