@@ -12,6 +12,7 @@ import { mkdirSync, readFileSync, existsSync, statSync } from "node:fs";
 import { dirname, extname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { launchEdge } from "./lib/browser.mjs";
+import { wait } from "./lib/util.mjs";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const dist = join(root, "dist");
@@ -51,7 +52,6 @@ const base = `http://127.0.0.1:${server.address().port}`;
 
 const browser = await launchEdge();
 const shots = [];
-const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
 async function shoot(page, name, opts = {}) {
   const path = join(outDir, `${name}.png`);

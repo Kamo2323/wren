@@ -2,7 +2,7 @@
 // dictations), kept pure so scripts/unit-tests.mjs can check them against the C2 mock-up's own data.
 // The `.ts` import is on purpose: Node loads this file straight from the unit tests.
 import type { Stats } from "./types";
-import { computeTimeSavedMs, dayLabel, formatClock, formatNumber, formatSavedShort, hourLabel, type Part } from "./format.ts";
+import { computeTimeSavedMs, dayLabel, formatClock, formatNumber, formatSavedShort, hourLabel, plural, savedUnits, type Part } from "./format.ts";
 
 /** A run of text in a line; `strong` ones are the figures, set in bold. */
 export interface Phrase {
@@ -14,8 +14,6 @@ export interface Phrase {
 
 /** One number and its unit in a stat ("9" "h"). A stat with no value yet has no unit. */
 export type StatValue = Pick<Part, "value"> & Partial<Pick<Part, "unit">>;
-
-const plural = (n: number, one: string, many: string) => `${formatNumber(n)} ${n === 1 ? one : many}`;
 
 /** "Good morning, Maximilian": morning from 5 am, afternoon from noon, evening from 6 pm. No name, no comma. */
 export function greeting(hour: number, name: string): string {
@@ -48,18 +46,6 @@ export function todayLine(stats: Stats | null, typingWpm: number): Phrase[] {
   return out;
 }
 
-/** Time saved in stats row D's short units: 9h 42m, 18m, 40s, 2h. */
-export function savedParts(ms: number): StatValue[] {
-  const totalMin = Math.floor(ms / 60_000);
-  if (ms <= 0) return [{ value: "0", unit: "m" }];
-  if (totalMin < 1) return [{ value: String(Math.round(ms / 1000)), unit: "s" }];
-  if (totalMin < 60) return [{ value: String(totalMin), unit: "m" }];
-  const h = Math.floor(totalMin / 60);
-  const m = totalMin % 60;
-  const hours = { value: formatNumber(h), unit: "h" };
-  return m ? [hours, { value: String(m), unit: "m" }] : [hours];
-}
-
 /** A number counted up from 0 to `to`, shown as parts that each format the running count. */
 export interface CountParts {
   to: number;
@@ -67,18 +53,17 @@ export interface CountParts {
 }
 
 /**
- * Time saved for the load-in's count-up: one count (minutes, or hours or seconds) drawn in the final
- * value's parts, so 9h 42m counts 0h 0m → 4h 51m → 9h 42m without a part coming or going (as in the
- * mock-up). At `to` each part reads exactly as savedParts() does.
+ * Time saved in stats row D (9h 42m, 18m, 40s, 2h), as the load-in's count-up: one count drawn in the final
+ * value's units (format.ts savedUnits), so 9h 42m counts 0h 0m → 4h 51m → 9h 42m without a part coming or
+ * going (as in the mock-up). At `to` it reads as formatSavedShort does.
  */
 export function savedCountParts(ms: number): CountParts {
-  const totalMin = Math.floor(ms / 60_000);
-  if (ms <= 0) return { to: 0, parts: [{ unit: "m", format: () => "0" }] };
-  if (totalMin < 1) return { to: Math.round(ms / 1000), parts: [{ unit: "s", format: String }] };
-  if (totalMin < 60) return { to: totalMin, parts: [{ unit: "m", format: String }] };
-  if (totalMin % 60 === 0) return { to: totalMin / 60, parts: [{ unit: "h", format: formatNumber }] };
+  const units = savedUnits(ms);
+  if (units.length === 1) return { to: units[0].value, parts: [{ unit: units[0].unit, format: formatNumber }] };
+  // Hours and minutes: count the minutes, and split the running count.
+  const [h, m] = units;
   return {
-    to: totalMin,
+    to: h.value * 60 + m.value,
     parts: [
       { unit: "h", format: (n) => formatNumber(Math.floor(n / 60)) },
       { unit: "m", format: (n) => String(n % 60) },
@@ -98,14 +83,6 @@ export function hourParts(hour: number | null): StatValue[] {
   if (hour === null) return [{ value: "–" }];
   const [value, unit] = hourLabel(hour).split(" ");
   return [{ value, unit }];
-}
-
-/** One day of the Words per day chart, for its hover label: "Mon 23 Nov", or "Today, 2 Dec". */
-export function chartDay(isoDate: string, today: boolean): string {
-  const [y, m, d] = isoDate.split("-").map(Number);
-  const date = new Date(y, m - 1, d);
-  if (today) return `Today, ${date.toLocaleDateString("en-GB", { day: "numeric", month: "short" })}`;
-  return date.toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" }).replace(",", "");
 }
 
 /** When a meeting started: "Today, 09:30", "Yesterday, 16:00", "Mon 30 Nov, 19:15". */

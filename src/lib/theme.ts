@@ -11,7 +11,7 @@ export function normalizeThemePreference(raw: string | null | undefined): ThemeC
   return "system";
 }
 
-export function toSettingsTheme(choice: ThemeChoice): "dark" | "light" | null {
+export function toSettingsTheme(choice: ThemeChoice): ResolvedTheme | null {
   return choice === "system" ? null : choice;
 }
 
@@ -25,7 +25,7 @@ export function systemPrefersDark(): boolean {
   return window.matchMedia("(prefers-color-scheme: dark)").matches;
 }
 
-export function urlThemeOverride(): "dark" | "light" | null {
+export function urlThemeOverride(): ResolvedTheme | null {
   if (typeof location === "undefined") return null;
   const p = new URLSearchParams(location.search).get("theme");
   return p === "dark" || p === "light" ? p : null;

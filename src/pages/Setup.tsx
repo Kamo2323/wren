@@ -13,7 +13,7 @@ import { accessibilityStatus, openAccessibilitySettings, popupOpenMicSettings } 
 import { FixPermissionsButton, FIX_PERMISSIONS_HINT } from "../components/FixPermissions";
 import { useMicLevel } from "../lib/useMicLevel";
 import { Button } from "../components/Button";
-import { Chip, KeyChord } from "../components/Chip";
+import { Chip, KeyChord, dictationKeys } from "../components/Chip";
 import { ChordKeys } from "../components/Empty";
 import { DitherBand } from "../components/DitherBand";
 import { ListRow, RowList } from "../components/ListRow";
@@ -96,7 +96,7 @@ function HotkeyHint({ isMac }: { isMac: boolean }) {
   return (
     <div className="setup-hotkey">
       <span>Hold</span>
-      <KeyChord keys={isMac ? ["fn", "Control"] : ["Ctrl", "Win"]} />
+      <KeyChord keys={dictationKeys(isMac)} />
       <span>to dictate</span>
     </div>
   );

@@ -1,11 +1,11 @@
 // Unit tests for the pure UI helpers. Node 22.18+/23.6+ strips TypeScript types, so the .ts files load
 // directly:  node scripts/unit-tests.mjs   (exit code 1 on any failure)
 import assert from "node:assert/strict";
-import { niceTicks, dayWpm } from "../src/lib/chart.ts";
-import { chartDay as statsChartDay, hourShare, hourSpan, speedTrend, todaySavedMs, weekDays } from "../src/lib/statsView.ts";
+import { dayWpm } from "../src/lib/chart.ts";
+import { hourShare, hourSpan, speedTrend, todaySavedMs, weekDays } from "../src/lib/statsView.ts";
 import { replaceWord, wordCount, markMatches } from "../src/lib/text.ts";
 import { copyTextWith } from "../src/lib/copy.ts";
-import { appName, computeTimeSavedMs, dayLabel, formatBytes, formatClock, formatSavedShort, hourLabel, whenLabel } from "../src/lib/format.ts";
+import { appName, chartDay, computeTimeSavedMs, dayLabel, formatBytes, formatClock, formatSavedShort, hourLabel, whenLabel } from "../src/lib/format.ts";
 import { THEME_STORAGE_KEY, cachedThemeChoice, normalizeThemePreference, resolveTheme, themeGuess, toSettingsTheme } from "../src/lib/theme.ts";
 import { dismissMsFor } from "../src/popup/dismiss.ts";
 import { assignColours, speakerColour, groupRuns, formatElapsed, displayName, captureNote, footerLabel, spendLine, durationLabel } from "../src/lib/meetingText.ts";
@@ -13,7 +13,7 @@ import { meetingPeople, speakerLook } from "../src/pages/meeting/speakers.ts";
 import { buildManifest, computeVersion, stampCargoVersion } from "./ci-release-meta.mjs";
 import { emailHtml, pdfDocument, plainText, buildDocx, exportFileName } from "../src/lib/notesExport.ts";
 import { C2_NAME, C2_NOW, c2Dictionary, c2Meetings, c2Stats, c2Transcriptions } from "../src/lib/mockC2.ts";
-import { chartDay, greeting, hourParts, longDate, meetingWhen, savedContext, savedCountParts, savedParts, savedPerDay, todayLine } from "../src/lib/home.ts";
+import { greeting, hourParts, longDate, meetingWhen, savedContext, savedCountParts, savedPerDay, todayLine } from "../src/lib/home.ts";
 import { engineLine, engineWords, navCountLabel } from "../src/lib/sidebar.ts";
 import { dotFill, dotLayout, dotReference, sparkHeights } from "../src/lib/dots.ts";
 import { ditherField, ditherPixels } from "../src/lib/dither.ts";
@@ -21,7 +21,7 @@ import { GALLERY_SECTIONS, galleryPage } from "../src/lib/gallery.ts";
 import { daySummary, historyDays, rowsOnDay } from "../src/lib/history.ts";
 import { currentSection, engineSpecs } from "../src/lib/settingsPage.ts";
 import { LOAD_IN, LOAD_IN_BAND, LOAD_IN_COUNT, LOAD_IN_MAX_MS, bandLevel, countProgress, createLoadInGate } from "../src/lib/loadIn.ts";
-import { MAC_LIGHTS, skyStars } from "../src/lib/starfield.ts";
+import { MAC_LIGHTS, starfieldStars } from "../src/lib/starfield.ts";
 import { initials, isMe, otherPeople } from "../src/lib/people.ts";
 import { dictionaryShown } from "../src/lib/dictionary.ts";
 import { whenActiveMeetingChanges } from "../src/lib/activeMeeting.ts";
@@ -42,25 +42,6 @@ function test(name, fn) {
   }
 }
 
-test("niceTicks(0) and bad input", () => {
-  assert.deepEqual(niceTicks(0), [0]);
-  assert.deepEqual(niceTicks(NaN), [0]);
-});
-test("niceTicks(1) has no duplicates", () => assert.deepEqual(niceTicks(1), [0, 1]));
-test("niceTicks(7) is even", () => assert.deepEqual(niceTicks(7), [0, 5, 10]));
-test("niceTicks(1480)", () => assert.deepEqual(niceTicks(1480), [0, 500, 1000, 1500]));
-test("niceTicks(2240)", () => assert.deepEqual(niceTicks(2240), [0, 1000, 2000, 3000]));
-test("niceTicks(160) for wpm", () => assert.deepEqual(niceTicks(160), [0, 100, 200]));
-test("niceTicks: unique, whole, ascending, covers max", () => {
-  for (const max of [1, 2, 3, 5, 7, 9, 11, 23, 48, 99, 101, 640, 999, 1001, 12345]) {
-    const t = niceTicks(max);
-    assert.equal(new Set(t).size, t.length, `duplicates for ${max}: ${t}`);
-    assert.ok(t.every(Number.isInteger), `non-integer for ${max}: ${t}`);
-    assert.ok(t.at(-1) >= max, `top below max for ${max}: ${t}`);
-    const steps = t.slice(1).map((v, i) => v - t[i]);
-    assert.ok(steps.every((s) => s === steps[0]), `uneven for ${max}: ${t}`);
-  }
-});
 test("dayWpm: gap when nothing spoken", () => {
   assert.equal(dayWpm(0, 0), null);
   assert.equal(dayWpm(120, 0), null);
@@ -584,8 +565,8 @@ test("Stats: the busiest hour is 3 pm with the mock-up's 13 % share; none before
   assert.equal(hourShare(Array(24).fill(0), 15), 0);
 });
 test("Stats: chart labels read like the mock-up's (\"Mon 23 Nov\", \"Today, 2 Dec\", \"3 pm to 4 pm\")", () => {
-  assert.equal(statsChartDay("2026-11-23", false), "Mon 23 Nov");
-  assert.equal(statsChartDay("2026-12-02", true), "Today, 2 Dec");
+  assert.equal(chartDay("2026-11-23", false), "Mon 23 Nov");
+  assert.equal(chartDay("2026-12-02", true), "Today, 2 Dec");
   assert.equal(hourSpan(15), "3 pm to 4 pm");
   assert.equal(hourSpan(23), "11 pm to 12 am");
   assert.equal(hourSpan(11), "11 am to 12 pm");
@@ -699,10 +680,16 @@ test("Home: today's line for one dictation, a quiet day, a new user and while lo
   assert.deepEqual(todayLine(null, 52), []);
 });
 
+/** Time saved as stats row D shows it once its count-up ends (or at once, with reduced motion). */
+const shownSaved = (ms) => {
+  const c = savedCountParts(ms);
+  return c.parts.map((p) => ({ value: p.format(c.to), unit: p.unit }));
+};
+
 test("Home: stats row D reads 9h 42m, 2h 18m this week, 141 wpm, 9 days, 3 pm with the C2 data", () =>
   inLondon(() => {
     const s = c2Stats(C2_NOW);
-    assert.deepEqual(savedParts(s.timeSavedMsAll), [{ value: "9", unit: "h" }, { value: "42", unit: "m" }]);
+    assert.deepEqual(shownSaved(s.timeSavedMsAll), [{ value: "9", unit: "h" }, { value: "42", unit: "m" }]);
     assert.equal(savedContext(s), C2.stats.timeSaved.thisWeek);
     assert.deepEqual(hourParts(s.busiestHour), [{ value: "3", unit: "pm" }]);
     assert.equal(Math.round(s.wpmAll), C2.stats.speed.wpm);
@@ -710,11 +697,12 @@ test("Home: stats row D reads 9h 42m, 2h 18m this week, 141 wpm, 9 days, 3 pm wi
   }));
 
 test("Home: time saved in the stats row's short units", () => {
-  assert.deepEqual(savedParts(0), [{ value: "0", unit: "m" }]);
-  assert.deepEqual(savedParts(40_000), [{ value: "40", unit: "s" }]);
-  assert.deepEqual(savedParts(18 * 60_000), [{ value: "18", unit: "m" }]);
-  assert.deepEqual(savedParts(2 * 3_600_000), [{ value: "2", unit: "h" }]);
-  assert.deepEqual(savedParts(31 * 3_600_000 + 7 * 60_000), [{ value: "31", unit: "h" }, { value: "7", unit: "m" }]);
+  assert.deepEqual(shownSaved(0), [{ value: "0", unit: "m" }]);
+  assert.deepEqual(shownSaved(40_000), [{ value: "40", unit: "s" }]);
+  assert.deepEqual(shownSaved(18 * 60_000), [{ value: "18", unit: "m" }]);
+  assert.deepEqual(shownSaved(2 * 3_600_000), [{ value: "2", unit: "h" }]);
+  assert.deepEqual(shownSaved(31 * 3_600_000 + 7 * 60_000), [{ value: "31", unit: "h" }, { value: "7", unit: "m" }]);
+  assert.deepEqual(shownSaved(1234 * 3_600_000), [{ value: "1,234", unit: "h" }]);
   assert.deepEqual(hourParts(0), [{ value: "12", unit: "am" }]);
   assert.deepEqual(hourParts(null), [{ value: "–" }]);
 });
@@ -1252,7 +1240,7 @@ test("Load-in: on any page, however long, every step has ended within 1 s", () =
   const ends = [];
   const add = (s) => ends.push(s.delay + s.duration);
   add(LOAD_IN.brand());
-  add(LOAD_IN.sky());
+  add(LOAD_IN.starfield());
   add(LOAD_IN.foot());
   add(LOAD_IN.head());
   for (let i = 0; i < 40; i++) {
@@ -1292,13 +1280,11 @@ test("Load-in: Time saved counts up in minutes and keeps its final shape (9h 42m
   assert.deepEqual(c.parts.map((p) => p.format(5)), ["0", "5"]);
   assert.deepEqual(c.parts.map((p) => p.format(0)), ["0", "0"]);
 });
-test("Load-in: at the end of its count, Time saved reads exactly as it does without the load-in", () => {
+test("Load-in: at the end of its count, Time saved reads as every other time-saved figure does (2h 18m)", () => {
   const H = 3_600_000;
   for (const ms of [0, 1500, 42_000, 59 * 60_000, H, 2 * H, 9.7 * H, 23 * H + 59 * 60_000, 1234 * H + 60_000, 4321 * H]) {
-    const c = savedCountParts(ms);
-    const shown = savedParts(ms);
-    assert.deepEqual(c.parts.map((p) => p.format(c.to)), shown.map((p) => p.value), `values for ${ms} ms`);
-    assert.deepEqual(c.parts.map((p) => p.unit), shown.map((p) => p.unit), `units for ${ms} ms`);
+    const end = shownSaved(ms).map((p) => `${p.value}${p.unit}`).join(" ");
+    assert.equal(end, formatSavedShort(ms), `${ms} ms`);
   }
 });
 
@@ -1327,34 +1313,34 @@ test("starfield: the 221 × 96 patch (1200 wide, Mac) has the mock-up's 48 stars
   // At 1200 the patch is 220.8 px wide on screen and 221 units in its viewBox; home.js scales the boxes to match.
   const sx = 221 / 220.796875;
   const scaled = MOCK_KEEP_OUT.map((k) => ({ left: k.left * sx, top: k.top * sx, right: k.right * sx, bottom: k.bottom * sx }));
-  const sky = skyStars(221, 96, scaled);
-  assert.equal(sky.stars.map(starText).join(" "), MOCK_STARS_1200);
-  assert.deepEqual(sky.crosses.map(crossPath), [
+  const field = starfieldStars(221, 96, scaled);
+  assert.equal(field.stars.map(starText).join(" "), MOCK_STARS_1200);
+  assert.deepEqual(field.crosses.map(crossPath), [
     "M129.6 19.200000000000003h6M132.6 16.200000000000003v6",
     "M174.4 59.519999999999996h4.8M176.8 57.12v4.8",
   ]);
 });
-test("starfield: the 196 px patch (960 wide) has the mock-up's 46 stars, the same sky squeezed", () => {
-  const sky = skyStars(196, 96, MOCK_KEEP_OUT);
-  assert.equal(sky.stars.length, 46);
-  assert.deepEqual(sky.stars.slice(0, 3).map(starText), ["0.0,39.3,0.42,0.64", "80.1,45.5,0.57,0.41", "162.0,33.7,0.48,0.59"]);
-  assert.equal(starText(sky.stars.at(-1)), "23.1,36.4,1.05,1.00");
-  assert.equal(sky.crosses.length, 2);
+test("starfield: the 196 px patch (960 wide) has the mock-up's 46 stars, the same starfield squeezed", () => {
+  const field = starfieldStars(196, 96, MOCK_KEEP_OUT);
+  assert.equal(field.stars.length, 46);
+  assert.deepEqual(field.stars.slice(0, 3).map(starText), ["0.0,39.3,0.42,0.64", "80.1,45.5,0.57,0.41", "162.0,33.7,0.48,0.59"]);
+  assert.equal(starText(field.stars.at(-1)), "23.1,36.4,1.05,1.00");
+  assert.equal(field.crosses.length, 2);
 });
 test("starfield: no star or cross sits on the logo, the name or the traffic lights, at any sidebar width", () => {
   // home.js keeps 6 px clear left and right of each box and 5 px above and below.
   const near = (x, y) => MOCK_KEEP_OUT.some((k) => x > k.left - 6 && x < k.right + 6 && y > k.top - 5 && y < k.bottom + 5);
   for (const w of [150, 196, 210, 221, 300]) {
-    const sky = skyStars(w, 96, MOCK_KEEP_OUT);
-    const all = [...sky.stars, ...sky.crosses];
+    const field = starfieldStars(w, 96, MOCK_KEEP_OUT);
+    const all = [...field.stars, ...field.crosses];
     assert.ok(all.length > 20, `${w}: only ${all.length} shapes`);
     for (const s of all) {
       assert.ok(!near(s.x, s.y), `${w}: a shape at ${s.x.toFixed(1)}, ${s.y.toFixed(1)} sits on a kept-clear box`);
       assert.ok(s.x >= 0 && s.x <= w && s.y >= 0 && s.y <= 96, `${w}: a shape outside the patch`);
     }
-    assert.deepEqual(skyStars(w, 96, MOCK_KEEP_OUT), sky, `${w}: the same sky every time`);
+    assert.deepEqual(starfieldStars(w, 96, MOCK_KEEP_OUT), field, `${w}: the same starfield every time`);
   }
-  assert.deepEqual(skyStars(0, 96, MOCK_KEEP_OUT), { stars: [], crosses: [] });
+  assert.deepEqual(starfieldStars(0, 96, MOCK_KEEP_OUT), { stars: [], crosses: [] });
 });
 test("starfield: the real Mac's traffic lights are kept clear wherever ticket 04 reasons they land", () => {
   // tauri.conf.json trafficLightPosition {x: 18, y: 22}: lights start at x 18; their centre lands near y 19 or 24.

@@ -20,7 +20,7 @@ import { Avatars, ListRow, RowList } from "../components/ListRow";
 import { Button, IconButton, LinkButton } from "../components/Button";
 import { Tabs } from "../components/Tabs";
 import { Toggle } from "../components/Toggle";
-import { Chip, Kbd, KeyChord } from "../components/Chip";
+import { Chip, Kbd, KeyChord, dictationKeys } from "../components/Chip";
 import { SearchBox } from "../components/SearchBox";
 import { ChordKeys, EmptyState, LoadError } from "../components/Empty";
 import { ToastView } from "../components/Toast";
@@ -159,7 +159,7 @@ function Caption({ children }: { children: ReactNode }) {
 
 function HomeParts() {
   const { platform } = useConstants();
-  const keys = platform === "macos" ? ["fn", "Control"] : ["Ctrl", "Win"];
+  const keys = dictationKeys(platform === "macos");
   const chartRef = useRef<HTMLDivElement>(null);
   // Show the hover label on one day (20 Nov's stack, as in the mock-up's hover shot).
   useEffect(() => {

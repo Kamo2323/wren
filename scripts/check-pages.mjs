@@ -5,6 +5,7 @@ import { existsSync, readFileSync, statSync } from "node:fs";
 import { dirname, extname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { launchEdge } from "./lib/browser.mjs";
+import { wait } from "./lib/util.mjs";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const dist = join(root, "dist");
@@ -24,7 +25,7 @@ const page = await ctx.newPage();
 const errors = [];
 page.on("pageerror", (e) => errors.push(e.message));
 page.on("console", (m) => m.type() === "error" && errors.push(`console.error: ${m.text()} ${m.location()?.url ?? ""}`));
-const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+
 let failed = 0;
 const check = (name, ok, detail = "") => {
   console.log(`${ok ? "PASS" : "FAIL"}  ${name}${detail ? `  (${detail})` : ""}`);
@@ -271,7 +272,7 @@ const starsOnText = () =>
     const keep = [".sidebar__brand > svg", ".sidebar__name", ".mock-traffic"]
       .map((s) => document.querySelector(s)?.getBoundingClientRect())
       .filter((r) => r && r.width);
-    return [...document.querySelectorAll(".sky circle")].filter((c) => {
+    return [...document.querySelectorAll(".starfield circle")].filter((c) => {
       const r = c.getBoundingClientRect();
       const x = r.left + r.width / 2;
       const y = r.top + r.height / 2;
@@ -280,7 +281,7 @@ const starsOnText = () =>
   });
 await page.goto(`${base}/index.html?platform=windows#home`);
 await page.waitForSelector(".tcard");
-check("starfield: off by default (no patch in the sidebar)", (await page.locator(".sky").count()) === 0);
+check("starfield: off by default (no patch in the sidebar)", (await page.locator(".starfield").count()) === 0);
 await page.locator(".nav-item", { hasText: "Settings" }).click();
 await page.waitForSelector("#set-appearance");
 const starSwitch = page.getByRole("switch", { name: "Starfield" });
@@ -293,27 +294,27 @@ await starSwitch.click();
 check(
   "starfield: switching it on shows the patch at once",
   await page
-    .waitForSelector(".sidebar .sky svg circle", { timeout: 400 })
+    .waitForSelector(".sidebar .starfield svg circle", { timeout: 400 })
     .then(() => true)
     .catch(() => false),
 );
 check("starfield: the switch reads on", (await starSwitch.getAttribute("aria-checked")) === "true");
 {
-  const n = await page.locator(".sky circle").count();
+  const n = await page.locator(".starfield circle").count();
   const onText = await starsOnText();
   check("starfield: stars drawn, none on the logo or the name", n > 30 && onText === 0, `${n} stars, ${onText} on text`);
 }
 check(
   "starfield: Windows: the patch runs 32 px up under the native title bar, behind the logo, and takes no clicks",
   await page.evaluate(() => {
-    const sky = document.querySelector(".sky");
+    const patch = document.querySelector(".starfield");
     const sidebar = document.querySelector(".sidebar").getBoundingClientRect();
     const home = document.querySelector('.nav-item[data-page="home"]').getBoundingClientRect();
     const logo = document.querySelector(".sidebar__brand > svg").getBoundingClientRect();
     const hit = (r) => document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
     return (
-      sky.getBoundingClientRect().top - sidebar.top === -32 &&
-      getComputedStyle(sky).pointerEvents === "none" &&
+      patch.getBoundingClientRect().top - sidebar.top === -32 &&
+      getComputedStyle(patch).pointerEvents === "none" &&
       hit(home)?.closest(".nav-item")?.dataset.page === "home" &&
       !!hit(logo)?.closest(".sidebar__brand")
     );
@@ -321,11 +322,11 @@ check(
 );
 await page.locator(".nav-item", { hasText: "Home" }).click();
 await page.waitForSelector(".page--home");
-check("starfield: stays on across page switches", (await page.locator(".sky circle").count()) > 30);
+check("starfield: stays on across page switches", (await page.locator(".starfield circle").count()) > 30);
 await page.locator(".nav-item", { hasText: "Settings" }).click();
 await page.getByRole("switch", { name: "Starfield" }).click();
 await wait(300);
-check("starfield: switching it off removes the patch", (await page.locator(".sky").count()) === 0);
+check("starfield: switching it off removes the patch", (await page.locator(".starfield").count()) === 0);
 // A theme picked in the top strip while Settings is open must survive the next switch flipped there.
 await page.locator(".main-head .theme-switch button", { hasText: "Light" }).click();
 await page.getByRole("switch", { name: "Starfield" }).click();
@@ -336,13 +337,13 @@ check(
     (await page.locator("#set-appearance").locator("..").getByRole("button", { name: "Light" }).getAttribute("aria-pressed")) === "true",
 );
 await page.goto(`${base}/index.html?platform=macos&starfield=on#home`);
-await page.waitForSelector(".sky circle");
+await page.waitForSelector(".starfield circle");
 check(
   "starfield: Mac: the patch fills the traffic lights' strip and the logo row, and the strip still drags the window",
   await page.evaluate(() => {
-    const sky = document.querySelector(".sky").getBoundingClientRect();
+    const patch = document.querySelector(".starfield").getBoundingClientRect();
     const at = document.elementFromPoint(120, 20);
-    return sky.top === 0 && sky.height === 96 && !!at?.closest(".sidebar__drag");
+    return patch.top === 0 && patch.height === 96 && !!at?.closest(".sidebar__drag");
   }),
 );
 check("starfield: Mac: no star on the traffic lights, the logo or the name", (await starsOnText()) === 0);

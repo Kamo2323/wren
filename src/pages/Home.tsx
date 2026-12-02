@@ -9,8 +9,8 @@ import { historyRecent, mainReady, onHistoryChanged, statsGet, subscribe } from 
 import { meetingList, onMeetingEvent, onNoteEvent } from "../lib/meetings";
 import { whenActiveMeetingChanges } from "../lib/activeMeeting";
 import { durationLabel } from "../lib/meetingText";
-import { formatNumber, retentionLabel } from "../lib/format";
-import { chartDay, greeting, hourParts, longDate, meetingWhen, savedContext, savedCountParts, savedPerDay, todayLine } from "../lib/home";
+import { chartDay, formatNumber, retentionLabel } from "../lib/format";
+import { greeting, hourParts, longDate, meetingWhen, savedContext, savedCountParts, savedPerDay, todayLine } from "../lib/home";
 import { otherPeople } from "../lib/people";
 import { useDayGroups, useNewIds, useTranscriptActions } from "../lib/useTranscriptActions";
 import { useConstants } from "../lib/useConstants";
@@ -22,7 +22,7 @@ import { DotChart } from "../components/DotChart";
 import { DitherBand } from "../components/DitherBand";
 import { Avatars, ListRow, RowList } from "../components/ListRow";
 import { LinkButton } from "../components/Button";
-import { Chip, KeyChord } from "../components/Chip";
+import { Chip, KeyChord, dictationKeys } from "../components/Chip";
 import { ChordKeys, EmptyState } from "../components/Empty";
 import { TranscriptCard } from "../components/TranscriptCard";
 import { FileText, Sparkles, Users } from "../components/Icon";
@@ -183,7 +183,7 @@ export default function Home({
           </div>
           <div className="home-hotkey">
             <span>Hold</span>
-            <KeyChord keys={isMac ? ["fn", "Control"] : ["Ctrl", "Win"]} />
+            <KeyChord keys={dictationKeys(isMac)} />
             <span>to dictate</span>
           </div>
         </DitherBand>

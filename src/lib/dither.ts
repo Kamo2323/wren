@@ -1,6 +1,7 @@
 // Pure maths for the dither band: an ordered (Bayer 8×8) dither of a soft light field, quantised to a
 // short purple ramp. Copied from the locked mock-up (docs/design/redesign/directions/c2/home.js,
 // "Dither band"); the DitherBand component draws the pixels. Unit-tested by scripts/unit-tests.mjs.
+import type { ResolvedTheme } from "./theme";
 
 /** CSS px per dither pixel. */
 export const DITHER_PX = 3;
@@ -12,7 +13,7 @@ const BAYER8 = [
 ];
 
 /** The mock-up's ramps, dimmest first. Level 0 is clear, so the band melts into the panel colour. */
-const RAMP: Record<"dark" | "light", string[]> = {
+const RAMP: Record<ResolvedTheme, string[]> = {
   dark: ["#1b182c", "#282541", "#3e356a", "#584c99", "#8170d9", "#a89bfe", "#bcb3ff"],
   light: ["#f0eefc", "#e5e1fa", "#d7d0f8", "#c4baf4", "#ae9ff1", "#9886ee", "#7f6aea"],
 };
@@ -68,7 +69,7 @@ export function ditherField(width: number, height: number): DitherField {
 }
 
 /** RGBA pixels (ImageData order) for `field` in the theme's ramp. `strength` scales the light (the load-in). */
-export function ditherPixels(field: DitherField, theme: "dark" | "light", strength = 1): Uint8ClampedArray {
+export function ditherPixels(field: DitherField, theme: ResolvedTheme, strength = 1): Uint8ClampedArray {
   const { cols, rows, data } = field;
   const ramp = RAMP_RGB[theme] ?? RAMP_RGB.dark;
   const levels = ramp.length; // level 0 is clear, 1..levels are the ramp

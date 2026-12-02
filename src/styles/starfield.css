@@ -1,8 +1,8 @@
 /* The starfield (GLOSSARY "Starfield"), Settings → Appearance → Starfield, off by default: one small patch
    of stars and soft purple glow behind the logo at the top left of the sidebar. Copied from the C2 mock-up
    (docs/design/redesign/directions/c2/home.css, "Starfield"); components/Starfield.tsx draws the stars and
-   keeps them off the logo, the name and the Mac's traffic lights. Colours: --star, --sky-a, --sky-b (tokens.css). */
-.sky {
+   keeps them off the logo, the name and the Mac's traffic lights. Colours: --star, --sky-a, --sky-b (tokens.css, named as in the locked mock-up). */
+.starfield {
   --cy: 30px; /* the centre of the logo row, in the patch's coordinates */
   position: absolute;
   left: 0;
@@ -25,7 +25,7 @@
 }
 
 /* Mac: the patch fills the strip the traffic lights sit in (frame.css --mac-top, 48 px) and the logo row. */
-.shell--mac .sky {
+.shell--mac .starfield {
   --cy: 66px;
 }
 
@@ -33,7 +33,7 @@
    (DECISIONS "Title bar": coloured the page's colour, no drawing behind it), so those 32 px sit above the
    page, under the title bar, and the patch fades in over the page's top 16 px instead of stopping in a line
    where the page meets the title bar. Below that it's the mock-up's patch, star for star. */
-.shell:not(.shell--mac) .sky {
+.shell:not(.shell--mac) .starfield {
   top: -32px;
   height: 92px;
   --cy: 62px;
@@ -47,14 +47,14 @@
     linear-gradient(to right, #000 45%, rgba(0, 0, 0, 0) 100%);
 }
 
-.sky svg {
+.starfield svg {
   position: absolute;
   inset: 0;
   width: 100%;
   height: 100%;
   fill: var(--star);
 }
-.sky svg path {
+.starfield svg path {
   stroke: var(--star);
   fill: none;
 }

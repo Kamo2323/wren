@@ -1,40 +1,43 @@
 // Empty states for every list: the OS dictation chord keycaps, or an icon in a soft disc, then a title and a line.
 // On its own an empty state is a panel; `plain` drops the panel for one that sits inside a Panel.
-import type { ReactNode } from "react";
+import { Fragment, type ReactNode } from "react";
 import { useConstants } from "../lib/useConstants";
+import { dictationKeys } from "./Chip";
 
-/** The dictation chord drawn as two keycaps (`Ctrl + Win` on Windows, `fn + Control` on macOS). */
+/** The glyph drawn before a key's name on the big keycaps: the Mac's globe on fn, the Windows logo on Win. */
+const KEY_ICON: Record<string, ReactNode> = {
+  fn: (
+    <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4">
+      <circle cx="8" cy="8" r="6.2" />
+      <ellipse cx="8" cy="8" rx="3" ry="6.2" />
+      <line x1="2" y1="8" x2="14" y2="8" />
+    </svg>
+  ),
+  Win: (
+    <svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor">
+      <rect x="1" y="1" width="6.5" height="6.5" rx="1" />
+      <rect x="8.5" y="1" width="6.5" height="6.5" rx="1" />
+      <rect x="1" y="8.5" width="6.5" height="6.5" rx="1" />
+      <rect x="8.5" y="8.5" width="6.5" height="6.5" rx="1" />
+    </svg>
+  ),
+};
+
+/** The dictation chord drawn as big keycaps for an empty state (`Ctrl + Win` on Windows, `fn + Control` on
+ *  macOS); the same keys as the small KeyChord hints (Chip.tsx dictationKeys). */
 export function ChordKeys() {
-  const isMac = useConstants().platform === "macos";
-  if (isMac) {
-    return (
-      <div className="empty__keys" aria-hidden="true">
-        <kbd className="key">
-          <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4">
-            <circle cx="8" cy="8" r="6.2" />
-            <ellipse cx="8" cy="8" rx="3" ry="6.2" />
-            <line x1="2" y1="8" x2="14" y2="8" />
-          </svg>
-          fn
-        </kbd>
-        <span className="empty__plus">+</span>
-        <kbd className="key">Control</kbd>
-      </div>
-    );
-  }
+  const keys = dictationKeys(useConstants().platform === "macos");
   return (
     <div className="empty__keys" aria-hidden="true">
-      <kbd className="key">Ctrl</kbd>
-      <span className="empty__plus">+</span>
-      <kbd className="key">
-        <svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor">
-          <rect x="1" y="1" width="6.5" height="6.5" rx="1" />
-          <rect x="8.5" y="1" width="6.5" height="6.5" rx="1" />
-          <rect x="1" y="8.5" width="6.5" height="6.5" rx="1" />
-          <rect x="8.5" y="8.5" width="6.5" height="6.5" rx="1" />
-        </svg>
-        Win
-      </kbd>
+      {keys.map((k, i) => (
+        <Fragment key={k}>
+          {i > 0 && <span className="empty__plus">+</span>}
+          <kbd className="key">
+            {KEY_ICON[k]}
+            {k}
+          </kbd>
+        </Fragment>
+      ))}
     </div>
   );
 }

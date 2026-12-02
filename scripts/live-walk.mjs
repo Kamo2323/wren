@@ -10,10 +10,11 @@ import { spawnSync } from "node:child_process";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { argValue, settle as settlePage } from "./lib/util.mjs";
 
 const repo = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const argv = process.argv.slice(2);
-const opt = (n, d) => (argv.includes(n) ? argv[argv.indexOf(n) + 1] : d);
+const opt = (n, d) => argValue(argv, n, d);
 const port = Number(opt("--port", "9355"));
 const ctl = resolve(opt("--ctl", join(repo, ".live-test", "ctl")));
 const out = resolve(opt("--out", join(repo, ".live-test", "walk")));
@@ -49,21 +50,8 @@ const errors = [];
 page.on("console", (m) => { if (m.type() === "error" || m.type() === "warning") errors.push({ type: m.type(), text: m.text(), at: Date.now() }); });
 page.on("pageerror", (e) => errors.push({ type: "pageerror", text: String(e), at: Date.now() }));
 
-/** Waits until nothing animates and the DOM has been quiet for 300 ms (max 6 s). */
-async function settle() {
-  await page.waitForTimeout(250);
-  await page.evaluate(() => new Promise((done) => {
-    let last = performance.now();
-    const mo = new MutationObserver(() => { last = performance.now(); });
-    mo.observe(document.body, { subtree: true, childList: true, attributes: true, characterData: true });
-    const t0 = performance.now();
-    const tick = () => {
-      const moving = document.getAnimations().filter((a) => a.playState === "running" && a.effect?.getTiming().iterations !== Infinity).length;
-      if ((!moving && performance.now() - last > 300) || performance.now() - t0 > 6000) { mo.disconnect(); done(); } else requestAnimationFrame(tick);
-    };
-    tick();
-  }));
-}
+/** Waits until nothing animates and the DOM has been quiet for 300 ms (at least 250 ms, at most 6 s). */
+const settle = () => settlePage(page, { minMs: 250, quietMs: 300, maxMs: 6000 });
 
 async function goTo(p) {
   const onPage = await page.evaluate(() => document.querySelector(".nav-item.is-active")?.getAttribute("data-page"));

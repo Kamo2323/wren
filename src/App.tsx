@@ -334,7 +334,7 @@ function AppShell() {
   const showBanner = others.length > 0 && bannerHiddenFor !== othersKey;
   const showAccessibilityBanner = constants.platform === "macos" && !accessibilityOk && !accessibilityDismissed;
   const mac = constants.platform === "macos";
-  const themeButton = (value: "dark" | "light", label: string, icon: ReactNode) => (
+  const themeButton = (value: ResolvedTheme, label: string, icon: ReactNode) => (
     <button
       type="button"
       className="theme-switch__btn"

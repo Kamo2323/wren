@@ -31,6 +31,12 @@ export function Kbd({ children, className = "" }: { children: ReactNode; classNa
   return <kbd className={`kbd ${className}`}>{children}</kbd>;
 }
 
+/** The dictation hotkey's keys, the one list every hint and empty state draws (Rust's hotkey: left Ctrl + Win
+ *  on Windows, fn + Control on the Mac). */
+export function dictationKeys(isMac: boolean): string[] {
+  return isMac ? ["fn", "Control"] : ["Ctrl", "Win"];
+}
+
 export function KeyChord({ keys, className = "" }: { keys: ReactNode[]; className?: string }) {
   return (
     <span className={`keychord ${className}`}>

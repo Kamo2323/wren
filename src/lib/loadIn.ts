@@ -57,7 +57,7 @@ export const LOAD_IN = {
   /** The logo and name, sliding in from the left. */
   brand: () => step(0, 360),
   /** Decorative parts of the sidebar's top (the starfield): a plain fade. */
-  sky: () => step(0, 420),
+  starfield: () => step(0, 420),
   /** Sidebar page buttons in order, Settings last. */
   nav: (i: number) => step(50 + i * 34, 340),
   /** The sidebar's footer: the engine line and the update button. */
@@ -341,7 +341,7 @@ function choreograph(): { anims: Animation[]; plots: typeof plots; dotsEnd: numb
     for (const el of Array.from(sidebar.children)) {
       if (el.matches(".sidebar__drag, .mock-traffic, .sidebar__nav, .sidebar__foot")) continue;
       // The logo slides in; a decorative layer behind it (the starfield) only fades.
-      if (el.getAttribute("aria-hidden") === "true") add(el, LOAD_IN.sky());
+      if (el.getAttribute("aria-hidden") === "true") add(el, LOAD_IN.starfield());
       else add(el, LOAD_IN.brand(), "translateX(-6px)");
     }
     sidebar.querySelectorAll(".nav-item").forEach((el, i) => add(el, LOAD_IN.nav(i), "translateX(-6px)"));

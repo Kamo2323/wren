@@ -12,37 +12,41 @@ export function computeTimeSavedMs(words: number, speakingMs: number, typingWpm:
   return Math.max(0, Math.round(typingMs - speakingMs));
 }
 
-/** Time saved as figure/unit pairs: [9 "h", 42 "min"], [18 "min"], [40 "s"], [0 "min"], [2 "hours"]. */
-export function formatSaved(ms: number): Part[] {
+/** One unit of a time-saved figure: 9 "h", 42 "m", 40 "s". */
+export interface SavedUnit {
+  value: number;
+  unit: "h" | "m" | "s";
+}
+
+/** Time saved split into the units every time-saved figure shows: seconds under a minute, minutes under an
+ *  hour, then hours and minutes (no minutes on the hour). 0 is "0m". */
+export function savedUnits(ms: number): SavedUnit[] {
   const totalMin = Math.floor(ms / 60_000);
-  if (ms <= 0) return [{ value: "0", unit: "min" }];
-  if (totalMin < 1) return [{ value: String(Math.round(ms / 1000)), unit: "s" }];
-  if (totalMin < 60) return [{ value: String(totalMin), unit: "min" }];
-  const h = Math.floor(totalMin / 60);
-  const m = totalMin % 60;
-  if (!m) return [{ value: String(h), unit: h === 1 ? "hour" : "hours" }];
-  return [
-    { value: String(h), unit: "h" },
-    { value: String(m), unit: "min" },
-  ];
+  if (ms <= 0) return [{ value: 0, unit: "m" }];
+  if (totalMin < 1) return [{ value: Math.round(ms / 1000), unit: "s" }];
+  if (totalMin < 60) return [{ value: totalMin, unit: "m" }];
+  const h: SavedUnit = { value: Math.floor(totalMin / 60), unit: "h" };
+  return totalMin % 60 ? [h, { value: totalMin % 60, unit: "m" }] : [h];
 }
 
 /** Compact, for captions: "2h 18m", "45m", "1h", "30s". */
 export function formatSavedShort(ms: number): string {
-  const totalMin = Math.floor(ms / 60_000);
-  if (ms <= 0) return "0m";
-  if (totalMin < 1) return `${Math.round(ms / 1000)}s`;
-  if (totalMin < 60) return `${totalMin}m`;
-  const h = Math.floor(totalMin / 60);
-  const m = totalMin % 60;
-  return m ? `${h}h ${m}m` : `${h}h`;
+  return savedUnits(ms)
+    .map((u) => `${formatNumber(u.value)}${u.unit}`)
+    .join(" ");
 }
 
-/** The same as one line of text: "9 h 42 min". */
-export function formatSavedText(ms: number): string {
-  return formatSaved(ms)
-    .map((p) => `${p.value} ${p.unit}`)
-    .join(" ");
+/** A "2026-12-02" day (a DayPoint's date) as local midnight. */
+export function localDay(date: string): Date {
+  const [y, m, d] = date.split("-").map(Number);
+  return new Date(y, m - 1, d);
+}
+
+/** One day in a dot chart's hover label: "Mon 23 Nov", or "Today, 2 Dec". */
+export function chartDay(date: string, isToday: boolean): string {
+  const d = localDay(date);
+  if (isToday) return `Today, ${d.toLocaleDateString("en-GB", { day: "numeric", month: "short" })}`;
+  return d.toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" }).replace(",", "");
 }
 
 export function formatClock(iso: string): string {
@@ -88,6 +92,11 @@ export function hourLabel(h: number): string {
 
 export function formatNumber(n: number): string {
   return n.toLocaleString("en-GB");
+}
+
+/** A count and its noun: "1 word", "1,160 words", "2 matches". */
+export function plural(n: number, one: string, many: string): string {
+  return `${formatNumber(n)} ${n === 1 ? one : many}`;
 }
 
 const APP_NAMES: Record<string, string> = {

@@ -10,6 +10,7 @@ import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "no
 import { dirname, extname, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { launchEdge } from "./lib/browser.mjs";
+import { settle, wait } from "./lib/util.mjs";
 import { C2_NOW } from "../src/lib/mockC2.ts";
 import { GALLERY_SECTIONS } from "../src/lib/gallery.ts";
 
@@ -163,16 +164,15 @@ const base = `http://127.0.0.1:${server.address().port}`;
 // Software rendering with Skia's portable code paths, so gradients and edges rasterise the same every run.
 const browser = await launchEdge({ args: ["--disable-gpu", "--disable-skia-runtime-opts", "--disable-partial-raster"] });
 const problems = [];
-const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
 /**
- * Runs in the page before the app. Counts DOM changes, so settle() can tell when the page has stopped
- * changing, and keeps a list of ResizeObservers, so freeze() can have every measured drawing (a canvas
- * sized to its box) measured again once nothing is moving.
+ * Runs in the page before the app. Counts DOM changes from the start, so settle() (lib/util.mjs) can tell
+ * when the page has stopped changing, and keeps a list of ResizeObservers, so freeze() can have every
+ * measured drawing (a canvas sized to its box) measured again once nothing is moving.
  */
 function instrument() {
-  window.__shotMutations = 0;
-  new MutationObserver(() => window.__shotMutations++).observe(document, {
+  window.__settleMutations = 0;
+  new MutationObserver(() => window.__settleMutations++).observe(document, {
     subtree: true,
     childList: true,
     attributes: true,
@@ -210,35 +210,6 @@ function instrument() {
     }
     window.dispatchEvent(new Event("resize"));
   };
-}
-
-/**
- * Waits until fonts are in, the page has gone `quietMs` without a DOM change or a running finite
- * animation (CSS or Web Animations), and at least `minMs` have passed. Timed by Node's clock, since the
- * page's Date is frozen. Infinite animations (spinners, pulses) are left to the screenshot, which stops
- * them at their first frame.
- */
-async function settle(page, { minMs, quietMs = 400, maxMs = 12_000 }) {
-  await page.evaluate(() => document.fonts.ready.then(() => undefined));
-  const t0 = Date.now();
-  let quietSince = t0;
-  let last = -1;
-  for (;;) {
-    const { mutations, running } = await page.evaluate(() => ({
-      mutations: window.__shotMutations ?? 0,
-      running: document
-        .getAnimations()
-        .filter((a) => a.playState === "running" && Number.isFinite(a.effect?.getComputedTiming().endTime ?? Infinity)).length,
-    }));
-    const now = Date.now();
-    if (mutations !== last || running > 0) {
-      last = mutations;
-      quietSince = now;
-    }
-    if (now - t0 >= minMs && now - quietSince >= quietMs) return true;
-    if (now - t0 > maxMs) return false;
-    await wait(100);
-  }
 }
 
 /**

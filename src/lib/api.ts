@@ -28,6 +28,7 @@ import { C2_NAME, c2Dictionary, c2Stats, c2Transcriptions } from "./mockC2";
 import { replaceWord, wordCount } from "./text";
 import { browserCopy, copyTextWith } from "./copy";
 import { markLoadInReady, markWindowShown } from "./loadIn";
+import type { ResolvedTheme } from "./theme";
 
 export { replaceWord } from "./text";
 
@@ -86,7 +87,7 @@ const mock = {
     watcherEnabled: null,
     willowSeedImported: false,
     // Like a new install: Dark unless the URL picks a theme (?theme=system follows the OS).
-    theme: ((): "dark" | "light" | null => {
+    theme: ((): ResolvedTheme | null => {
       const t = mockParams.get("theme");
       return t === "light" ? t : t === "system" ? null : "dark";
     })(),
@@ -145,7 +146,7 @@ export const saveSettings = (settings: Settings): Promise<void> => {
   return later(undefined);
 };
 
-export const setWindowTheme = (theme: "dark" | "light" | null): Promise<void> =>
+export const setWindowTheme = (theme: ResolvedTheme | null): Promise<void> =>
   inTauri ? call("set_window_theme", { theme }) : Promise.resolve();
 
 export const accessibilityStatus = (): Promise<boolean> =>

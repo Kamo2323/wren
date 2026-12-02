@@ -8,10 +8,11 @@
 // with --reload, so a launch-time choice like the load-in sees it).
 import { chromium } from "playwright-core";
 import { readFileSync } from "node:fs";
+import { argValue } from "./util.mjs";
 
 const argv = process.argv.slice(2);
 const [port, target] = argv;
-const opt = (name) => (argv.includes(name) ? argv[argv.indexOf(name) + 1] : null);
+const opt = (name) => argValue(argv, name);
 const flag = (name) => argv.includes(name);
 const inline = opt("-e");
 const file = !inline && argv[2] && !argv[2].startsWith("-") ? argv[2] : null;

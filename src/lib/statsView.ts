@@ -1,13 +1,8 @@
 // What the Stats page reads off the stats (ticket 10): this week's days, today's time saved, the speaking
 // speed trend and the busiest hour's share. Pure; scripts/unit-tests.mjs loads it straight into Node.
 import type { DayPoint } from "./types";
-import { computeTimeSavedMs, hourLabel } from "./format.ts";
+import { computeTimeSavedMs, hourLabel, localDay } from "./format.ts";
 import { dayWpm } from "./chart.ts";
-
-function parseDate(date: string): Date {
-  const [y, m, d] = date.split("-").map(Number);
-  return new Date(y, m - 1, d);
-}
 
 /**
  * This week, Monday first, as Rust's store/stats.rs counts "this week": the words of each day so far, 0
@@ -15,7 +10,7 @@ function parseDate(date: string): Date {
  */
 export function weekDays(daily: DayPoint[]): { values: number[]; today: number } {
   if (!daily.length) return { values: Array(7).fill(0), today: -1 };
-  const today = (parseDate(daily[daily.length - 1].date).getDay() + 6) % 7;
+  const today = (localDay(daily[daily.length - 1].date).getDay() + 6) % 7;
   const sofar = daily.slice(-(today + 1)).map((d) => d.words);
   const values = [...Array(today + 1 - sofar.length).fill(0), ...sofar, ...Array(6 - today).fill(0)];
   return { values, today };
@@ -48,13 +43,6 @@ export function speedTrend(daily: DayPoint[]): { wpm: Array<number | null>; dots
 export function hourShare(hourly: number[], hour: number | null): number {
   const total = hourly.reduce((n, v) => n + v, 0);
   return hour === null || total <= 0 ? 0 : Math.round((100 * (hourly[hour] ?? 0)) / total);
-}
-
-/** A day in a chart label: "Mon 23 Nov", or "Today, 2 Dec" for today. */
-export function chartDay(date: string, isToday: boolean): string {
-  const d = parseDate(date);
-  if (isToday) return `Today, ${d.toLocaleDateString("en-GB", { day: "numeric", month: "short" })}`;
-  return d.toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" }).replace(",", "");
 }
 
 /** One hour of the day in a chart label: "3 pm to 4 pm". */

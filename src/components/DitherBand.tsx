@@ -5,17 +5,16 @@
 import { useEffect, useRef, type ReactNode } from "react";
 import { DITHER_PX, ditherField, ditherPixels, type DitherField } from "../lib/dither";
 import { bandLevel, loadInElapsed, subscribeLoadIn } from "../lib/loadIn";
+import type { ResolvedTheme } from "../lib/theme";
 
-const themeNow = (): "dark" | "light" => (document.documentElement.dataset.theme === "light" ? "light" : "dark");
+const themeNow = (): ResolvedTheme => (document.documentElement.dataset.theme === "light" ? "light" : "dark");
 
 export interface DitherBandProps {
-  /** Light strength, 0 to 1. Default 1. (The load-in brings the light up by itself.) */
-  strength?: number;
   className?: string;
   children?: ReactNode;
 }
 
-export function DitherBand({ strength = 1, className = "", children }: DitherBandProps) {
+export function DitherBand({ className = "", children }: DitherBandProps) {
   const boxRef = useRef<HTMLDivElement>(null);
   const aRef = useRef<HTMLCanvasElement>(null);
   const bRef = useRef<HTMLCanvasElement>(null);
@@ -34,7 +33,7 @@ export function DitherBand({ strength = 1, className = "", children }: DitherBan
       const ctx = canvas.getContext("2d");
       if (!ctx || !field) return;
       const img = ctx.createImageData(field.cols, field.rows);
-      img.data.set(ditherPixels(field, theme, strength * level));
+      img.data.set(ditherPixels(field, theme, level));
       ctx.putImageData(img, 0, 0);
     };
     const show = () => {
@@ -85,7 +84,7 @@ export function DitherBand({ strength = 1, className = "", children }: DitherBan
       mo.disconnect();
       offLoadIn();
     };
-  }, [strength]);
+  }, []);
 
   return (
     <div ref={boxRef} className={`dither-band ${className}`}>

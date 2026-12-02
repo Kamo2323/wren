@@ -5,8 +5,8 @@
 import { useCallback, useEffect, useState } from "react";
 import type { Stats as StatsData } from "../lib/types";
 import { onHistoryChanged, statsGet, subscribe } from "../lib/api";
-import { formatNumber, formatSavedShort, hourLabel } from "../lib/format";
-import { chartDay, hourShare, hourSpan, speedTrend, todaySavedMs, weekDays } from "../lib/statsView";
+import { chartDay, formatNumber, formatSavedShort, hourLabel, plural } from "../lib/format";
+import { hourShare, hourSpan, speedTrend, todaySavedMs, weekDays } from "../lib/statsView";
 import { useConstants } from "../lib/useConstants";
 import { LoadError } from "../components/Empty";
 import { PageHeader } from "../components/PageHeader";
@@ -18,7 +18,6 @@ import { Tabs } from "../components/Tabs";
 
 type Range = "7" | "30";
 
-const plural = (n: number, one: string, many: string) => `${formatNumber(n)} ${n === 1 ? one : many}`;
 const words = (n: number) => [{ value: formatNumber(n), unit: n === 1 ? "word" : "words" }];
 
 function Totals({ s, typingWpm }: { s: StatsData; typingWpm: number }) {
