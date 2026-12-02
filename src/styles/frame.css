@@ -278,6 +278,27 @@
 .engine--action:active {
   background: var(--active);
 }
+/* Setup is open: the nav's selected pill, under the divider. */
+.engine--action.is-active {
+  position: relative;
+  isolation: isolate;
+  background: none;
+}
+.engine--action.is-active::before {
+  content: "";
+  position: absolute;
+  inset: 3px -2px 0;
+  z-index: -1;
+  border-radius: 10px;
+  background: var(--active);
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+:root[data-theme="light"] .engine--action.is-active::before {
+  background: #fff;
+  box-shadow:
+    inset 0 0 0 1px var(--line-strong),
+    var(--shadow-raised);
+}
 .engine__dot {
   width: 8px;
   height: 8px;

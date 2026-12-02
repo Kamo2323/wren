@@ -281,6 +281,27 @@ function Charts() {
           </PanelBody>
           <Caption>7 values: the same dots, centred in wide columns.</Caption>
         </Panel>
+        {[30, 24, 7].map((n) => (
+          <Panel key={n} title={`Home's dots, ${n} values`}>
+            <PanelBody>
+              <div className="gal-plot">
+                <DotChart
+                  values={words30.slice(-n)}
+                  label={(i) => dayName(30 - n + i)}
+                  ariaLabel={`Words per day, last ${n} days.`}
+                  homeDots
+                  scale={{ top: `${formatNumber(Math.max(...words30))} words`, base: "0 words" }}
+                  reference={n === 24 ? { value: Math.max(...words30) * 0.95, label: "A high line" } : { value: 794, label: "Average 794" }}
+                  ticks={[
+                    { index: 0, text: "First" },
+                    { index: n - 1, text: "Today" },
+                  ]}
+                />
+              </div>
+            </PanelBody>
+            <Caption>homeDots, with the scale's two ends labelled, a reference line and ticks.</Caption>
+          </Panel>
+        ))}
         <Panel title="Last 90 days">
           <PanelBody>
             <div className="gal-plot">

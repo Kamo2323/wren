@@ -60,8 +60,6 @@
   min-width: 132px;
   max-width: 190px;
   height: 36px;
-  padding-left: 14px;
-  border-radius: var(--r-full);
 }
 
 .history-days {

@@ -4,7 +4,7 @@
 import type { CSSProperties, ReactNode } from "react";
 import type { EngineStatus, SetupStatus, UpdateStatus } from "../lib/types";
 import { inTauri } from "../lib/api";
-import { engineLine, engineWords, navCountLabel } from "../lib/sidebar";
+import { engineLine, engineWords, navCountLabel, setupActive } from "../lib/sidebar";
 import type { NavCounts } from "../lib/useNavCounts";
 import { useConstants } from "../lib/useConstants";
 import { BookA, ChartColumn, Download, History, House, RotateCw, Settings, Users, WrenTile } from "./Icon";
@@ -152,6 +152,8 @@ export function Sidebar({
         : engineWords(engine);
   const line = settingUp ? null : engineLine(engine);
   const actionable = status.tone === "setup" || status.tone === "warn" || status.tone === "bad" || settingUp;
+  /** Setup is the open page, and it's where the footer's line leads (App's openEngine). */
+  const onSetup = page === "setup" && (engine.state === "needsSetup" || (!!setup && setupActive(setup)));
   const { platform } = useConstants();
   const mac = platform === "macos";
   // A browser has no macOS window buttons, so mock mode (screenshots) draws stand-ins where they sit.
@@ -199,7 +201,8 @@ export function Sidebar({
         {actionable ? (
           <button
             type="button"
-            className={`engine engine--${status.tone} engine--action`}
+            className={`engine engine--${status.tone} engine--action ${onSetup ? "is-active" : ""}`}
+            aria-current={onSetup ? "page" : undefined}
             title={`${status.detail ?? status.text}. ${engine.state === "needsSetup" || setup?.state === "running" ? "Open speech setup." : "Open the speech settings."}`}
             onClick={onOpenEngine}
           >

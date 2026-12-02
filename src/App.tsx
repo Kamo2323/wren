@@ -39,6 +39,7 @@ import {
   type ThemeChoice,
 } from "./lib/theme";
 import { Sidebar, type PageId } from "./components/Sidebar";
+import { setupActive } from "./lib/sidebar";
 import { ToastProvider, useToast } from "./components/Toast";
 import { AccessibilityBanner, OthersBanner } from "./components/Banner";
 import { Moon, Sun } from "./components/Icon";
@@ -66,11 +67,6 @@ const TITLES: Record<PageId, string> = {
   settings: "Settings",
   setup: "Speech setup",
 };
-
-/** Setup states that need the user (or are in progress). */
-function setupActive(s: SetupStatus): boolean {
-  return s.state === "needed" || s.state === "running" || s.state === "failed" || s.state === "starting";
-}
 
 function initialPage(): PageId {
   const h = location.hash.replace("#", "") as PageId;

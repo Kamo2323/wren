@@ -66,35 +66,39 @@ export function sparkFit(width: number, count: number, bar: number, gap: number)
   return Math.max(0, Math.min(count, Math.floor((width + gap) / (bar + gap))));
 }
 
-/** Home's Words per day keeps its days at least this far apart, edge to edge (Home.tsx, dayGap). */
-const HOME_DAY_GAP = 6;
-/** Most dots across one value: a week in a wide plot stays seven stacks, not seven blocks. */
-const HOME_MAX_ACROSS = 5;
+/** Most dots across one value, when there are so few that pairs would look lost: a week, not a month. */
+const HOME_MAX_ACROSS = 4;
+/** The room between two values at which another dot goes across each. */
+const HOME_FAR = 48;
+/** How far the columns may reach past the plot: its panel has 20 px of padding. */
+const HOME_BLEED = 16;
 
 /**
- * Home's Words per day dots in a plot of any width: `size` px dots 2 px apart both ways, as on Home. A wider plot gets
- * more dots across each value instead of bigger dots or wider gaps, as many as leave Home's 6 px between two values.
- * A narrower one keeps pairs while 4 px are left between two of them, then has one dot across (smaller if it must be).
+ * Home's Words per day dots in a plot of any width: pairs of `size` px dots 2 px apart both ways, as on Home. A wider
+ * plot only gets wider gaps between two values, and a very few values (a week) more dots across each. A narrower one
+ * gets smaller dots, so that the pairs stay pairs with at least twice a dot gap between two values. More values than
+ * pairs have room for get dotLayout's single dots.
  */
 export function homeDotLayout(width: number, height: number, count: number, size: number): DotLayout {
-  const n = Math.max(1, Math.min(count, Math.floor(width / MIN_PITCH)));
-  if (width / n < size + 2) return dotLayout(width, height, count, size);
-  const gap = 2;
-  const across = (k: number) => k * size + (k - 1) * gap;
-  const betweenWith = (k: number) => (n > 1 ? (width - n * across(k)) / (n - 1) : 0);
-  const fits = (k: number, room: number) => (n > 1 ? betweenWith(k) >= room : across(k) <= width);
-  let k = 1;
-  while (k < HOME_MAX_ACROSS && fits(k + 1, HOME_DAY_GAP)) k++;
-  if (k === 1 && fits(2, 2 * gap)) k = 2;
+  const n = Math.max(1, count);
+  const betweenWith = (k: number, s: number, gap: number) => (n > 1 ? (width - n * (k * s + (k - 1) * gap)) / (n - 1) : width - k * s - (k - 1) * gap);
+  // 3 px pairs may close up to 1 px before the dots go down to 2 px. Their rows stay 2 px apart, level with a chart beside.
+  const tries = [...Array.from({ length: Math.max(0, size - 2) }, (_, i) => [size - i, 2]), [3, 1], [2, 1]];
+  const fit = tries.find(([s, gap]) => betweenWith(2, s, gap) >= 2 * gap);
+  if (!fit) return dotLayout(width, height, count, size);
+  const [s, pairGap] = fit;
+  const gap = s >= 3 ? 2 : 1;
+  let k = 2;
+  while (k < HOME_MAX_ACROSS && betweenWith(k, s, pairGap) > HOME_FAR) k++;
   return {
-    start: count > n ? count - n : 0,
+    start: 0,
     k,
-    size,
-    pairGap: k > 1 ? gap : 0,
+    size: s,
+    pairGap,
     gap,
-    radius: size / 2,
-    rows: Math.max(1, Math.floor((height + gap) / (size + gap))),
-    bleed: Math.min(MAX_BLEED + Math.max(0, 7 - size), betweenWith(k) / 2),
+    radius: s / 2,
+    rows: Math.max(1, Math.floor((height + gap) / (s + gap))),
+    bleed: n > 1 ? Math.min(HOME_BLEED, betweenWith(k, s, pairGap) / 2) : 0,
   };
 }
 

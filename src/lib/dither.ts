@@ -42,6 +42,8 @@ export interface DitherGlow {
   tail: number;
   /** Clear up to the first, full from the second, along the top edge. */
   fadeIn: [number, number];
+  /** Full up to the first, clear from the second, straight down (no fade by default): what's right of it stays calm. */
+  fadeOut?: [number, number];
   /** The fade-in's edge runs along the streaks, so further left the lower it is, instead of straight down. */
   along?: boolean;
   /** The light eases in over this many px from the top edge (0 by default), so a panel's border doesn't cut it hard. */
@@ -67,24 +69,25 @@ export function homeGlow(width: number): DitherGlow {
     : { ...shape, centre: 0.696, core: 0.228, tail: 0.212, fadeIn: [430 / width, 0.733], streaks: -181, gain: 1.213 }; // the greeting ends at 355 px
 }
 /**
- * The open meeting's header, `width` px wide and about 100 high: Home's glow, its bright part between the title and the
- * Delete button on the right. The date line stays clear; the people chips beside it need a solid fill.
+ * The open meeting's header, `width` px wide and about 100 high: Home's glow, its bright part in the middle, over before
+ * the Delete button on the right. The date line stays clear; the people chips beside it need a solid fill.
  */
 export function meetingGlow(width: number): DitherGlow {
   const shape = { along: true, easeTop: 6 };
   return width < 776
-    ? { ...shape, centre: 0.778, core: 0.178, tail: 0.337, fadeIn: [0.447, 0.685], streaks: -179, gain: 1.051 }
-    : { ...shape, centre: 0.728, core: 0.244, tail: 0.17, fadeIn: [0.457, 0.701], streaks: -196, gain: 1.25 };
+    ? { ...shape, centre: 0.633, core: 0.209, tail: 0.183, fadeIn: [0.409, 0.644], fadeOut: [0.656, 0.858], streaks: -227, gain: 1.256 }
+    : { ...shape, centre: 0.562, core: 0.231, tail: 0.305, fadeIn: [0.44, 0.623], fadeOut: [0.715, 0.9], streaks: -237, gain: 1.15 };
 }
 /**
  * Setup's top panel, 140 px high (124 in the narrow window): Home's glow further right, since the two lines under the
- * heading reach further across than Home's one. For the states without the hotkey pill: with the pill, use homeGlow.
+ * heading reach further across than Home's one, and gone before the panel's right edge. For the states without the
+ * hotkey pill: with the pill, use homeGlow.
  */
 export function setupGlow(width: number): DitherGlow {
   const shape = { along: true, easeTop: 6 };
   return width < 776
-    ? { ...shape, centre: 0.871, core: 0.12, tail: 0.167, fadeIn: [0.475, 0.816], streaks: -160, gain: 1.31 }
-    : { ...shape, centre: 0.81, core: 0.223, tail: 0.211, fadeIn: [0.511, 0.969], streaks: -163, gain: 1.43 };
+    ? { ...shape, centre: 0.885, core: 0.194, tail: 0.129, fadeIn: [0.526, 0.838], fadeOut: [0.863, 1], streaks: -126, gain: 1.577 }
+    : { ...shape, centre: 0.814, core: 0.139, tail: 0.139, fadeIn: [0.513, 0.805], fadeOut: [0.871, 0.999], streaks: -84, gain: 1.429 };
 }
 
 /**
@@ -122,6 +125,7 @@ export function ditherField(width: number, height: number, glow: DitherGlow = DI
       const streak = 0.5 + 0.5 * Math.sin(q / 8 + 2.4 * Math.sin(q / 33) + 0.9 * Math.sin(p / 150 + q / 57));
       g *= gain * (0.6 + 0.58 * streak);
       g *= smooth(glow.fadeIn[0], glow.fadeIn[1], (x + lean * y) / W);
+      if (glow.fadeOut) g *= 1 - smooth(glow.fadeOut[0], glow.fadeOut[1], x / W);
       g *= Math.pow(Math.max(0, 1 - v), 1.15);
       // After the cap, so the core eases in too. The first row keeps about a quarter: a soft edge, not a gap.
       data[j * cols + i] = Math.min(peak, clamp01(g)) * (ease ? smooth(-ease / 2, ease, y) : 1);

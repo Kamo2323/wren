@@ -1,6 +1,6 @@
 // Words for the sidebar (the window frame): the engine status in the footer and the counts beside the
 // nav items. Pure, so scripts/unit-tests.mjs checks them directly.
-import type { EngineStatus } from "./types";
+import type { EngineStatus, SetupStatus } from "./types";
 
 /** Speech engine status in plain words, for the footer dot and the Settings row. */
 export function engineWords(s: EngineStatus): { tone: "ok" | "busy" | "setup" | "warn" | "bad"; text: string; detail?: string } {
@@ -38,4 +38,9 @@ export function engineLine(s: EngineStatus): string | null {
 export function navCountLabel(n: number | undefined): string | null {
   if (n == null || !Number.isFinite(n) || n <= 0) return null;
   return Math.round(n).toLocaleString("en-GB");
+}
+
+/** Setup states that need the user (or are in progress). */
+export function setupActive(s: SetupStatus): boolean {
+  return s.state === "needed" || s.state === "running" || s.state === "failed" || s.state === "starting";
 }

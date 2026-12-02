@@ -33,6 +33,10 @@ export interface DotChartProps {
   /** A few quiet labels under the dots, each centred on its value's column (off by default). Keep them sparse: they
    *  aren't kept apart. The dots give up 23 px of the chart's height for them. */
   ticks?: { index: number; text: string }[];
+  /** Quiet 11 px labels for the plot's two ends (off by default): its top value on a line of its own over the dots,
+   *  its starting value on a baseline under them, e.g. `{ top: "146 wpm", base: "115 wpm" }`. They take 18 px each of
+   *  the chart's height (a base over ticks 13), so charts side by side need the same ones for their dot rows to line up. */
+  scale?: { top?: string; base?: string };
   className?: string;
 }
 
@@ -51,7 +55,7 @@ const Column = memo(function Column({ i, lit, rows, k, hi, active }: { i: number
   );
 });
 
-export function DotChart({ values, highlight, label, valueText, ariaLabel, step = "day", emptyText, reference, maxDot, dayGap, homeDots = false, ticks, className = "" }: DotChartProps) {
+export function DotChart({ values, highlight, label, valueText, ariaLabel, step = "day", emptyText, reference, maxDot, dayGap, homeDots = false, ticks, scale, className = "" }: DotChartProps) {
   const plotRef = useRef<HTMLDivElement>(null);
   const dotsRef = useRef<HTMLDivElement>(null);
   const tipRef = useRef<HTMLDivElement>(null);
@@ -87,6 +91,8 @@ export function DotChart({ values, highlight, label, valueText, ariaLabel, step 
   // Stacks sit on the plot's bottom edge, so a line over `refRows` rows sits half a gap above that row's top.
   const refRows = layout && reference ? dotReference(values.slice(start), rows, reference.value) : null;
   const refBottom = layout && refRows !== null ? refRows * (layout.size + layout.gap) - layout.gap / 2 : null;
+  // A line this high has its 21 px label over the plot's top edge, where the scale's top label is.
+  const refHigh = !!scale?.top && refBottom !== null && refBottom + 21 > box.h;
   const hiIndex = highlight === undefined ? last : highlight;
   const empty = !values.some((v) => v > 0);
   const text = (i: number) => (valueText ? valueText(i) : defaultText(values[i]));
@@ -168,7 +174,12 @@ export function DotChart({ values, highlight, label, valueText, ariaLabel, step 
   const middle = (i: number) => (layout ? ((i - start + 0.5) * (box.w + 2 * layout.bleed)) / (n - start) - layout.bleed : 0);
 
   return (
-    <div className={`dotchart ${empty ? "is-empty" : ""} ${ticks ? "has-ticks" : ""} ${className}`}>
+    <div className={`dotchart ${empty ? "is-empty" : ""} ${ticks ? "has-ticks" : ""} ${scale?.top ? "has-top" : ""} ${scale?.base ? "has-base" : ""} ${className}`}>
+      {scale?.top && (
+        <div className="dotchart__scale dotchart__scale--top num" aria-hidden="true">
+          {scale.top}
+        </div>
+      )}
       <div
         ref={plotRef}
         className="dotchart__plot"
@@ -190,7 +201,7 @@ export function DotChart({ values, highlight, label, valueText, ariaLabel, step 
         </div>
         {reference && refBottom !== null && (
           <div className="dotchart__ref" style={{ bottom: `${refBottom}px` }} aria-hidden="true">
-            <span className="dotchart__ref-label">{reference.label}</span>
+            <span className="dotchart__ref-label" style={refHigh ? { left: `calc(${scale!.top!.length}ch + 12px)` } : undefined}>{reference.label}</span>
           </div>
         )}
         {empty && emptyText && (
@@ -207,6 +218,11 @@ export function DotChart({ values, highlight, label, valueText, ariaLabel, step 
           )}
         </div>
       </div>
+      {scale?.base && (
+        <div className="dotchart__scale dotchart__scale--base num" aria-hidden="true">
+          {scale.base}
+        </div>
+      )}
       {ticks && (
         <div className="dotchart__ticks num" aria-hidden="true" style={{ "--w": `${box.w}px` } as CSSProperties}>
           {layout &&
