@@ -1,0 +1,490 @@
+{
+ "gates": {
+  "G1": {
+   "result": "pass",
+   "where": "All 9 dark 1200x800 shots use near-black canvas (#08070a) with purple-tinted panels (#0e0d11); sheet-light.png uses a dedicated light palette (#edecf1 canvas, #fcfbfd panels with subtle shadows and crisp white active pills) rather than an inversion of dark."
+  },
+  "G2": {
+   "result": "pass",
+   "where": "Checked all 9 dark shots, sheet-light.png, and sheet-960.png: only Wren lavender/purple is used for accents, green appears solely on the sidebar Ready dot (plus native macOS traffic lights), and no other hue appears."
+  },
+  "G3": {
+   "result": "pass",
+   "where": "Inter renders headings, body text, and tabular figures across all 9 pages (times in meetings/transcript, totals/scales in stats, counts in dictionary, sizes in setup); no serif text or monospace all-caps labels appear anywhere."
+  },
+  "G4": {
+   "result": "pass",
+   "where": "stats-dark-1200x800.png, sheet-light.png, and sheet-960.png use round-dot charts (Words per day, Time of day, Speaking speed), a 2x7 dot streak row, and a 7-bar mini sparkline; settings uses a 20-dot level meter; no solid bar or line charts exist."
+  },
+  "G6": {
+   "result": "pass",
+   "where": "No photo backdrops appear anywhere; only the purple dither band is used (meeting-notes, meeting-transcript, meeting-enhanced, setup), and the sidebar starfield behind the Wren logo is off on every page in dark, light, and 960x640."
+  },
+  "G7": {
+   "result": "pass",
+   "where": "All 9 pages in dark, light, and 960x640 display the top-right Dark/Light switch, sidebar nav with counts (Meetings 4, History 12, Dictionary 38), Settings at bottom, macOS traffic lights inside the sidebar, and Ready status (appropriately Set up speech on the pre-setup Setup page)."
+  },
+  "G8": {
+   "result": "pass",
+   "where": "Checked all 9 dark 1200x800 shots, sheet-light.png, and sheet-960.png: no horizontal scrollbars, overlapping controls, or unreadable low-contrast text; scrolled views clip only at expected scroll boundaries."
+  }
+ },
+ "scores": {
+  "meetings": {
+   "C1": {
+    "score": 8.4,
+    "why": "Day labels (Today, Yesterday, Mon 30 Nov, Fri 27 Nov) inside the list panel are bright white 550-weight text that visually competes with the 500-weight meeting titles right beneath them, and '4 meetings · 2 h 41 min' sits on the Today row so it initially reads as Today's count rather than the list total."
+   },
+   "C2": {
+    "score": 8.8,
+    "why": "The list total is positioned inside the first day heading instead of a panel header, the 'Start meeting notes' button floats vertically centred beside the two-line page header rather than aligning cleanly to the title baseline, and the time column aligns by line box rather than baseline with the titles."
+   },
+   "C3": {
+    "score": 8.5,
+    "why": "Day group headers (13.5px 550 --text-1) sit too close in size, weight, and brightness to the meeting titles (14px 500 --text-1) directly under them, and '2 h 41 min' top-right of the panel uses spaced units instead of the compact '9h 42m' format used on Home and Stats."
+   },
+   "C4": {
+    "score": 9.1,
+    "why": "The bright solid lavender 'Start meeting notes' pill at top right feels slightly loud against the quiet near-black header compared with Home's restraint, and day divider hairlines fade slightly too light on white in sheet-light.png."
+   },
+   "C5": {
+    "score": 8.6,
+    "why": "Placing '4 meetings · 2 h 41 min' opposite 'Today' at the top right of the list panel creates scope ambiguity between today's meetings and all meetings, and its spaced duration format breaks parity with '2h 18m' elsewhere."
+   },
+   "C6": {
+    "score": 8.6,
+    "why": "In sheet-light.png (meetings), the horizontal dividers separating days inside the white panel read noticeably fainter than Dictionary's light dividers, and near-black day headers still compete with meeting titles."
+   },
+   "C7": {
+    "score": 9.1,
+    "why": "All four meetings fit cleanly in sheet-960.png with zero clipping, though the layout does not resolve the competing bright day headers or the ambiguous top-right total beside Today."
+   },
+   "C8": {
+    "score": 8.4,
+    "why": "Compared with Home-dark-1200.png, Meetings omits a shared panel__head for its total, styles day headings in bright white 550-weight rather than Home's quiet 12px muted 'Today' label, and writes '2 h 41 min' instead of Home's '9h 42m'."
+   }
+  },
+  "meeting-notes": {
+   "C1": {
+    "score": 8.8,
+    "why": "The bordered 'Delete' button sits alone at the top right of the hero dither band, giving a destructive action the same prime visual spot Home reserves for the dictation shortcut hint."
+   },
+   "C2": {
+    "score": 9,
+    "why": "The 56px left text indent leaves the note body noticeably stepped inward from the 'My notes' tab pill above when no hanging avatars are present, and the circular active ring on 'H2' in the right toolbar makes its spacing against the three bare icons look slightly uneven."
+   },
+   "C3": {
+    "score": 9.2,
+    "why": "The 9.5px initials inside the header participant pills (SL, TN, MA) are slightly tiny, and the 'H2' icon in the formatting toolbar reads a little cramped inside its 30px active circle."
+   },
+   "C4": {
+    "score": 9,
+    "why": "The 'Delete' button uses an opaque --panel fill over the right side of the dither band rather than Home's frosted glass treatment, and the active 'H2' circle loses surface separation on white in light mode."
+   },
+   "C5": {
+    "score": 9.1,
+    "why": "Meeting time, duration, participants, and task checkboxes scan cleanly, with only the small 9.5px initials inside the header participant pills slightly harder to read at a glance."
+   },
+   "C6": {
+    "score": 8.5,
+    "why": "In sheet-light.png (meeting-notes), the active 'H2' toolbar button (#fff fill on #fcfbfd panel) is almost invisible apart from a thin faint ring, and the lavender tint inside the 'MA' header avatar circle reads quite pale."
+   },
+   "C7": {
+    "score": 9.3,
+    "why": "In sheet-960.png (meeting-notes), the header, pills, toolbar, and full note fit cleanly, with only the opaque 'Delete' button over the dither band and the wide 56px left indent taking slightly more relative width."
+   },
+   "C8": {
+    "score": 8.8,
+    "why": "Compared with Home-dark-1200.png, the header panel places an opaque 'Delete' pill over the dither band instead of Home's frosted glass pill and introduces smaller 20px nested avatars inside participant pills instead of Home's 24px circles."
+   }
+  },
+  "meeting-transcript": {
+   "C1": {
+    "score": 8.7,
+    "why": "At 1200x800, capping the transcript column at 680px leaves a ~200px blank gutter to the right of the timestamps (09:30-09:41), and the 8th turn (MA Maximilian 09:43) sits half-sliced along the panel's bottom border through the short 22px fade."
+   },
+   "C2": {
+    "score": 8.6,
+    "why": "The timestamps column ends ~196px inward from the right edge of 'Click a name to fix it' and 'Delete' above at 1200x800, and the bottom fade fails to clear the half-cut 'MA Maximilian 09:43' row resting on the panel border."
+   },
+   "C3": {
+    "score": 9.2,
+    "why": "Dialogue typography and line lengths read smoothly, with a minor scale mismatch between the 9.5px initials inside header participant pills and the 10.5px initials in the transcript avatars directly below."
+   },
+   "C4": {
+    "score": 9.1,
+    "why": "Single-accent discipline is strong, with minor nits on the flat opaque 'Delete' pill over the dither band and the short bottom fade leaving a dimmed half-cut row against the bottom hairline."
+   },
+   "C5": {
+    "score": 8.9,
+    "why": "Tabular timestamps and speaker runs scan cleanly, but the timestamp column floats mid-panel at 1200x800 instead of anchoring cleanly to the layout frame, and the final '09:43' timestamp is half-cut at the bottom edge."
+   },
+   "C6": {
+    "score": 8.8,
+    "why": "In sheet-light.png (meeting-transcript), the half-sliced pale-purple 'MA' avatar at the bottom border and the wide empty right gutter past the 09:30-09:41 timestamps stand out slightly more against the white panel."
+   },
+   "C7": {
+    "score": 9.4,
+    "why": "In sheet-960.png (meeting-transcript), timestamps align much better beneath 'Click a name to fix it' and four full turns fit cleanly without bottom clipping; only the opaque 'Delete' pill and slightly dense metadata row hold it shy of 9.5."
+   },
+   "C8": {
+    "score": 8.8,
+    "why": "Matches Home's dither band, borders, and 24px outlined avatars in the body, but mixes in smaller 20px nested header avatars and an opaque 'Delete' button over the dither instead of Home's frosted glass pill."
+   }
+  },
+  "meeting-enhanced": {
+   "C1": {
+    "score": 8.9,
+    "why": "At 1200x800, the tinted 'In short:' box ends ~196px short of the panel right edge while 'Short | Medium | Long' and the footer actions span full width; topic subheadings (Launch date, Mac beta) match the 15px body size; 'Delete' still occupies hero space in the dither band."
+   },
+   "C2": {
+    "score": 8.7,
+    "why": "The right edge of the 'In short:' callout box stops ~196px left of the right-aligned 'Short | Medium | Long' switcher above and 'Regenerate' below, leaving an awkward asymmetric right-side void inside the panel at 1200x800."
+   },
+   "C3": {
+    "score": 9.1,
+    "why": "Prose reading rhythm and 20px H2 headings are clear, but H3 topic headings ('Launch date', 'Mac beta') sit at the same 15px size as the bullets beneath them, offering only a slight weight step."
+   },
+   "C4": {
+    "score": 9.1,
+    "why": "The 8% lavender 'In short:' wash and quiet monochrome footer are restrained, with minor nits on the flat opaque 'Delete' pill over the dither band and the borderless 'In short:' box feeling slightly softer than the 1px-outlined surfaces around it."
+   },
+   "C5": {
+    "score": 9.2,
+    "why": "The length switcher and model/token/cost footer ('Claude Opus 5.5 · 18.2k tokens · ~$0.11 · Generated 09:30') are clear at a glance, with a minor nit that the 12px footer metadata is fairly quiet."
+   },
+   "C6": {
+    "score": 8.9,
+    "why": "In sheet-light.png (meeting-enhanced), the light panels and lavender 'In short:' tint read cleanly, though the short right edge of 'In short:' at 1200x800 and the faint bottom footer hairline carry the same polish gaps."
+   },
+   "C7": {
+    "score": 9.2,
+    "why": "In sheet-960.png (meeting-enhanced), collapsing PDF/Word into 'Export' and Regenerate to an icon keeps the footer clean and balances the 'In short:' width, with only the second Launch date bullet sitting faintly sliced inside the bottom scroll fade."
+   },
+   "C8": {
+    "score": 8.8,
+    "why": "Compared with Home-dark-1200.png, it introduces a partial-width borderless tinted callout box ('In short:'), places an opaque 'Delete' button on the dither band instead of a frosted glass pill, and uses smaller 20px header avatars."
+   }
+  },
+  "history": {
+   "C1": {
+    "score": 9.3,
+    "why": "Page order, totals, search bar, and day panels read with immediate calm, held back slightly by the filled and bordered lavender 'Hands-free' pill on the third dictation drawing noticeably stronger focus than the quiet metadata around it."
+   },
+   "C2": {
+    "score": 9.4,
+    "why": "Outer edges, 36px search/dropdown heights, and inset hairlines align cleanly, with only a tiny vertical difference between the day panel's 16px top header padding and 22px bottom padding below the last row."
+   },
+   "C3": {
+    "score": 9.4,
+    "why": "Inter scale, tabular counts, and 78ch dictation measure read cleanly; the only small nit is omitting a separator dot between the app name ('Claude') and relative time ('3 min ago') while using one before the word count."
+   },
+   "C4": {
+    "score": 9.1,
+    "why": "Grayscale app icons and near-black surfaces match T3 Code well, but the lavender-filled/bordered 'Hands-free' chip is heavier than Home's quiet icon-only accent cues, and inner row dividers look slightly faint on light panels."
+   },
+   "C5": {
+    "score": 9.3,
+    "why": "Top-right totals ('12 dictations · 326 words in 3 days'), per-day counts, timestamps, and word counts read immediately, with 'Hands-free' slightly louder visually than the other row metadata."
+   },
+   "C6": {
+    "score": 8.9,
+    "why": "In sheet-light.png (history), the white search bar, select, and panels are crisp, but the inset row hairlines (--row-line) inside the white 'Today' panel are noticeably faint compared with Dictionary's light dividers."
+   },
+   "C7": {
+    "score": 9.3,
+    "why": "In sheet-960.png (history), tightened row padding fits almost all five Today dictations and keeps the subtitle and search tools on single clean lines; only the fifth dictation's second line sits right at the bottom viewport edge."
+   },
+   "C8": {
+    "score": 9.2,
+    "why": "Closely matches Home-dark-1200.png's Recent dictations panel, differing only in the fully pill-rounded '⌘F' badge inside the search bar (vs Home's 7px-rounded keycaps) and the filled/bordered lavender 'Hands-free' chip (vs Home's quiet icon-only accent style)."
+   }
+  },
+  "dictionary": {
+   "C1": {
+    "score": 9.1,
+    "why": "The single-panel index is calm and clear, though stacking the tabs directly over the 'Word or name' form without a header divider feels slightly dense at the top of the panel, and the page body lacks any subtle accent focal point at rest."
+   },
+   "C2": {
+    "score": 9.3,
+    "why": "Every left and right edge aligns to the 20px grid across tabs, form, and columns, with a minor structural nit that the full-width hairline below the add form transitions straight into three segmented hairline columns while the tab bar above has no divider."
+   },
+   "C3": {
+    "score": 9.2,
+    "why": "Inter and tabular counts keep 'uses' cleanly lined up in every column, with minor nits that the input placeholder ('e.g. Siobhan, Kubernetes, WebView2') reads slightly dim in dark mode and the bordered 'New' pill interrupts the plain-text count rhythm."
+   },
+   "C4": {
+    "score": 9.1,
+    "why": "Monochrome T3 Code finish and matching 34px input/button pills are crisp, though with '+ Add word' disabled and 'New' rendered as a plain grey outline chip, the entire page canvas carries zero lavender accent tie-in at rest."
+   },
+   "C5": {
+    "score": 9.2,
+    "why": "Tab totals (19, 6, 13 matching the sidebar's 38) and aligned usage counts scan effortlessly; only the bordered 'New' pill on 'rubato' slightly breaks the quiet tabular count column."
+   },
+   "C6": {
+    "score": 9.3,
+    "why": "In sheet-light.png (dictionary), the bumped row dividers (--line-strong), crisp white input, active tab pill, and dark counts look very polished, with only the disabled '+ Add word' pill reading slightly flat beside the bright white input."
+   },
+   "C7": {
+    "score": 9.4,
+    "why": "In sheet-960.png (dictionary), switching to two columns fits all 19 words and the full panel on screen without scrolling; only the 22px 'New' pill on 'rubato' sits slightly snug inside the tightened 33px row."
+   },
+   "C8": {
+    "score": 9,
+    "why": "Panels, radii, tabular numerals, and pill tabs match Home-dark-1200.png well, differing mainly in omitting a tab-bar bottom divider (present in MeetingView) and having no subtle lavender accent cue in the page body."
+   }
+  },
+  "stats": {
+   "C1": {
+    "score": 9.1,
+    "why": "The 23,820 lead numeral and three-panel cadence read clearly, with minor visual crowding in the 'This week since Monday' block (three stacked densities) and the Words per day header pairing a long note with both the 7/30 days switcher and '794 a day'."
+   },
+   "C2": {
+    "score": 8.9,
+    "why": "Baselines across the Totals panel and equal-height lower panels are tight, but in 'Speaking speed' the 'All time 141' reference pill crowds within ~2-3px of the '146 wpm' top scale label, and the Totals vertical divider does not sit over the 50% lower gutter."
+   },
+   "C3": {
+    "score": 9.1,
+    "why": "The Inter numeral hierarchy (38px, 20px, 17px) is strong and tabular throughout, though the 11px scale endpoints ('1,870 words', '146 wpm', '115 wpm') and reference pills read slightly small."
+   },
+   "C4": {
+    "score": 9.1,
+    "why": "Purple accent placement on Today, 3 pm, and the active streak dots follows T3 Code restraint well, but the 5 unlit dots in the top-right 'Day streak' 2x7 grid (--dot-off) are nearly invisible against the dark panel."
+   },
+   "C5": {
+    "score": 8.7,
+    "why": "Dot charts and takeaways are informative, but 'All time 141' crowds '146 wpm' in Speaking speed, Words per day's 'Average' pill omits its figure (794) unlike 'All time 141', the 'This week' 5px x 12px sparkline is too stubby to compare daily heights cleanly, and the 5 unlit Day streak dots nearly vanish."
+   },
+   "C6": {
+    "score": 9.2,
+    "why": "In sheet-light.png (stats), the white panels, crisp slate dots, and purple focal columns approach Fulcrum's finish, held back slightly by 'All time 141' crowding '146 wpm', faint unlit streak dots, and delicate borders on the reference pills over white."
+   },
+   "C7": {
+    "score": 8.8,
+    "why": "In sheet-960.png (stats), stacking the lower charts works cleanly, but the Totals minor columns ('This week', 'Today', 'Day streak') and the Words per day header ('26 days' next to '7 days') sit noticeably tight horizontally."
+   },
+   "C8": {
+    "score": 9,
+    "why": "Closely echoes Home-dark-1200.png's stats row D and dot-chart language, but its 'This week' sparkline uses chunky 5px x 12px bars instead of Home's slender 3px sparkline bars and adds a third micro-viz row under the minor totals."
+   }
+  },
+  "settings": {
+   "C1": {
+    "score": 9.1,
+    "why": "The two-column section index and stacked panels feel calm and orderly, with minor visual redundancy between the top-strip Dark/Light switch and 'Colour theme: Dark | Light | System' right below, plus the three-part 'Test microphone' sub-row feeling slightly looser than the standard rows."
+   },
+   "C2": {
+    "score": 8.9,
+    "why": "Index-to-panel baseline alignment and outer right edges are sharp, but inside the Dictation panel '52' and 'wpm' are split ~95px apart inside the 152px pill, and the 'Quiet'/'Loud' labels hanging beneath the mic dots leave tighter clearance (~10px) above the next row divider."
+   },
+   "C3": {
+    "score": 9.1,
+    "why": "Typography across headings, row titles, descriptions, and controls is clear and consistent, held back mainly by splitting '52' and 'wpm' far apart inside the typing-speed pill so they do not read as a single value-unit pair."
+   },
+   "C4": {
+    "score": 9.1,
+    "why": "Dark panels, borders, and pill controls are cohesive and restrained, with minor nits that all visible toggles are off leaving zero lavender accent in the main area, and internal row dividers (--line) read slightly faint on white panels in light mode."
+   },
+   "C5": {
+    "score": 8.9,
+    "why": "Using a 20-dot Quiet-to-Loud level meter fits Wren's dot language cleanly, held back by the wide internal split inside '52 ... wpm' and the unlit mic dots reading fairly flat at rest."
+   },
+   "C6": {
+    "score": 9,
+    "why": "In sheet-light.png (settings), white panels, crisp active pills, white inputs, and well-contrasted off toggles work nicely, though internal row dividers (--line) look quite faint on #fcfbfd and '52 ... wpm' keeps the same wide gap."
+   },
+   "C7": {
+    "score": 8.7,
+    "why": "In sheet-960.png (settings), moving the section index above the panels avoids cramping the controls, but drawing all 9 links as individually outlined pills in a 500px left block looks visually busy right above the 'Dark | Light | System' pill track and leaves empty space to the right."
+   },
+   "C8": {
+    "score": 8.9,
+    "why": "Matches Home-dark-1200.png's panels, borders, radii, sidebar active pill, and segmented switch, differing in the wide-split '52 ... wpm' pill (vs Home's compact '141 wpm') and the nine outlined index pills introduced at 960x640."
+   }
+  },
+  "setup": {
+   "C1": {
+    "score": 9.2,
+    "why": "The hero dither panel, disk-space checks, primary CTA, and two-column explainer read in an immediate order, with a minor lull from the ~55px blank empty strip at the bottom of the right-hand 'Good to know' panel."
+   },
+   "C2": {
+    "score": 9,
+    "why": "Subgrid divider alignment across the two lower panels is crisp, but 'Good to know' ends with ~55px of empty space opposite 'Installs into ...', the gap from both lower panel headings to row 1 looks tighter than the gaps between rows 1-3, and the sidebar 'Set up speech' active pill sits only 3px under the horizontal divider."
+   },
+   "C3": {
+    "score": 9.4,
+    "why": "Hero title, tabular disk figures, and install path match Home's crisp Inter voice with clean line wrapping clear of the dither glow; minor nit that parenthesised descriptions on row 3 ('Backup model for slower computers (small.en)') stretch close to the size column."
+   },
+   "C4": {
+    "score": 9.3,
+    "why": "The dither band, borders, neutral 'Enough space' check, and lavender CTA/setup dot keep single-accent discipline tight, with a tiny nit that inner row hairlines read slightly faint in light mode."
+   },
+   "C5": {
+    "score": 9.4,
+    "why": "Download size (1.3 GB), temporary space (2.6 GB), free space (212.4 GB + Enough space), and per-item sizes (372 MB, 464 MB, 486 MB) scan effortlessly; tiny nit that the component list ends with the install path rather than echoing the 1.3 GB subtotal."
+   },
+   "C6": {
+    "score": 9.1,
+    "why": "In sheet-light.png (setup), the purple dither glow on the white hero panel and white-on-purple CTA shine, held back slightly by the tight 3px gap above the white 'Set up speech' sidebar pill, faint row dividers on #fcfbfd, and the empty bottom space in 'Good to know'."
+   },
+   "C7": {
+    "score": 9.4,
+    "why": "In sheet-960.png (setup), the entire page including hero, facts, CTA, install list, and 'Good to know' fits completely on screen without clipping or scrolling; only minor nit is 'Good to know' dropping row dividers when stacked while 'What setup installs' above retains them."
+   },
+   "C8": {
+    "score": 9,
+    "why": "Closely mirrors Home-dark-1200.png's dither hero and 1.42fr/1fr panel split, but leaves the top-strip title blank above its dither panel (where Home shows 'Home'), crowds the sidebar 'Set up speech' active pill 3px below its divider, and leaves an unaligned empty bottom band in 'Good to know'."
+   }
+  }
+ },
+ "fixes": {
+  "meetings": [
+   {
+    "criterion": "C1",
+    "change": "Style the day labels (Today, Yesterday, Mon 30 Nov, Fri 27 Nov) as quiet 12px muted text (--text-3, weight 500) like Home's 'Today' label so the meeting titles clearly lead.",
+    "where": "Day group headings inside the main Meetings list panel"
+   },
+   {
+    "criterion": "C5",
+    "change": "Move '4 meetings · 2h 41m' out of the Today row into the page header (on the title baseline, like History) or a dedicated panel__head, and format duration compactly as '2h 41m' to match Home and Stats.",
+    "where": "Top-right of the Meetings panel opposite 'Today'"
+   },
+   {
+    "criterion": "C6",
+    "change": "Step up --row-line to --line-strong on the Meetings panel in light theme (matching Dictionary) so day dividers stay clearly visible on #fcfbfd.",
+    "where": "Horizontal dividers between days in sheet-light.png (meetings)"
+   }
+  ],
+  "meeting-notes": [
+   {
+    "criterion": "C6",
+    "change": "Give the active formatting tool button ('H2') a distinct tinted surface in light theme (e.g. --active fill or --panel-hi with --line-strong) so its active state is clearly visible on the #fcfbfd panel.",
+    "where": "Top-right formatting toolbar inside the notes panel in sheet-light.png (meeting-notes)"
+   },
+   {
+    "criterion": "C8",
+    "change": "Give the 'Delete' button in the header panel Home's subtle frosted glass surface (--glass + --glass-line) or quiet icon-only styling so a destructive action does not sit as an opaque box over the hero dither band.",
+    "where": "Top-right of the dither header panel"
+   },
+   {
+    "criterion": "C2",
+    "change": "Align the Notes editor text to --panel-x (20px) on the Notes tab (or visually tie the tab track edge to the content axis) so the document body does not appear indented 36px inward from the 'My notes' pill with nothing hanging in the margin.",
+    "where": "Left edge of 'Q3 launch' / 'To do' relative to the 'My notes' tab pill"
+   }
+  ],
+  "meeting-transcript": [
+   {
+    "criterion": "C2",
+    "change": "Anchor the speaker timestamps (09:30, 09:32, ...) to the panel's right 20px edge (aligned beneath 'Click a name to fix it') while keeping speech text capped at 680px max-width so the 1200x800 panel does not have a ~200px orphaned right gutter.",
+    "where": "Right side of each speaker run in meeting-transcript-dark-1200x800.png and sheet-light.png"
+   },
+   {
+    "criterion": "C1",
+    "change": "Increase the bottom scroll-fade height from 22px to ~44px (with stronger opaque stop at the panel bottom) so partially scrolled speaker rows fade smoothly away instead of showing a half-sliced 'MA Maximilian 09:43' on the panel border.",
+    "where": "Bottom edge of the scrolling transcript panel"
+   },
+   {
+    "criterion": "C8",
+    "change": "Match the header 'Delete' pill to Home's frosted glass treatment and unify participant avatar sizing/initials contrast between header pills and transcript rows.",
+    "where": "Header panel right button and participant pills"
+   }
+  ],
+  "meeting-enhanced": [
+   {
+    "criterion": "C2",
+    "change": "Extend the 'In short:' callout box to the full inner width of the panel (ending 20px from the right edge beneath 'Short | Medium | Long') while keeping its text measure capped at 680px, eliminating the lopsided 200px void on the right at 1200x800.",
+    "where": "'In short:' tinted callout box at the top of the Enhanced panel"
+   },
+   {
+    "criterion": "C3",
+    "change": "Step H3 topic headings ('Launch date', 'Mac beta') up slightly to 16px (or add subtle letter-spacing/margin separation) so they separate more clearly from the 15px bullet text below them.",
+    "where": "Subheadings under 'Topics discussed' in the Enhanced notes body"
+   },
+   {
+    "criterion": "C8",
+    "change": "Give 'In short:' a faint 1px --accent-line or --line border to match Wren's crisp container language, and match the header 'Delete' button to Home's frosted glass style.",
+    "where": "'In short:' box and top-right of the dither header panel"
+   }
+  ],
+  "history": [
+   {
+    "criterion": "C6",
+    "change": "Step up --row-line to --line-strong on History day panels in light theme (matching Dictionary) so horizontal hairlines between dictation rows read cleanly on #fcfbfd.",
+    "where": "Dividers between dictation rows inside the 'Today' panel in sheet-light.png (history)"
+   },
+   {
+    "criterion": "C8",
+    "change": "Use Home's 7px-rounded keycap radius on the '⌘F' hint inside the search bar (instead of 999px pill) and quiet the 'Hands-free' chip to plain text or a subtle outline with a lavender mic icon, matching Home's quiet 'Enhanced notes ready' treatment.",
+    "where": "Right end of the search box ('⌘F') and metadata line of the third dictation ('Hands-free')"
+   }
+  ],
+  "dictionary": [
+   {
+    "criterion": "C8",
+    "change": "Add a subtle 1px hairline under the panel header (or add a faint lavender accent cue on the 'New' badge) so the tab bar separates cleanly from the 'Word or name' form and the page body ties subtly into Wren's lavender accent.",
+    "where": "Between the Words/Replacements/Learned tab bar and 'Word or name', and on the 'New' badge beside 'rubato'"
+   },
+   {
+    "criterion": "C3",
+    "change": "Lighten placeholder contrast slightly in dark mode (or style 'New' as quiet text/accent text rather than a tall 22px pill) so column 2's right edge stays visually flush and never feels cramped in the 33px 960x640 rows.",
+    "where": "Add-word input placeholder and 'rubato [New]' row in column 2"
+   }
+  ],
+  "stats": [
+   {
+    "criterion": "C5",
+    "change": "Add 8-10px of top clearance above the 'All time 141' reference pill (or place its label directly below the dashed line when near the top of the plot) so it never crowds the '146 wpm' scale text, and include the numeric value in the Words per day pill ('Average 794') to match 'All time 141'.",
+    "where": "Top-left of the 'Speaking speed' dot chart and left side of the 'Words per day' dot chart"
+   },
+   {
+    "criterion": "C4",
+    "change": "Increase unlit dot visibility in the 'Day streak' 2x7 DotRow (e.g. --dot-hover-off instead of --dot-off) so the 5 remaining unlit dots read clearly as 9 of 14 days in both dark and light themes.",
+    "where": "Bottom-right of the Totals panel under '9 days'"
+   },
+   {
+    "criterion": "C8",
+    "change": "Refine the 'This week' sparkline under '4,210 words' to slender 3px-wide bars (~16-18px tall, matching Home's sparkline proportion) so Monday-Wednesday heights differentiate cleanly and match Home's chart craft.",
+    "where": "Under '4,210 words' in the Totals panel"
+   },
+   {
+    "criterion": "C7",
+    "change": "At 960x640, shorten 'This week since Monday' to 'This week' (or hide 'since Monday' below 820px) and trim the Words per day subtitle slightly so the Totals columns and Words per day header keep comfortable horizontal breathing room.",
+    "where": "Totals row and Words per day panel head in sheet-960.png (stats)"
+   }
+  ],
+  "settings": [
+   {
+    "criterion": "C2",
+    "change": "Right-align the number next to 'wpm' (or narrow the typing-speed pill to ~104px with an 8px gap) so '52 wpm' reads as one tight value-unit pair rather than splitting '52' and 'wpm' ~95px apart.",
+    "where": "'Your typing speed' input pill in the Dictation panel"
+   },
+   {
+    "criterion": "C7",
+    "change": "At 960x640, replace the nine individually outlined section pills with borderless text links (keeping an outline/fill only on the active section pill) spanning the full panel width so the index feels calm above 'Dark | Light | System'.",
+    "where": "Top two-row section index in sheet-960.png (settings)"
+   },
+   {
+    "criterion": "C2",
+    "change": "Add ~6px of extra bottom margin under the 'Test microphone' dot meter so 'Quiet' and 'Loud' sit with the same breathing room above the hairline divider as 'Keep the microphone open' has below it, and bump --line slightly on light panels.",
+    "where": "Microphone test sub-row in settings-dark-1200x800.png and sheet-light.png (settings)"
+   }
+  ],
+  "setup": [
+   {
+    "criterion": "C2",
+    "change": "Distribute the three 'Good to know' rows evenly across the full body height of its panel (or add a matching quiet footer note such as local-privacy/pause summary) to eliminate the ~55px blank gap at the bottom right, and add ~6px top spacing under both lower panel headings.",
+    "where": "Bottom of the 'Good to know' panel and top of the row lists in both lower panels"
+   },
+   {
+    "criterion": "C8",
+    "change": "Show 'Setup' in the top strip (.main-head__title) above the dither hero panel to match Home showing 'Home' above its dither panel, and add ~6px of top margin between the sidebar divider and the active 'Set up speech' pill.",
+    "where": "Top-left of the main header strip and bottom-left sidebar footer on Setup"
+   },
+   {
+    "criterion": "C7",
+    "change": "Keep the subtle hairlines between items inside 'Good to know' when stacked at 960x640 so it visually matches 'What setup installs' directly above it.",
+    "where": "'Good to know' panel in sheet-960.png (setup)"
+   }
+  ]
+ }
+}
