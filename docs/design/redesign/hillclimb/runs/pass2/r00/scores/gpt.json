@@ -1,0 +1,500 @@
+{
+ "gates": {
+  "G1": {
+   "result": "pass",
+   "where": "All nine pages use near-black chrome and subtly purple dark panels. In sheet-light.png, pale grey-lavender chrome, lighter panels, and dark text preserve the hierarchy."
+  },
+  "G2": {
+   "result": "fail",
+   "where": "The Setup sidebar footer uses an amber dot beside Set up speech in both themes and at 960 px. The Mac traffic lights are window controls."
+  },
+  "G3": {
+   "result": "pass",
+   "where": "Page headings, body copy, and numeric displays use the shared Inter and tabular-number styles in src/styles/base.css and src/styles/tokens.css. The monospace install path on Setup is literal file-path text."
+  },
+  "G4": {
+   "result": "pass",
+   "where": "Stats uses round dots for Words per day, Time of day, and Speaking speed, with a thin weekly sparkline. The segmented microphone display in Settings is a live level meter."
+  },
+  "G6": {
+   "result": "pass",
+   "where": "The meeting detail headers and Setup use the purple dither band. Across the dark captures and both sheets, the sidebar logo sits on plain chrome and no photo backdrop appears."
+  },
+  "G7": {
+   "result": "fail",
+   "where": "The theme switch, nav counts, bottom Settings link, and Mac traffic lights appear as specified. Setup shows Set up speech in place of Ready, which is accurate for the first-run state but fails the literal Ready requirement."
+  },
+  "G8": {
+   "result": "fail",
+   "where": "At 1200 px, a sliver of the next Enhanced bullet is visible against the pinned export footer. At 960 px, the Transcript viewport cuts through the next avatar. The disabled Add word label in dark Dictionary is also difficult to read."
+  }
+ },
+ "scores": {
+  "meetings": {
+   "C1": {
+    "score": 8.6,
+    "why": "The title and start action lead. The four single-meeting date groups occupy 445 px, which gives each separator label disproportionate space."
+   },
+   "C2": {
+    "score": 8.5,
+    "why": "The page title starts 4 px inside the list panel edge, while the participant circles sit far across the row from the titles they belong to."
+   },
+   "C3": {
+    "score": 8.8,
+    "why": "The 09:30 timestamp and Weekly sync with Sarah title are close in visual weight and size, so the timestamp column competes with the meeting names."
+   },
+   "C4": {
+    "score": 9.2,
+    "why": "The palette is restrained. The dark participant-circle outlines at the far right are so faint that the initials can appear to float."
+   },
+   "C5": {
+    "score": 8.2,
+    "why": "The list pairs each meeting with a date, duration, and useful summary. It drops the notes-readiness distinction visible in Home's Recent meetings rows."
+   },
+   "C6": {
+    "score": 8.5,
+    "why": "The light list panel has a clear silhouette. Date labels, durations, and participant outlines have very similar pale values, which weakens row grouping."
+   },
+   "C7": {
+    "score": 9.2,
+    "why": "All four meetings and the start action fit at 960 px. The repeated gap below each meeting costs space while the single full-width list keeps its desktop rhythm."
+   },
+   "C8": {
+    "score": 8.3,
+    "why": "The avatars and panel finish match Home. Full-list rows use isolated date labels and large gaps where Home's Recent meetings uses compact rows with hairline separators."
+   }
+  },
+  "meeting-notes": {
+   "C1": {
+    "score": 8.9,
+    "why": "The meeting title, tabs, and document are easy to find. The standalone Delete pill at the brightest point of the header draws attention away from the editor."
+   },
+   "C2": {
+    "score": 9.1,
+    "why": "The text column and block spacing are orderly. The tab strip and formatting controls sit closer to the outer panel edges than Home's panel headers do."
+   },
+   "C3": {
+    "score": 9.2,
+    "why": "The Q3 launch and To do headings read well. The checked Reply to Sarah task is much fainter than the surrounding 15 px body copy."
+   },
+   "C4": {
+    "score": 9.3,
+    "why": "Lavender identifies the active formatting tool and the completed checkbox. The unchecked task box is barely distinct from the document panel."
+   },
+   "C5": {
+    "score": 9.1,
+    "why": "Launch information and tasks are easy to parse. The completed task relies on a small checkbox and dim text to distinguish it from the open task."
+   },
+   "C6": {
+    "score": 9,
+    "why": "The light editor reads well as a document. The unchecked box and inactive formatting icons recede against the near-white panel."
+   },
+   "C7": {
+    "score": 9.5,
+    "why": "The title, participant chips, tabs, formatting controls, and entire sample document fit at 960 px. The reading column uses the available width."
+   },
+   "C8": {
+    "score": 8.9,
+    "why": "The dither band and panel border closely match Home. Participant names are heavier pills than Home's quiet initials, and the tab header uses tighter insets than Home's card headers."
+   }
+  },
+  "meeting-transcript": {
+   "C1": {
+    "score": 9,
+    "why": "The conversation leads within the panel. The gap between one turn's last line and the next speaker is almost as prominent as the speaker label itself."
+   },
+   "C2": {
+    "score": 8.8,
+    "why": "Speaker names and transcript lines align within each turn. The avatar gutter shifts the text edge right of the My notes and Enhanced reading columns, and turn gaps are generous."
+   },
+   "C3": {
+    "score": 9.2,
+    "why": "Speaker names and transcript copy have distinct weights and readable line lengths. The 09:30 and 09:32 timestamps sit in a much quieter style than the names beside them."
+   },
+   "C4": {
+    "score": 9.2,
+    "why": "Lavender consistently identifies Maximilian. The other initials sit on dark grey discs with muted lettering, which makes the avatar labels harder to pick out than the speaker names."
+   },
+   "C5": {
+    "score": 8.8,
+    "why": "Speaker and time are visible per turn. The timestamps begin at different x positions after each name, which slows a vertical scan for a time."
+   },
+   "C6": {
+    "score": 8.9,
+    "why": "Black transcript text and the lavender self-speaker treatment carry over. The light timestamps and other-speaker initials look pale against the reading panel."
+   },
+   "C7": {
+    "score": 8.3,
+    "why": "The 960 px toolbar drops the speaker-renaming hint while leaving room beside the tabs. The bottom of the viewport also cuts through the next speaker avatar."
+   },
+   "C8": {
+    "score": 8.9,
+    "why": "The header dither, palette, and panels match Home. The transcript uses larger filled avatars and much taller rows than Home's quiet, outlined participant treatment."
+   }
+  },
+  "meeting-enhanced": {
+   "C1": {
+    "score": 8.9,
+    "why": "In short gives the document a clear lead. The bright Delete pill and the five pinned footer actions divert attention from the summary at the top and the prose at the bottom."
+   },
+   "C2": {
+    "score": 8.5,
+    "why": "The callout and document headings share a clean left edge. At 1200 px, the next bullet peeks out just above the pinned footer, with no clean separation at that boundary."
+   },
+   "C3": {
+    "score": 9.1,
+    "why": "The Summary, Topics discussed, and Launch date headings form a legible scale. Model, token count, estimated cost, and time are compressed into one small footer line."
+   },
+   "C4": {
+    "score": 9.1,
+    "why": "The inks and borders match the other meeting tabs. The large filled lavender callout is stronger than Home's accents and competes with the dither band."
+   },
+   "C5": {
+    "score": 8.8,
+    "why": "The callout makes the decision easy to extract. The footer's bare 09:30 is ambiguous, and the estimated cost is easy to miss among the model and token details."
+   },
+   "C6": {
+    "score": 9,
+    "why": "The lavender callout stays distinct on the light panel. The footer metadata and hairline above it have too little definition for the amount of information they carry."
+   },
+   "C7": {
+    "score": 8.1,
+    "why": "The callout wraps cleanly at 960 px, but the full export strip stays pinned and the first topic is already flush with its upper boundary."
+   },
+   "C8": {
+    "score": 8.6,
+    "why": "The header, radius, and panel border match Home. A filled summary callout and dense utility footer introduce two stronger treatments than Home's quiet in-panel text and links."
+   }
+  },
+  "history": {
+   "C1": {
+    "score": 8.8,
+    "why": "The search and day groups give the page a clear order. The retention badge repeats the header subtitle, and the results line adds another stop before Today."
+   },
+   "C2": {
+    "score": 8.9,
+    "why": "The search and day selector align well. The standalone results line starts at the title inset, while the Today heading and its count begin on the panel's deeper inset."
+   },
+   "C3": {
+    "score": 9.1,
+    "why": "Transcript lines wrap at a comfortable width. The application capsules give app names more weight than the time and word count next to them."
+   },
+   "C4": {
+    "score": 9.2,
+    "why": "The dividers and panel borders are restrained. The Today group stacks a filled capsule on every row on top of the selected Hands-free chip and retention badge."
+   },
+   "C5": {
+    "score": 9.1,
+    "why": "Date groups, word totals, and individual dictations are well structured. Today mixes relative times such as 3 min ago with clock times such as 08:30 in the same position."
+   },
+   "C6": {
+    "score": 8.9,
+    "why": "The light rows remain readable and distinctly grouped. The results count and light grey row dividers are faint below the large search control."
+   },
+   "C7": {
+    "score": 8.8,
+    "why": "Search and the day selector still fit, and transcript lines reflow. The subtitle, retention badge, search row, results line, and Today heading take up much of the space before the first result."
+   },
+   "C8": {
+    "score": 9,
+    "why": "The transcript rows and rules are close to Recent dictations. History wraps app names in filled capsules where Home uses a grey icon and plain text."
+   }
+  },
+  "dictionary": {
+   "C1": {
+    "score": 8.7,
+    "why": "The label and input make the task clear. The Add word button sits away from the right edge, leaving unused space beside the form and weakening its relationship to the grid below."
+   },
+   "C2": {
+    "score": 8.6,
+    "why": "The word names and counts align within each column. The add row stops short of the panel's right inset, while the sort label above reaches that edge."
+   },
+   "C3": {
+    "score": 8.7,
+    "why": "Word names are distinct and easy to scan. The disabled Add word text is dark on a muted purple fill, and the usage counts are faint at their small size."
+   },
+   "C4": {
+    "score": 8.4,
+    "why": "The field and tabs fit the palette. The disabled action keeps a substantial lavender fill while its label loses contrast, giving the inactive control ambiguous emphasis."
+   },
+   "C5": {
+    "score": 8.8,
+    "why": "Alphabetization, tab counts, and per-word counts make the list useful. The New label in rubato's usage slot is close enough in treatment to a count that it is easy to overlook."
+   },
+   "C6": {
+    "score": 8.6,
+    "why": "The light field and list panel separate cleanly. The faded lavender Add word button and small usage counts are weaker than the nearby field label and terms."
+   },
+   "C7": {
+    "score": 8.9,
+    "why": "The list sensibly reflows to two columns. The add row still leaves a wide empty channel at the right, and many entries move below the first viewport."
+   },
+   "C8": {
+    "score": 8.7,
+    "why": "The outer panel matches Home. The unruled rows and floating A to Z label have less structure than the aligned headers and ruled lists on Home."
+   }
+  },
+  "stats": {
+   "C1": {
+    "score": 8.9,
+    "why": "The big totals and main chart lead. The three top totals have equal scale, and 23,820 appears twice within a short vertical scan."
+   },
+   "C2": {
+    "score": 9,
+    "why": "The top tile dividers and the lower card edges align. The Words per day header clusters the period picker and total at the right, with a much larger gap left of the picker."
+   },
+   "C3": {
+    "score": 8.9,
+    "why": "The tabular numerals are strong. In the top row, the unit words sits very close to the values, and the Average badge is noticeably smaller than nearby metadata."
+   },
+   "C4": {
+    "score": 9.2,
+    "why": "The ocharts use restrained grey and purposeful lavender highlights. The unlit dots in the full-width Words per day plot form a prominent texture behind the data."
+   },
+   "C5": {
+    "score": 8.2,
+    "why": "The current day and busiest hour stand out. The dashed average line helps with comparison, but readers have no visible date or hour anchors to place other peaks and no scale cue for Speaking speed."
+   },
+   "C6": {
+    "score": 8.8,
+    "why": "The light panels and lavender highlights retain the hierarchy. The unlit dot grid and grey Average guide approach the value of the plotted dots, particularly near the bottom of short stacks."
+   },
+   "C7": {
+    "score": 8.4,
+    "why": "The totals and main chart fit at 960 px. Only the tops of the Time of day and Speaking speed plots are visible because the third row retains two tall side-by-side plots."
+   },
+   "C8": {
+    "score": 8.8,
+    "why": "Charts share Home's round dots and lavender highlight. The full-width daily plot uses visibly coarser dots and a stronger background grid than Home's Words per day panel."
+   }
+  },
+  "settings": {
+   "C1": {
+    "score": 8.8,
+    "why": "The section index and card headings are clear. A second theme control appears near the always-visible switch, and the large microphone-test well competes with its parent microphone setting."
+   },
+   "C2": {
+    "score": 8.8,
+    "why": "Panel padding and row dividers are consistent. The microphone's helper text wraps well before the toggle column, and the wide test well leaves the button, meter, and hint loosely spaced."
+   },
+   "C3": {
+    "score": 9.1,
+    "why": "Setting labels and descriptions have a clear scale. The section-index text and the smaller text inside the microphone-test well recede more than their roles warrant."
+   },
+   "C4": {
+    "score": 9.2,
+    "why": "The palette and border treatments mostly match Home. The microphone test adds a filled inset with a full-width outline inside an already bordered panel, giving it more visual weight than the neighboring controls."
+   },
+   "C5": {
+    "score": 8.6,
+    "why": "The picker, toggle, and wpm input expose their values immediately. The idle segmented microphone meter gives no visible indication of how to interpret its unlit state."
+   },
+   "C6": {
+    "score": 8.7,
+    "why": "The light cards remain distinct and the active section is identifiable. The microphone well, dropdown, and inactive meter share similar pale values and blur together."
+   },
+   "C7": {
+    "score": 9,
+    "why": "The vertical section index becomes a horizontal strip at 960 px and frees width for the settings. Nine unwrapped labels in one strip are tightly spaced."
+   },
+   "C8": {
+    "score": 8.8,
+    "why": "The cards, inset edges, and row rules match Home. The vertical lavender index rule is a stronger selection treatment than the app's selected sidebar row or theme switch."
+   }
+  },
+  "setup": {
+   "C1": {
+    "score": 9.1,
+    "why": "The title and download action lead. The three small storage facts have equal emphasis, so the amount needed while installing is easy to skip."
+   },
+   "C2": {
+    "score": 9.2,
+    "why": "The lower panels align in width and height rhythm. The hero title is inset a few pixels farther than the storage facts and install-panel heading below it."
+   },
+   "C3": {
+    "score": 9,
+    "why": "The main title is strong, and model names fit. The small units sit tight against the storage numerals, and the path at the bottom of What setup installs is compressed into tiny text."
+   },
+   "C4": {
+    "score": 8.7,
+    "why": "The dither treatment and download button suit C2. The amber Set up speech dot at the lower left breaks the otherwise single-accent palette."
+   },
+   "C5": {
+    "score": 9,
+    "why": "Download size, installation space, free space, and component sizes are visible. The key storage comparison is split across three equally weighted labels and values."
+   },
+   "C6": {
+    "score": 9,
+    "why": "The light panels and purple download action remain distinct. The small path and file-size values have less definition than the component names, and the amber status dot persists."
+   },
+   "C7": {
+    "score": 8.7,
+    "why": "The lower panels stack cleanly and the primary action stays visible. The tall install list pushes the Good to know heading and the opening of its first note against the bottom at 960 px."
+   },
+   "C8": {
+    "score": 9.1,
+    "why": "The dither hero and two-column panel grid closely match Home. The fact strip treats all three values equally where Home gives its key figure a clear lead."
+   }
+  }
+ },
+ "fixes": {
+  "meetings": [
+   {
+    "criterion": "C8",
+    "change": "Use Home's compact row dividers between date groups.",
+    "where": "Meeting list panel"
+   },
+   {
+    "criterion": "C3",
+    "change": "Set the time to the same secondary text style as the duration.",
+    "where": "Left column of each meeting row"
+   },
+   {
+    "criterion": "C5",
+    "change": "Show each meeting's notes readiness as quiet text below its participant initials.",
+    "where": "Right side of meeting rows"
+   }
+  ],
+  "meeting-notes": [
+   {
+    "criterion": "C1",
+    "change": "Style Delete as a quiet secondary action with a subtle outline.",
+    "where": "Top-right meeting header"
+   },
+   {
+    "criterion": "C2",
+    "change": "Use the same horizontal inset as Home's panel headers for the tabs and formatting controls.",
+    "where": "Editor toolbar"
+   },
+   {
+    "criterion": "C4",
+    "change": "Increase the unchecked checkbox border contrast in both themes.",
+    "where": "To do list"
+   }
+  ],
+  "meeting-transcript": [
+   {
+    "criterion": "C7",
+    "change": "Use the short hint Rename speakers beside the tabs at 960 px.",
+    "where": "Transcript toolbar"
+   },
+   {
+    "criterion": "C2",
+    "change": "Tighten the gap between turns at 960 px so another complete turn fits in the initial viewport.",
+    "where": "Transcript reading area"
+   },
+   {
+    "criterion": "C5",
+    "change": "Align timestamps to a fixed column in each speaker header.",
+    "where": "Transcript speaker rows"
+   }
+  ],
+  "meeting-enhanced": [
+   {
+    "criterion": "C7",
+    "change": "Put Share, PDF, and Word in one Export menu at 960 px.",
+    "where": "Pinned footer"
+   },
+   {
+    "criterion": "C4",
+    "change": "Replace the lavender callout fill with a neutral panel fill and a thin lavender border.",
+    "where": "In short summary"
+   },
+   {
+    "criterion": "C5",
+    "change": "Give the footer timestamp the label Generated at.",
+    "where": "Model and usage details in the footer"
+   }
+  ],
+  "history": [
+   {
+    "criterion": "C1",
+    "change": "Remove the retention badge and keep the existing three-day notice in the subtitle.",
+    "where": "Upper-right page header"
+   },
+   {
+    "criterion": "C8",
+    "change": "Use Home's grey app icon and plain app name in each dictation row.",
+    "where": "Dictation metadata"
+   },
+   {
+    "criterion": "C2",
+    "change": "Align the results tally with the Today heading.",
+    "where": "Below the search controls"
+   }
+  ],
+  "dictionary": [
+   {
+    "criterion": "C4",
+    "change": "Use an opaque neutral disabled button treatment with a readable label.",
+    "where": "Add word action in both themes"
+   },
+   {
+    "criterion": "C2",
+    "change": "Let the word field fill the available space so the button aligns with the panel's right inset.",
+    "where": "Add word form"
+   },
+   {
+    "criterion": "C5",
+    "change": "Give New a quiet outlined treatment so it reads as a state.",
+    "where": "Usage column of the rubato row"
+   }
+  ],
+  "stats": [
+   {
+    "criterion": "C5",
+    "change": "Add sparse axis labels to the Stats plots, with dates for daily plots and hour anchors for Time of day.",
+    "where": "Stats dot charts"
+   },
+   {
+    "criterion": "C5",
+    "change": "Label 141 wpm as the all-time average beside the 30-day Speaking speed plot.",
+    "where": "Speaking speed header"
+   },
+   {
+    "criterion": "C8",
+    "change": "Reduce the weight of the unlit dots to match Home's chart background.",
+    "where": "Words per day plot"
+   },
+   {
+    "criterion": "C3",
+    "change": "Increase the gap between each top-row value and its unit.",
+    "where": "All time, This week, and Today totals"
+   }
+  ],
+  "settings": [
+   {
+    "criterion": "C5",
+    "change": "Show an Idle label beside the microphone meter before a test starts.",
+    "where": "Microphone test row"
+   },
+   {
+    "criterion": "C4",
+    "change": "Remove the filled well behind the microphone test controls.",
+    "where": "Inside the Microphone panel"
+   },
+   {
+    "criterion": "C8",
+    "change": "Use the shared selected-row treatment for the current section.",
+    "where": "Desktop Settings section index"
+   }
+  ],
+  "setup": [
+   {
+    "criterion": "C4",
+    "change": "Use a neutral dot beside Set up speech.",
+    "where": "Setup sidebar footer in both themes"
+   },
+   {
+    "criterion": "C1",
+    "change": "Give Needed while installing the lead numeral treatment.",
+    "where": "Hero storage facts"
+   },
+   {
+    "criterion": "C7",
+    "change": "Tighten the install rows at 960 px so the first Good to know item fits in the initial viewport.",
+    "where": "What setup installs panel"
+   }
+  ]
+ }
+}
