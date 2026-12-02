@@ -1,5 +1,7 @@
-// Meetings: day-grouped cards of past meetings and the button that starts one; opening a card shows the
-// meeting view (My notes / Transcript / Enhanced). Spec: docs/superpowers/specs/2026-11-24-meetings-design.md §6.
+// Meetings: the button that starts one, then every past meeting in one panel, grouped by day; opening a row
+// shows the meeting view (My notes / Transcript / Enhanced). Spec: docs/superpowers/specs/2026-11-24-meetings-design.md §6.
+// C2 look (ticket 07): the shared page header, panel and list rows; each row reads like an agenda line
+// (time and length on the left, the title and Claude's one-line summary, then who was there).
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { subscribe } from "../lib/api";
 import { dayLabel } from "../lib/format";
@@ -15,11 +17,16 @@ import {
   type ActiveMeeting,
   type MeetingRow,
 } from "../lib/meetings";
-import { durationLabel, participantsLabel } from "../lib/meetingText";
+import { durationLabel } from "../lib/meetingText";
 import { Button } from "../components/Button";
+import { Chip } from "../components/Chip";
+import { EmptyState, LoadError } from "../components/Empty";
+import { Avatars, RowList } from "../components/ListRow";
+import { PageHeader } from "../components/PageHeader";
+import { Panel } from "../components/Panel";
 import { useToast } from "../components/Toast";
 import { FIX_PERMISSIONS_HINT, FixPermissionsButton } from "../components/FixPermissions";
-import { AudioLines, CircleAlert, Users } from "../components/Icon";
+import { AudioLines, CircleAlert, NotebookPen, Sparkles, Users } from "../components/Icon";
 import MeetingView from "./meeting/MeetingView";
 
 /** The meeting left open when the user switched pages: reopened on return. */
@@ -34,21 +41,50 @@ function timeOf(iso: string) {
   return new Date(iso).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
 }
 
-function MeetingCard({ m, live, onOpen }: { m: MeetingRow; live: boolean; onOpen: () => void }) {
-  const people = participantsLabel(m.participants);
+function StatusChip({ m, active }: { m: MeetingRow; active: ActiveMeeting | null }) {
+  if (active?.id === m.id) {
+    return active.status === "paused" ? (
+      <Chip tone="soft" className="meeting-chip">
+        Paused
+      </Chip>
+    ) : (
+      <Chip tone="danger" className="meeting-chip meeting-chip--rec" icon={<span className="rec-dot" aria-hidden="true" />}>
+        Recording
+      </Chip>
+    );
+  }
+  if (m.status === "interrupted") {
+    return (
+      <Chip tone="warn" className="meeting-chip" title="Wren stopped before the meeting ended. What was transcribed is kept.">
+        Interrupted
+      </Chip>
+    );
+  }
+  return null;
+}
+
+function MeetingItem({ m, active, onOpen }: { m: MeetingRow; active: ActiveMeeting | null; onOpen: () => void }) {
+  const live = active?.id === m.id;
+  // Live: how long so far ("12 min"), never a clock-like "12:02" that could pass for a second start time.
+  const length = live ? durationLabel(active.elapsedMs) : m.status !== "recording" && m.status !== "paused" ? durationLabel(m.durationMs) : "";
   return (
-    <button type="button" className={`meeting-card ${live ? "is-live" : ""}`} onClick={onOpen}>
-      <div className="meeting-card__top">
-        <span className="meeting-card__title">{m.title}</span>
-        {live && <span className="chip chip--live">● Recording</span>}
-        {m.status === "interrupted" && <span className="chip chip--warn">Interrupted</span>}
-        <span className="meeting-card__meta num">
-          {timeOf(m.startedAtUtc)}
-          {m.status !== "recording" && m.status !== "paused" && ` · ${durationLabel(m.durationMs)}`}
-          {people && ` · ${people}`}
+    <button type="button" className={`row meeting-card ${live ? "is-live" : ""}`} onClick={onOpen}>
+      <span className="meeting-card__when num">
+        <span className="meeting-card__time">{timeOf(m.startedAtUtc)}</span>
+        {length && <span className="meeting-card__length">{length}</span>}
+      </span>
+      <span className="row__body">
+        <span className="row__top">
+          <span className="row__title">{m.title}</span>
+          <StatusChip m={m} active={active} />
         </span>
-      </div>
-      {m.preview && <p className="meeting-card__preview">{m.preview}</p>}
+        {m.preview && <span className="meeting-card__preview">{m.preview}</span>}
+      </span>
+      {m.participants.length > 0 && (
+        <span className="row__trail">
+          <Avatars names={m.participants} />
+        </span>
+      )}
     </button>
   );
 }
@@ -56,16 +92,67 @@ function MeetingCard({ m, live, onOpen }: { m: MeetingRow; live: boolean; onOpen
 function SystemAudioCard({ onFixed }: { onFixed: () => void }) {
   return (
     <div className="perm-card" role="status">
-      <CircleAlert size={16} strokeWidth={2.1} aria-hidden="true" />
-      <div>
+      <span className="perm-card__icon" aria-hidden="true">
+        <CircleAlert size={16} strokeWidth={2} />
+      </span>
+      <p className="perm-card__text">
         <strong>Allow Wren to hear your meetings.</strong> macOS needs the System Audio Recording permission so Wren can transcribe
         what others say in Teams. {FIX_PERMISSIONS_HINT}
+      </p>
+      <div className="perm-card__actions">
+        <Button size="sm" variant="primary" onClick={() => void openSystemAudioSettings()}>
+          Open System Settings
+        </Button>
+        <FixPermissionsButton onDone={onFixed} />
       </div>
-      <Button size="sm" variant="primary" onClick={() => void openSystemAudioSettings()}>
-        Open System Settings
-      </Button>
-      <FixPermissionsButton onDone={onFixed} />
     </div>
+  );
+}
+
+/** Shown only if the list takes a moment (it fades in after a short delay, so a quick load never flashes it). */
+function ListSkeleton() {
+  return (
+    <div className="meetings-skeleton" aria-busy="true" aria-label="Loading meetings">
+      <Panel label="Loading meetings" className="meetings-list">
+        <div className="meetings-skeleton__day" />
+        {[0, 1, 2].map((i) => (
+          <div key={i} className="meetings-skeleton__row" aria-hidden="true">
+            <span className="sk sk--time" />
+            <span className="meetings-skeleton__lines">
+              <span className="sk sk--title" />
+              <span className="sk sk--text" />
+            </span>
+          </div>
+        ))}
+      </Panel>
+    </div>
+  );
+}
+
+/** What a meeting gives you, for someone who hasn't recorded one yet. */
+function NoMeetings() {
+  return (
+    <EmptyState
+      icon={<Users size={20} strokeWidth={1.75} />}
+      title="No meetings yet"
+      note="The audio is kept for 24 hours after a meeting ends. Transcripts and notes stay until you delete them."
+      action={
+        <ul className="meetings-empty__what" aria-label="Each meeting gives you">
+          <li className="meetings-empty__item">
+            <AudioLines size={14} strokeWidth={1.75} aria-hidden="true" /> Transcript with who said what
+          </li>
+          <li className="meetings-empty__item">
+            <NotebookPen size={14} strokeWidth={1.75} aria-hidden="true" /> Your own notes
+          </li>
+          <li className="meetings-empty__item">
+            <Sparkles size={14} strokeWidth={1.75} aria-hidden="true" /> Clear notes from Claude
+          </li>
+        </ul>
+      }
+    >
+      Join your Teams call, then press <strong>Start meeting notes</strong>. Wren transcribes both sides live and writes up the notes
+      when you stop.
+    </EmptyState>
   );
 }
 
@@ -73,6 +160,7 @@ function MeetingList({ onOpen }: { onOpen: (id: string) => void }) {
   const toast = useToast();
   const constants = useConstants();
   const [rows, setRows] = useState<MeetingRow[] | null>(null);
+  const [failed, setFailed] = useState(false);
   const [active, setActive] = useState<ActiveMeeting | null>(null);
   const [starting, setStarting] = useState(false);
   const [perm, setPerm] = useState<string>("granted");
@@ -80,7 +168,14 @@ function MeetingList({ onOpen }: { onOpen: (id: string) => void }) {
 
   const load = useCallback(() => {
     void Promise.all([
-      meetingList().then(setRows).catch(() => setRows([])),
+      meetingList().then(
+        (r) => {
+          setFailed(false);
+          setRows(r);
+        },
+        // A failed read says so (never a misleading "No meetings yet"); rows already shown stay.
+        () => setFailed(true),
+      ),
       meetingActive().then(setActive).catch(() => {}),
     ]).then(() => setReady(true));
   }, []);
@@ -134,47 +229,43 @@ function MeetingList({ onOpen }: { onOpen: (id: string) => void }) {
 
   return (
     <div className="page page--meetings">
-      <header className="page-head">
-        <div>
-          <h1 className="page__title">Meetings</h1>
-          <p className="page__lede">
-            Live transcripts of your Teams calls with who said what, your own notes, and clear notes written by Claude when the
-            meeting ends.
-          </p>
-        </div>
-        {ready && <Button
-          variant="primary"
-          className={`meetings-start ${active ? "is-live" : ""}`}
-          icon={active ? <AudioLines size={16} strokeWidth={2.2} /> : <span className="rec-dot" aria-hidden="true" />}
-          onClick={() => void start()}
-          disabled={starting}
-        >
-          {active ? "Open current meeting" : starting ? "Starting…" : "Start meeting notes"}
-        </Button>}
-      </header>
-      {constants.platform === "macos" && perm !== "granted" && <SystemAudioCard onFixed={() => void systemAudioPermission().then(setPerm).catch(() => {})} />}
-      {rows && rows.length === 0 && (
-        <div className="empty meetings-empty">
-          <span className="tinted-icon" aria-hidden="true">
-            <Users size={18} strokeWidth={2} />
-          </span>
-          <h2 className="empty__title">No meetings yet</h2>
-          <p className="empty__text">
-            Join your Teams call, then press <strong>Start meeting notes</strong>. Wren transcribes both sides live and writes up
-            the notes when you stop.
-          </p>
-        </div>
+      <PageHeader
+        title="Meetings"
+        description="Live transcripts of your Teams calls with who said what, your own notes, and clear notes written by Claude when the meeting ends."
+        actions={
+          ready && (
+            <Button
+              variant="primary"
+              className={`meetings-start ${active ? "is-live" : ""}`}
+              icon={active ? <AudioLines size={15} strokeWidth={2} /> : <span className="rec-dot" aria-hidden="true" />}
+              onClick={() => void start()}
+              disabled={starting}
+            >
+              {active ? "Open current meeting" : starting ? "Starting…" : "Start meeting notes"}
+            </Button>
+          )
+        }
+      />
+      {constants.platform === "macos" && perm !== "granted" && (
+        <SystemAudioCard onFixed={() => void systemAudioPermission().then(setPerm).catch(() => {})} />
       )}
-      {groups.map((g) => (
-        <section className="day" key={g.label}>
-          <h2 className="day__label">{g.label}</h2>
-          <div className="day__cards">
-            {g.rows.map((m) => (
-              <MeetingCard key={m.id} m={m} live={active?.id === m.id} onOpen={() => onOpen(m.id)} />
-            ))}
-          </div>
-        </section>
-      ))}
+      {rows === null && !failed && <ListSkeleton />}
+      {failed && rows === null && <LoadError what="your meetings" onRetry={load} />}
+      {rows && rows.length === 0 && <NoMeetings />}
+      {groups.length > 0 && (
+        <Panel label="All meetings" className="meetings-list">
+          {groups.map((g) => (
+            <section className="day meetings-day" key={g.label} aria-label={g.label}>
+              <h2 className="day__label">{g.label}</h2>
+              <RowList>
+                {g.rows.map((m) => (
+                  <MeetingItem key={m.id} m={m} active={active} onOpen={() => onOpen(m.id)} />
+                ))}
+              </RowList>
+            </section>
+          ))}
+        </Panel>
+      )}
     </div>
   );
 }

@@ -8,6 +8,7 @@ import { appName, computeTimeSavedMs, dayLabel, formatBytes, formatClock, format
 import { THEME_STORAGE_KEY, cachedThemeChoice, normalizeThemePreference, resolveTheme, themeCacheValue, toSettingsTheme } from "../src/lib/theme.ts";
 import { dismissMsFor } from "../src/popup/dismiss.ts";
 import { assignColours, speakerColour, groupRuns, formatElapsed, displayName, captureNote, footerLabel, spendLine, durationLabel } from "../src/lib/meetingText.ts";
+import { meetingPeople, speakerLook } from "../src/pages/meeting/speakers.ts";
 import { buildManifest, computeVersion, stampCargoVersion } from "./ci-release-meta.mjs";
 import { emailHtml, pdfDocument, plainText, buildDocx, exportFileName } from "../src/lib/notesExport.ts";
 import { C2_NAME, C2_NOW, c2Dictionary, c2Meetings, c2Stats, c2Transcriptions } from "../src/lib/mockC2.ts";
@@ -332,6 +333,38 @@ test("footerLabel", () => {
   const f = footerLabel(note, (iso) => new Date(iso).toISOString().slice(11, 16));
   assert.equal(f, "Claude Opus 5.5 · 18.2k tokens · ~$0.11 · 14:32");
   assert.ok(footerLabel({ ...note, model: "claude-sonnet-5-5" }, () => "x").startsWith("Claude Sonnet 5.5"));
+});
+// Ticket 07: a transcript run is drawn as an avatar with initials and a name; "you" in the accent.
+const run = (source, speaker, extra = {}) => ({ source, speaker, lines: [seg(1, source, speaker, 0, "x", extra)] });
+test("speakerLook: a named Teams speaker shows their name and initials and can be renamed", () => {
+  assert.deepEqual(speakerLook(run("them", "Sarah Lee"), "Maximilian"), { name: "Sarah Lee", initials: "SL", kind: "them", unsure: false, editable: true });
+});
+test("speakerLook: your own lines are you, with your meeting name, and aren't renamed here", () => {
+  assert.deepEqual(speakerLook(run("me", "Maximilian"), "Maximilian"), { name: "Maximilian", initials: "M", kind: "me", unsure: false, editable: false });
+  assert.deepEqual(speakerLook(run("me", null), "Me"), { name: "Me", initials: "M", kind: "me", unsure: false, editable: false });
+});
+test("speakerLook: an unnamed Teams voice is an unknown Speaker with a ? avatar, and can be named", () => {
+  assert.deepEqual(speakerLook(run("them", null), "Maximilian"), { name: "Speaker", initials: "?", kind: "unknown", unsure: false, editable: true });
+  assert.equal(speakerLook(run("them", "  "), "Maximilian").kind, "unknown");
+});
+test("speakerLook: a name guessed below 0.6 confidence is unsure, until the user fixes it", () => {
+  assert.equal(speakerLook(run("them", "Tom Ng", { confidence: 0.4 }), "Maximilian").unsure, true);
+  assert.equal(speakerLook(run("them", "Tom Ng", { confidence: 0.6 }), "Maximilian").unsure, false);
+  assert.equal(speakerLook(run("them", "Tom Ng", { confidence: 0.4, renamed: true }), "Maximilian").unsure, false);
+  assert.equal(speakerLook(run("me", "Maximilian", { confidence: 0 }), "Maximilian").unsure, false, "your own lines are never unsure");
+});
+test("speakerLook: initials skip punctuation and keep accented letters", () => {
+  const ini = (name) => speakerLook(run("them", name), "Maximilian").initials;
+  assert.equal(ini("(Guest) Ben"), "GB");
+  assert.equal(ini("łukasz żak"), "ŁŻ");
+  assert.equal(ini("Mary Jane Watson"), "MJ", "the first two words, as the shared Avatars draw them");
+  assert.equal(ini("— —"), "?");
+});
+test("meetingPeople: everyone in the meeting, you last, nobody twice", () => {
+  const people = (p, me) => meetingPeople(p, me).map((x) => `${x.name}${x.me ? " (you)" : ""} ${x.initials}`);
+  assert.deepEqual(people(["Sarah Lee", "Tom Ng"], "Maximilian"), ["Sarah Lee SL", "Tom Ng TN", "Maximilian (you) M"]);
+  assert.deepEqual(people(["Maximilian", "Sarah Lee", "Sarah Lee"], "Maximilian"), ["Sarah Lee SL", "Maximilian (you) M"], "Teams can list you, and a name twice");
+  assert.deepEqual(people([], "Me"), ["Me (you) M"]);
 });
 
 test("developer setup scripts pin the same runtime as the in-app setup", () => {
