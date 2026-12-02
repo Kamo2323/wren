@@ -1,15 +1,22 @@
-// History: search box + day filter over everything said in the retention window (72 h), grouped
-// by day, with subtle hairline cards, real app icons, inline audio playback, Fix a word and Delete.
+// History in C2: the page header with the "Deleted after 3 days" note, the search box and day filter over
+// everything said in the retention window (72 h), then one panel per day holding the same dictation rows as
+// Home (real app icons, click to copy, inline audio playback, Fix a word and Delete).
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import type { TranscriptionRow } from "../lib/types";
 import { historyAudioIds, historyRecent, historySearch, onHistoryChanged, subscribe } from "../lib/api";
-import { dayLabel, formatNumber, retentionLabel } from "../lib/format";
+import { formatNumber, retentionLabel } from "../lib/format";
+import { ALL_DAYS, daySummary, historyDays, rowsOnDay } from "../lib/history";
 import { useConstants } from "../lib/useConstants";
 import { useDayGroups, useNewIds, useTranscriptActions } from "../lib/useTranscriptActions";
 import { TranscriptCard } from "../components/TranscriptCard";
 import { ChordKeys, EmptyState, LoadError } from "../components/Empty";
 import { Button } from "../components/Button";
-import { Clock, Search, X } from "../components/Icon";
+import { Chip } from "../components/Chip";
+import { RowList } from "../components/ListRow";
+import { PageHeader } from "../components/PageHeader";
+import { Panel, PanelBody } from "../components/Panel";
+import { SearchBox } from "../components/SearchBox";
+import { Clock, Search } from "../components/Icon";
 
 const ALL_LIMIT = 5000;
 const SEARCH_DEBOUNCE_MS = 140;
@@ -21,7 +28,7 @@ export default function History() {
   const isMac = constants.platform === "macos";
   const kept = retentionLabel(constants.retentionHours);
   const [query, setQuery] = useState("");
-  const [dayFilter, setDayFilter] = useState("all");
+  const [dayFilter, setDayFilter] = useState(ALL_DAYS);
   const [rows, setRows] = useState<TranscriptionRow[] | null>(lastAll);
   const [audioIds, setAudioIds] = useState<ReadonlySet<string>>(() => new Set());
   const [playingId, setPlayingId] = useState<string | null>(null);
@@ -106,28 +113,11 @@ export default function History() {
     }
   }
 
-  const availableDays = useMemo(() => {
-    const seen = new Set<string>();
-    const labels: string[] = [];
-    const refDate = new Date(now);
-    for (const r of rows ?? []) {
-      const lbl = dayLabel(r.createdAtUtc, refDate);
-      if (!seen.has(lbl)) {
-        seen.add(lbl);
-        labels.push(lbl);
-      }
-    }
-    return labels;
-  }, [rows, now]);
+  const availableDays = useMemo(() => historyDays(rows, now), [rows, now]);
 
-  const effectiveDay = dayFilter === "all" || availableDays.includes(dayFilter) ? dayFilter : "all";
+  const effectiveDay = dayFilter === ALL_DAYS || availableDays.includes(dayFilter) ? dayFilter : ALL_DAYS;
 
-  const visibleRows = useMemo(() => {
-    if (!rows) return null;
-    if (effectiveDay === "all") return rows;
-    const refDate = new Date(now);
-    return rows.filter((r) => dayLabel(r.createdAtUtc, refDate) === effectiveDay);
-  }, [rows, effectiveDay, now]);
+  const visibleRows = useMemo(() => (rows ? rowsOnDay(rows, effectiveDay, now) : null), [rows, effectiveDay, now]);
 
   const groups = useDayGroups(visibleRows, now);
   const searching = searchedFor.length > 0;
@@ -135,54 +125,30 @@ export default function History() {
 
   return (
     <div className="page page--history">
-      <header className="page-head">
-        <div>
-          <h1 className="page__title">History</h1>
-          <p className="page__lede">
-            Dictations and their recordings are kept on {isMac ? "this Mac" : "this PC"} for {kept}. Click a card to copy it.
-          </p>
-        </div>
-        <span className="keep-note">
-          <Clock size={15} strokeWidth={2} aria-hidden="true" /> Deleted after {kept}
-        </span>
-      </header>
+      <PageHeader
+        title="History"
+        description={`Dictations and their recordings are kept on ${isMac ? "this Mac" : "this PC"} for ${kept}. Click one to copy it.`}
+        actions={
+          <Chip icon={<Clock strokeWidth={1.8} aria-hidden="true" />}>
+            Deleted after {kept}
+          </Chip>
+        }
+      />
 
-      <div className="history-controls">
-        <div className="search">
-          <Search className="search__icon" size={16} strokeWidth={2} aria-hidden="true" />
-          <input
-            ref={inputRef}
-            className="search__input"
-            type="search"
-            value={query}
-            placeholder="Search what you said"
-            aria-label="Search history"
-            spellCheck={false}
-            onChange={(e) => {
-              setPlayingId(null);
-              setQuery(e.target.value);
-            }}
-            onKeyDown={onSearchKey}
-          />
-          {query ? (
-            <button
-              type="button"
-              className="search__clear"
-              aria-label="Clear search"
-              title="Clear search"
-              onClick={() => {
-                setQuery("");
-                inputRef.current?.focus();
-              }}
-            >
-              <X size={15} strokeWidth={2.2} />
-            </button>
-          ) : (
-            <kbd className="search__kbd" aria-hidden="true">
-              {isMac ? "⌘F" : "Ctrl F"}
-            </kbd>
-          )}
-        </div>
+      <div className="history-tools">
+        <SearchBox
+          ref={inputRef}
+          className="history-search"
+          value={query}
+          placeholder="Search what you said"
+          aria-label="Search history"
+          shortcut={isMac ? "⌘F" : "Ctrl F"}
+          onChange={(value) => {
+            setPlayingId(null);
+            setQuery(value);
+          }}
+          onKeyDown={onSearchKey}
+        />
 
         <select
           className="select history-day-select"
@@ -193,7 +159,7 @@ export default function History() {
             setDayFilter(e.target.value);
           }}
         >
-          <option value="all">All days</option>
+          <option value={ALL_DAYS}>All days</option>
           {availableDays.map((d) => (
             <option key={d} value={d}>
               {d}
@@ -203,15 +169,16 @@ export default function History() {
       </div>
 
       {visibleRows !== null && visibleRows.length > 0 && (
-        <p className="results-line num" aria-live="polite">
+        <p className="history-results" aria-live="polite">
           {searching ? (
             <>
-              <strong>{formatNumber(visibleRows.length)}</strong> {visibleRows.length === 1 ? "match" : "matches"} for “{searchedFor}”
+              <strong className="num">{formatNumber(visibleRows.length)}</strong> {visibleRows.length === 1 ? "match" : "matches"} for{" "}
+              <span className="history-results__query">“{searchedFor}”</span>
             </>
           ) : (
             <>
-              <strong>{formatNumber(visibleRows.length)}</strong> {visibleRows.length === 1 ? "dictation" : "dictations"} ·{" "}
-              <strong>{formatNumber(words)}</strong> words
+              <strong className="num">{formatNumber(visibleRows.length)}</strong> {visibleRows.length === 1 ? "dictation" : "dictations"} ·{" "}
+              <strong className="num">{formatNumber(words)}</strong> words
             </>
           )}
         </p>
@@ -220,7 +187,7 @@ export default function History() {
       {failed ? (
         <LoadError what={searchedFor ? "search results" : "your history"} onRetry={() => void load(query)} />
       ) : visibleRows === null ? null : visibleRows.length === 0 ? (
-        searching || effectiveDay !== "all" ? (
+        searching || effectiveDay !== ALL_DAYS ? (
           <EmptyState
             icon={<Search size={20} strokeWidth={2} />}
             title={searching ? `Nothing matches “${searchedFor}”` : "No dictations on this day"}
@@ -229,7 +196,7 @@ export default function History() {
                 variant="secondary"
                 onClick={() => {
                   setQuery("");
-                  setDayFilter("all");
+                  setDayFilter(ALL_DAYS);
                   inputRef.current?.focus();
                 }}
               >
@@ -251,31 +218,29 @@ export default function History() {
           </EmptyState>
         )
       ) : (
-        <div className="history-list">
+        <div className="history-days">
           {groups.map((g) => (
-            <section className="day" key={g.label} aria-label={g.label}>
-              <h3 className="day__label">
-                {g.label}
-                <span className="day__count num">{g.rows.length}</span>
-              </h3>
-              <div className="day__cards">
-                {g.rows.map((r) => (
-                  <TranscriptCard
-                    key={r.id}
-                    row={r}
-                    now={now}
-                    highlight={searching ? searchedFor : undefined}
-                    onCopy={onCopy}
-                    onDelete={onDelete}
-                    onFix={onFix}
-                    isNew={newIds.has(r.id)}
-                    hasAudio={audioIds.has(r.id)}
-                    playingId={playingId}
-                    onPlayToggle={setPlayingId}
-                  />
-                ))}
-              </div>
-            </section>
+            <Panel key={g.label} title={g.label} note={daySummary(g.rows, searching)} className="history-day">
+              <PanelBody flush>
+                <RowList>
+                  {g.rows.map((r) => (
+                    <TranscriptCard
+                      key={r.id}
+                      row={r}
+                      now={now}
+                      highlight={searching ? searchedFor : undefined}
+                      onCopy={onCopy}
+                      onDelete={onDelete}
+                      onFix={onFix}
+                      isNew={newIds.has(r.id)}
+                      hasAudio={audioIds.has(r.id)}
+                      playingId={playingId}
+                      onPlayToggle={setPlayingId}
+                    />
+                  ))}
+                </RowList>
+              </PanelBody>
+            </Panel>
           ))}
         </div>
       )}
