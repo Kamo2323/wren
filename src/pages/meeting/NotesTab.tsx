@@ -7,6 +7,7 @@ import { EditorContent, useEditor, useEditorState } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
 import TaskList from "@tiptap/extension-task-list";
 import TaskItem from "@tiptap/extension-task-item";
+import { IconButton } from "../../components/Button";
 import { Bold, Heading2, List, ListChecks } from "../../components/Icon";
 import { getNotesDraft, setNotesDraft } from "../../lib/meetings";
 import type { ReactNode } from "react";
@@ -98,17 +99,15 @@ export function NotesTab({
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   const tool = (label: string, active: boolean | undefined, run: () => void, text: ReactNode) => (
-    <button
-      type="button"
+    <IconButton
+      label={label}
       className={`notes-tool ${active ? "is-active" : ""}`}
       aria-pressed={!!active}
-      aria-label={label}
-      title={label}
       onMouseDown={(e) => e.preventDefault()}
       onClick={run}
     >
       {text}
-    </button>
+    </IconButton>
   );
 
   const toolbar = (

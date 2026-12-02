@@ -698,8 +698,13 @@ check("…and go to the browser instead", (await page.evaluate(() => window.__wr
 {
   const lastExport = () => page.evaluate(() => window.__wrenExport);
   const actions = page.locator(".enh-bar .enh-actions");
-  check("notes toolbar on Windows: Copy, Email, PDF, Word, Regenerate (no Share)",
-    (await actions.getByRole("button").allTextContents()).map((t) => t.trim()).join("|") === "Copy|Email|PDF|Word|Regenerate");
+  // PDF and Word sit in the Export menu, at every window size.
+  const saveAs = async (item) => {
+    await actions.getByRole("button", { name: "Export" }).click();
+    await page.getByRole("menuitem", { name: item }).click();
+  };
+  check("notes toolbar on Windows: Copy, Email, Export, Regenerate (no Share)",
+    (await actions.getByRole("button").allTextContents()).map((t) => t.trim()).join("|") === "Copy|Email|Export|Regenerate");
   await actions.getByRole("button", { name: "Copy" }).click();
   await page.waitForFunction(() => window.__wrenExport?.kind === "copy");
   const copied = await lastExport();
@@ -708,7 +713,7 @@ check("…and go to the browser instead", (await page.evaluate(() => window.__wr
   check("Copy's plain text has no Markdown symbols",
     copied.plain.startsWith("Weekly sync with Sarah\n") &&!/\*\*|##|\| |\]\(/.test(copied.plain) && copied.plain.includes("In short:"), copied.plain.slice(0, 120));
   check("Copy confirms with a toast", (await page.locator(".toast").last().textContent())?.includes("Notes copied"));
-  await actions.getByRole("button", { name: "Word" }).click();
+  await saveAs("Save as Word document");
   await page.waitForFunction(() => window.__wrenExport?.kind === "docx", null, { timeout: 10000 });
   const word = await lastExport();
   check("Word builds a .docx (zip) named after the meeting",
@@ -720,7 +725,7 @@ check("…and go to the browser instead", (await page.evaluate(() => window.__wr
     email.subject === "Weekly sync with Sarah" && /<table [^>]*style="border-collapse/.test(email.html) && email.plain.startsWith("Weekly sync with Sarah\n"));
   check("Email confirms which mail app opens the draft",
     await page.locator(".toast", { hasText: "Opening a new email in Outlook" }).first().waitFor({ timeout: 3000 }).then(() => true, () => false));
-  await actions.getByRole("button", { name: "PDF" }).click();
+  await saveAs("Save as PDF");
   await page.waitForFunction(() => window.__wrenExport?.kind === "pdf");
   const winPdf = await lastExport();
   check("PDF on Windows gets the same complete printable page, named after the meeting",
@@ -731,9 +736,9 @@ check("…and go to the browser instead", (await page.evaluate(() => window.__wr
     await page.waitForSelector(".enh-bar .enh-actions");
   };
   await openSync("?platform=macos");
-  check("notes toolbar on macOS: Copy, Share, PDF, Word, Regenerate",
-    (await actions.getByRole("button").allTextContents()).map((t) => t.trim()).join("|") === "Copy|Share|PDF|Word|Regenerate");
-  await actions.getByRole("button", { name: "PDF" }).click();
+  check("notes toolbar on macOS: Copy, Share, Export, Regenerate",
+    (await actions.getByRole("button").allTextContents()).map((t) => t.trim()).join("|") === "Copy|Share|Export|Regenerate");
+  await saveAs("Save as PDF");
   await page.waitForFunction(() => window.__wrenExport?.kind === "pdf");
   const pdf = await lastExport();
   check("PDF gets a complete printable page", pdf.html.startsWith("<!doctype html>") && pdf.html.includes("@page"));
@@ -743,24 +748,26 @@ check("…and go to the browser instead", (await page.evaluate(() => window.__wr
   const box = await actions.getByRole("button", { name: "Share" }).boundingBox();
   check("Share anchors the menu at the Share button and sets the subject",
     share.subject === "Weekly sync with Sarah" && Math.abs(share.rect[0] - box.x) < 1 && Math.abs(share.rect[1] - box.y) < 1, JSON.stringify(share.rect));
-  // The narrow window: PDF and Word sit in one labelled Export menu that works from the keyboard.
+  // Both windows: the one labelled Export menu works from the keyboard.
   const size = page.viewportSize();
-  await page.setViewportSize({ width: 960, height: 640 });
-  check("notes toolbar at 960: Copy, Share, Export, Regenerate",
-    (await actions.getByRole("button").allTextContents()).map((t) => t.trim()).join("|") === "Copy|Share|Export|Regenerate");
   const exportBtn = actions.getByRole("button", { name: "Export" });
   const focused = () => page.evaluate(() => document.activeElement?.textContent);
   await actions.locator(".enh-export > button:enabled").waitFor(); // Share's export has finished
-  await exportBtn.focus();
-  await page.keyboard.press("Enter");
-  await page.getByRole("menuitem", { name: "Save as PDF" }).waitFor();
-  const first = await focused();
-  await page.keyboard.press("ArrowDown");
-  const second = await focused();
-  await page.keyboard.press("Escape");
-  check("Export menu: opens on its first item, arrows move, Escape returns to the button",
-    first === "Save as PDF" && second === "Save as Word document" && (await focused()) === "Export" && (await page.getByRole("menu").count()) === 0,
-    JSON.stringify([first, second, await focused()]));
+  for (const [w, h] of [[1200, 800], [960, 640]]) {
+    await page.setViewportSize({ width: w, height: h });
+    check(`notes toolbar at ${w}: Copy, Share, Export, Regenerate`,
+      (await actions.getByRole("button").allTextContents()).map((t) => t.trim()).join("|") === "Copy|Share|Export|Regenerate");
+    await exportBtn.focus();
+    await page.keyboard.press("Enter");
+    await page.getByRole("menuitem", { name: "Save as PDF" }).waitFor();
+    const first = await focused();
+    await page.keyboard.press("ArrowDown");
+    const second = await focused();
+    await page.keyboard.press("Escape");
+    check(`Export menu at ${w}: opens on its first item, arrows move, Escape returns to the button`,
+      first === "Save as PDF" && second === "Save as Word document" && (await focused()) === "Export" && (await page.getByRole("menu").count()) === 0,
+      JSON.stringify([first, second, await focused()]));
+  }
   await page.evaluate(() => (window.__wrenExport = undefined));
   await exportBtn.click();
   await page.getByRole("menuitem", { name: "Save as Word document" }).click();
@@ -780,7 +787,8 @@ check("…and go to the browser instead", (await page.evaluate(() => window.__wr
     }
   }
   check("the open meeting's title and all three tabs' text share one left edge", edges.every((d) => d < 0.5), JSON.stringify(edges));
-  // The times and the "In short" box end on the panel's right 20 px edge at any width; the text keeps its own.
+  // The "In short" box ends on the panel's right 20 px edge at any width, and the times sit beside the names; the text
+  // keeps its own width.
   for (const [w, h] of [[960, 640], [1200, 800], [1920, 1080]]) {
     await page.setViewportSize({ width: w, height: h });
     const fromRight = (sel) => page.evaluate((s) => {
@@ -794,15 +802,31 @@ check("…and go to the browser instead", (await page.evaluate(() => window.__wr
     })), sel);
     await page.getByRole("tab", { name: "Transcript" }).click();
     await page.waitForSelector(".trun__time");
-    const times = await fromRight(".trun__time, .mdoc__hint");
+    const hint = await fromRight(".mdoc__hint");
+    // Each time: how far it starts after its name's last letter, and how far its baseline is from the name's.
+    const times = await page.evaluate(() => [...document.querySelectorAll(".trun__head")].map((head) => {
+      const name = head.querySelector(".trun__name");
+      const time = head.querySelector(".trun__time");
+      const letters = document.createRange();
+      letters.selectNodeContents(name);
+      const baseline = (el) => {
+        const mark = document.createElement("span");
+        mark.style.cssText = "display:inline-block;width:0;height:0";
+        el.append(mark);
+        const y = mark.getBoundingClientRect().bottom;
+        mark.remove();
+        return y;
+      };
+      return { gap: time.getBoundingClientRect().left - letters.getBoundingClientRect().right, off: Math.abs(baseline(time) - baseline(name)) };
+    }));
     const line = page.locator(".tline:has(.tline__play)").first();
     const box = await line.boundingBox();
     await page.mouse.move(box.x + box.width - 60, box.y + box.height / 2); // the empty part of the row, right of the words
     await wait(200);
     const play = await line.locator(".tline__play").evaluate((el) => getComputedStyle(el).opacity);
     const speech = await widest(".tline__text");
-    check(`transcript at ${w}: every time ends on the 20 px edge, the words stay within 608 px, and the row's empty part shows Play`,
-      times.length > 2 && times.every((d) => Math.abs(d - 20) < 0.6) && speech <= 608.5 && play === "1", JSON.stringify({ times: [...new Set(times)], speech, play }));
+    check(`transcript at ${w}: every time is beside its name on one baseline, the words stay within 608 px, and the row's empty part shows Play`,
+      times.length > 2 && times.every((t) => t.gap >= 6 && t.gap <= 12 && t.off < 0.6) && Math.abs(hint[0] - 20) < 0.6 && speech <= 608.5 && play === "1", JSON.stringify({ times, hint, speech, play }));
     await page.getByRole("tab", { name: "Enhanced" }).click();
     await page.waitForSelector(".md > blockquote:first-child");
     const short = await fromRight(".md > blockquote:first-child");
@@ -810,6 +834,7 @@ check("…and go to the browser instead", (await page.evaluate(() => window.__wr
     const foot = await page.evaluate(() => {
       const el = document.querySelector(".enh-footer");
       return {
+        tokens: el.querySelector(".enh-footer__tokens").getBoundingClientRect().width > 20,
         text: el.textContent === el.title && /Opus 5\.5 · [\d.]+k tokens · ~\$[\d.]+ · Generated \d\d:\d\d$/.test(el.title),
         gap: document.querySelector(".enh-actions").getBoundingClientRect().left - el.getBoundingClientRect().right,
         cut: el.scrollWidth - el.clientWidth,
@@ -819,7 +844,7 @@ check("…and go to the browser instead", (await page.evaluate(() => window.__wr
     });
     check(`Enhanced at ${w}: "In short" ends on the 20 px edge and its words keep the column's width`, Math.abs(short[0] - 20) < 0.6 && words <= 680.5, JSON.stringify({ short, words }));
     check(`Enhanced's foot at ${w}: Copy alone is outlined, Regenerate has its label, the cost line fits and keeps its full text`,
-      foot.text && foot.gap >= 12 && foot.cut <= 0 && foot.outlined === "Copy" && foot.regenerate > 90, JSON.stringify(foot));
+      foot.text && foot.tokens === w > 960 && foot.gap >= 12 && foot.cut <= 0 && foot.outlined === "Copy" && foot.regenerate > 90, JSON.stringify(foot));
   }
   await page.setViewportSize(size);
   await openSync("?platform=windows");

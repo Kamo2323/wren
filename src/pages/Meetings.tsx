@@ -2,7 +2,7 @@
 // shows the meeting view (My notes / Transcript / Enhanced). Spec: docs/superpowers/specs/2026-11-24-meetings-design.md §6.
 // C2 look (ticket 07): the shared page header, panel and list rows; each row reads like an agenda line
 // (time and length on the left, the title and Claude's one-line summary, then who was there and its status).
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
 import { subscribe } from "../lib/api";
 import { dayLabel } from "../lib/format";
 import { useConstants } from "../lib/useConstants";
@@ -64,6 +64,23 @@ function MeetingItem({ m, me, active, onOpen }: { m: MeetingRow; me: string; act
         <MeetingStatus meeting={{ status, hasNotes: m.hasNotes }} />
       </span>
     </button>
+  );
+}
+
+/** "2h 41m in 4 meetings": the units small and quiet, as in Home's time saved. */
+function MeetingsTotal({ rows, active }: { rows: MeetingRow[]; active: ActiveMeeting | null }) {
+  const { value, unit } = meetingsTotal(rows, active);
+  return (
+    <PanelTotal
+      value={value.map((p, i) => (
+        <Fragment key={i}>
+          {i > 0 && " "}
+          {p.value}
+          {p.unit && <span className="meetings-total__unit">{p.unit}</span>}
+        </Fragment>
+      ))}
+      unit={unit}
+    />
   );
 }
 
@@ -242,7 +259,7 @@ function MeetingList({ userName, onOpen }: { userName: string; onOpen: (id: stri
       {groups.length > 0 && (
         <Panel
           title="All meetings"
-          aside={<PanelTotal {...meetingsTotal(rows ?? [], active)} />}
+          aside={<MeetingsTotal rows={rows ?? []} active={active} />}
           className={`meetings-list ${hasLong ? "has-long" : ""}`}
         >
           <PanelBody flush>

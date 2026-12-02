@@ -1,7 +1,7 @@
 // Enhanced notes: Short / Medium / Long written by Claude. Streams while writing; a note is only kept once
 // it finished. Errors say what to do; "Notes changed" offers a rewrite after edits (spec §5.4, §6.3).
 // C2 (ticket 07): the length choice sits in the meeting panel's head (`tools`), the notes read in a
-// column under the meeting's title, and the export bar (model and cost, Copy, Share or Email, PDF, Word, Regenerate) stays at the
+// column under the meeting's title, and the export bar (model and cost, Copy, Share or Email, Export, Regenerate) stays at the
 // panel's foot, so a long note never hides it.
 import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
@@ -75,7 +75,7 @@ function NoteFooter({ note }: { note: NoteRow }) {
 
 type ExportKind = "copy" | "share" | "email" | "pdf" | "docx";
 
-/** The narrow window's one Export button: a menu with PDF and Word. Escape, Tab or a click elsewhere closes it. */
+/** One Export button: a menu with PDF and Word. Escape, Tab or a click elsewhere closes it. */
 function ExportMenu({ disabled, onPick }: { disabled: boolean; onPick: (kind: ExportKind, e: MouseEvent<HTMLButtonElement>) => void }) {
   const [open, setOpen] = useState(false);
   const box = useRef<HTMLDivElement>(null);
@@ -155,7 +155,7 @@ function ExportMenu({ disabled, onPick }: { disabled: boolean; onPick: (kind: Ex
   );
 }
 
-/** Copy / Share (macOS) or Email (Windows) / Save as PDF / Save as Word for one finished note (spec: notes export). */
+/** Copy / Share (macOS) or Email (Windows) / Export (PDF, Word) / Regenerate for one finished note (spec: notes export). */
 function NoteActions({ md, meta, onRegenerate }: { md: string; meta: NoteMeta; onRegenerate: () => void }) {
   const toast = useToast();
   const isMac = useConstants().platform === "macos";
@@ -194,12 +194,11 @@ function NoteActions({ md, meta, onRegenerate }: { md: string; meta: NoteMeta; o
     }
   }
 
-  // Copy leads, with the one outline. `wide`: only in the wide window; the narrow one has it in the Export menu.
-  const btn = (kind: ExportKind, label: string, icon: ReactNode, title: string, wide = false) => (
+  // Copy leads, with the one outline.
+  const btn = (kind: ExportKind, label: string, icon: ReactNode, title: string) => (
     <Button
       size="sm"
       variant={kind === "copy" ? "secondary" : "ghost"}
-      className={wide ? "enh-act--wide" : ""}
       icon={icon}
       title={title}
       disabled={busy !== null}
@@ -213,8 +212,6 @@ function NoteActions({ md, meta, onRegenerate }: { md: string; meta: NoteMeta; o
       {btn("copy", "Copy", <Copy size={14} strokeWidth={1.6} />, "Copy with formatting, ready to paste into an email")}
       {isMac && btn("share", "Share", <Share size={14} strokeWidth={1.6} />, "Share to Mail, Notes, AirDrop and more")}
       {!isMac && btn("email", "Email", <Mail size={14} strokeWidth={1.6} />, "Open as a new email in your mail app")}
-      {btn("pdf", "PDF", <FileDown size={14} strokeWidth={1.6} />, "Save as PDF", true)}
-      {btn("docx", "Word", <FileText size={14} strokeWidth={1.6} />, "Save as Word document", true)}
       <ExportMenu disabled={busy !== null} onPick={(kind, e) => void run(kind, e)} />
       <Button
         size="sm"

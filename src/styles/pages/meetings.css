@@ -52,6 +52,13 @@
 .meetings-list .panel__body {
   padding-bottom: 12px;
 }
+/* The total's units, small and quiet like the ones in Home's time saved. */
+.meetings-total__unit {
+  margin-left: 1px;
+  font-size: 13px;
+  letter-spacing: 0;
+  color: var(--text-2);
+}
 /* Home's quiet day label (.day__label, as above Home's dictations): 8 px under the panel's head, and 13 px above its
    rows' text like there (5 px here, 8 px in the row). Its line is a whole 17 px (Home's is 16.8), so every row below
    sits on whole pixels. */
@@ -60,14 +67,14 @@
   padding: 8px 12px 5px;
   line-height: 17px;
 }
-/* Clearly nearer to its own rows than to the hairline above: 20 px, as much as the first label has under the head. */
-.meetings-list .meetings-day + .meetings-day .day__label {
-  padding-top: 20px;
-}
-/* Home's hairline between days, hidden next to a hovered or focused row like the ones between rows. */
+/* Home's hairline halfway between two days: 16 px under the last row's text (8 px here, 8 px in the row) and 16 px
+   over the next label. It's clear of a hovered row's fill, so it stays. */
 .meetings-day + .meetings-day {
   position: relative;
-  margin-top: 0;
+  margin-top: 8px;
+}
+.meetings-list .meetings-day + .meetings-day .day__label {
+  padding-top: 16px;
 }
 .meetings-day + .meetings-day::before {
   content: "";
@@ -75,9 +82,6 @@
   inset: 0 12px auto;
   height: 1px;
   background: var(--row-line);
-}
-.meetings-day:has(.rows__item:last-child .row:is(:hover, :focus-visible)) + .meetings-day::before {
-  opacity: 0;
 }
 
 /* A meeting row: the shared list row (hover, focus, pressed, hairlines) laid out like an agenda line. All three
@@ -98,11 +102,12 @@
 .has-long .meeting-card__when {
   width: 66px;
 }
-/* The line is the title's (14 px on 20 px), so the smaller time inside it sits on the title's baseline. */
+/* The line is the title's (14 px on 20 px), so the smaller time inside it sits on the title's baseline. The day label
+   has the same grey and a heavier weight, so the day leads the time under it. */
 .meeting-card__time {
   font-size: 14px;
   line-height: 20px;
-  color: var(--text-2);
+  color: var(--text-3);
 }
 .meeting-card__time > span {
   font-size: 12.5px;
@@ -476,8 +481,8 @@
   font-weight: 500;
 }
 
-/* People: the same initials as the transcript's avatars; you in the accent. A solid fill keeps the band out. The names
-   are as quiet as the date and the length before them, so the three read as one line. */
+/* People: the same initials as the transcript's avatars; you in the accent. On Delete's frosted glass. The names are as
+   quiet as the date and the length before them, so the three read as one line. */
 .mh-people {
   display: flex;
   flex-wrap: wrap;
@@ -493,8 +498,10 @@
   height: 24px;
   padding: 0 10px 0 2px;
   border-radius: var(--r-full);
-  background: var(--panel);
-  box-shadow: inset 0 0 0 1px var(--line-strong);
+  background: var(--glass);
+  box-shadow: inset 0 0 0 1px var(--glass-line);
+  -webkit-backdrop-filter: blur(6px);
+  backdrop-filter: blur(6px);
   font-weight: 400;
   color: var(--text-2);
   white-space: nowrap;
@@ -598,8 +605,8 @@
   display: flex;
   flex-direction: column;
 }
-/* The one scrolling area. Its text starts at --text-x and is at most --read-w wide; the transcript's times and the
-   boxes over the Enhanced notes reach the panel's right 20 px edge. The scrollbar's 10 px are always reserved and
+/* The one scrolling area. Its text starts at --text-x and is at most --read-w wide; the boxes over the Enhanced
+   notes and the transcript's play buttons reach the panel's right 20 px edge. The scrollbar's 10 px are always reserved and
    counted in that edge, as in frame.css. The scrollbar is base.css's quiet pill like every other scroller's: a
    `scrollbar-width` or `scrollbar-color` here would make WebView2 drop those styles and draw Windows' own bar with
    arrow buttons (ticket 15). */
@@ -678,29 +685,13 @@
   gap: 2px;
   margin-right: -10px; /* the B, not its round button, ends on the 20 px edge */
 }
-.notes-tool {
-  display: inline-grid;
-  place-items: center;
-  width: 30px;
-  height: 30px;
-  border-radius: var(--r-sm); /* one rounded square for all four, hovered, pressed or on */
-  color: var(--text-2);
-  transition: background-color 150ms ease, color 150ms ease;
-}
-.notes-tool:hover {
-  background: var(--hover);
-  color: var(--text-1);
-}
-.notes-tool:active {
-  background: var(--active);
-}
-/* On: a flat fill without the open tab's ring and shadow, so the tab stays the stronger of the two. */
+/* On: a flat neutral fill without the open tab's ring and shadow, so the tab stays the stronger of the two. */
 .notes-tool.is-active {
-  background: var(--track);
+  background: color-mix(in srgb, var(--text-1) 13%, transparent);
   color: var(--text-1);
 }
-.notes-tool.is-active:hover {
-  background: color-mix(in srgb, var(--text-1) 14%, transparent);
+.notes-tool.is-active:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--text-1) 18%, transparent);
 }
 /* Thin lines look paler on white: a darker, slightly heavier icon. */
 :root[data-theme="light"] .notes-tool:not(:hover, .is-active) {
@@ -835,8 +826,8 @@
   place-items: center;
   min-height: 100%;
 }
-/* A run: the speaker's avatar hanging left of the text, their name with the time at the panel's right edge, then what
-   they said. Every row is as wide as the panel, so hovering anywhere on a line shows its play button. */
+/* A run: the speaker's avatar hanging left of the text, their name with the time beside it, then what they
+   said. Every row is as wide as the panel, so hovering anywhere on a line shows its play button. */
 .trun {
   position: relative;
   padding: 7px 0;
@@ -889,7 +880,11 @@
   margin-bottom: -2px;
   padding: 2px 0;
 }
+/* A very long name wraps, with the time after it on its first line. */
 .trun__name {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  text-align: left;
   font-size: 13.5px;
   font-weight: 600;
   line-height: 20px;
@@ -916,7 +911,6 @@ button.trun__name:active {
 }
 .trun__time {
   flex: none;
-  margin-left: auto;
   font-size: 12px;
   color: var(--text-2);
 }
@@ -926,7 +920,7 @@ button.trun__name:active {
   align-items: flex-start;
   gap: 8px;
   margin: 0;
-  padding: 2px 48px 2px 0; /* keeps the words clear of the times' column and the play button */
+  padding: 2px 36px 2px 0; /* keeps the words clear of the play button */
   font-size: 15px;
   line-height: 26px; /* 1.7, rounded so every run starts on a whole pixel */
   color: var(--text-1);
@@ -1245,10 +1239,10 @@ button.trun__name:active {
 .enh-actions > .btn--secondary {
   margin-right: 4px;
 }
-/* PDF and Word in one menu, only in the narrow window. It opens upwards, over the notes and their fade. */
+/* PDF and Word in one menu. It opens upwards, over the notes and their fade. */
 .enh-export {
   position: relative;
-  display: none;
+  display: inline-flex;
 }
 .enh-export__chevron {
   margin-left: -2px;
@@ -1530,13 +1524,7 @@ button.trun__name:active {
   .transcript {
     padding-top: 13px;
   }
-  /* PDF and Word move into the Export menu, and the token count leaves the line beside them (for the eye only). */
-  .enh-act--wide {
-    display: none;
-  }
-  .enh-export {
-    display: inline-flex;
-  }
+  /* The token count leaves the line beside the actions (for the eye only). */
   .enh-footer__tokens {
     position: absolute;
     width: 1px;
