@@ -85,7 +85,7 @@
 
 /* ---------- top panel: the strip under the band ---------- */
 .setup-section {
-  padding: 16px 20px;
+  padding: 16px var(--panel-x);
   border-top: 1px solid var(--line);
 }
 /* An alert sits right under the band, grouped with the row under it (one divider, not two). */
@@ -118,7 +118,7 @@
   margin-left: auto;
 }
 
-/* Sizes as the stats row's small label / value pairs. */
+/* Sizes as the stats row's small label / value pairs (`.statrow__item`). */
 .setup-facts {
   display: flex;
   flex-wrap: wrap;
@@ -129,7 +129,7 @@
 .setup-fact {
   display: flex;
   flex-direction: column;
-  gap: 3px;
+  gap: 4px;
   min-width: 0;
 }
 .setup-fact dt {
@@ -140,21 +140,36 @@
 .setup-fact dd {
   margin: 0;
   font-size: 17px;
-  line-height: 1.2;
-  font-weight: 500;
+  line-height: 20px;
+  font-weight: 550;
   letter-spacing: -0.01em;
   color: var(--text-1);
   white-space: nowrap;
 }
 .setup-fact__unit {
-  margin-left: 6px;
+  margin-left: 3px;
   font-size: 13px;
+  line-height: 1;
   font-weight: 500;
   letter-spacing: 0;
   color: var(--text-3);
 }
+/* A quiet tick and two words after the free space, on the numbers' baseline. */
+.setup-fact__ok {
+  margin-left: 6px;
+  font-size: 12.5px;
+  line-height: 1;
+  font-weight: 400;
+  letter-spacing: 0;
+  color: var(--text-2);
+}
+.setup-fact__ok svg {
+  margin-right: 4px;
+  vertical-align: -2px;
+}
 .setup-fact dd.setup-fact__words {
   font-size: 14px;
+  font-weight: 500;
   line-height: 1.45;
   letter-spacing: 0;
   white-space: normal;
@@ -366,17 +381,21 @@
   line-height: 1.5;
   color: var(--text-3);
 }
+.setup-where .setup-path {
+  color: var(--text-1);
+}
 
-/* Small plain icons, quieter than the install list beside them. The first line is level with the first install row. */
+/* Small plain icons, quieter than the install list beside them. */
 .setup-notes {
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: 9px;
   margin: 0;
-  padding: 14px 0 0;
+  padding: 0;
   list-style: none;
 }
 .setup-note {
+  position: relative;
   display: flex;
   align-items: flex-start;
   gap: 10px;
@@ -392,6 +411,53 @@
   font-size: 13px;
   line-height: 1.5;
   color: var(--text-2);
+}
+.setup-note__lead {
+  font-weight: 500;
+  color: var(--text-1);
+}
+
+/* Side by side: the two panels share one row grid (head, the rows, the install folder), so each point is level with an
+   install row and has the same hairlines. The rows are all as tall as the tallest: a third line makes them all grow. */
+@container main (min-width: 821px) {
+  .setup-row2 {
+    grid-template-rows: auto repeat(var(--rows), minmax(56px, 1fr)) auto;
+    row-gap: 0;
+  }
+  .setup-row2 > .panel {
+    display: grid;
+    grid-template-rows: subgrid;
+    grid-row: 1 / -1;
+  }
+  .setup-row2 .panel__body,
+  .setup-row2 .setup-parts,
+  .setup-row2 .setup-notes {
+    display: grid;
+    grid-template-rows: subgrid;
+    grid-row: span var(--rows);
+    row-gap: 0;
+    padding-block: 0;
+  }
+  .setup-row2 .setup-part {
+    height: 100%;
+  }
+  .setup-row2 .setup-where {
+    margin-top: 8px;
+  }
+  .setup-note {
+    align-items: center;
+    padding-block: 8px 9px;
+  }
+  .setup-note svg {
+    margin-top: 0;
+  }
+  .setup-note + .setup-note::before {
+    content: "";
+    position: absolute;
+    inset: 0 0 auto;
+    height: 1px;
+    background: var(--row-line);
+  }
 }
 
 /* ---------- ready: the checks ---------- */
@@ -469,6 +535,9 @@
 
 /* ---------- the 960 × 640 window (the mock-up's narrow rules) ---------- */
 @container main (max-width: 820px) {
+  .page--setup {
+    --gap: 12px; /* as on Home */
+  }
   .setup-hero__band {
     min-height: 124px;
     padding: 20px var(--panel-x) 22px;
@@ -493,7 +562,9 @@
   .page--setup .setup-hero__title {
     font-size: 26px;
   }
+  /* Two lines, as narrow as they go, so they end where the glow's faint dots begin. */
   .setup-hero__sub {
+    max-width: 442px;
     font-size: 13.5px;
   }
   .setup-row2 {
@@ -502,17 +573,26 @@
   .setup-facts {
     column-gap: 28px;
   }
-  /* tighter, so the first "Good to know" line is in the first screen */
+  /* tighter, so "Good to know" is in the first screen */
+  .setup-action {
+    padding-block: 13px;
+  }
+  .setup-parts-panel .panel__head,
+  .setup-notes-panel .panel__head {
+    min-height: 48px;
+    padding-block: 14px 8px;
+  }
   .setup-part {
-    min-height: 46px;
-    padding-block: 7px;
+    min-height: 40px;
+    padding-block: 5px;
+  }
+  .setup-part .row__lead {
+    width: 28px;
+    height: 28px;
+    border-radius: 9px;
   }
   .setup-where {
-    padding-block: 10px 14px;
-  }
-  .setup-notes {
-    gap: 12px;
-    padding-top: 0;
+    padding-block: 9px 11px;
   }
   /* tighter too, so "Start using Wren" is in the first screen */
   .setup-check {

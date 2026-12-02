@@ -1108,6 +1108,13 @@ const setupWhere = await page.locator(".setup-where").evaluate((el) => {
 check("setup's install folder can be selected and copies whole", /^(\/Users\/you\/Library\/Application Support\/Wren|C:\\Users\\you\\AppData\\Local\\Wren)$/.test(setupWhere), setupWhere);
 const setupLefts = await page.evaluate(() => [".setup-hero__sub", ".setup-fact", ".setup-parts-panel .panel__title", ".setup-part .row__lead"].map((s) => Math.round(document.querySelector(s).getBoundingClientRect().left)));
 check("setup's text, figures and panels share one left edge", new Set(setupLefts).size === 1, setupLefts.join(", "));
+check("setup confirms the free space covers the need", (await page.locator(".setup-fact__ok").textContent()) === "Enough space");
+const setupRows = await page.evaluate(async () => {
+  const moving = document.getAnimations().filter((a) => a.effect.getComputedTiming().endTime !== Infinity); // the load-in
+  await Promise.all(moving.map((a) => a.finished.catch(() => {})));
+  return [".setup-part", ".setup-note"].map((s) => [...document.querySelectorAll(s)].map((e) => e.getBoundingClientRect()).map((r) => `${Math.round(r.top)}-${Math.round(r.bottom)}`).join(" "));
+});
+check("setup's good-to-know points share the install rows' grid", setupRows[0] !== "" && setupRows[0] === setupRows[1], setupRows.join(" | "));
 check("sidebar footer asks to set up speech", (await page.locator(".engine").textContent())?.includes("Set up speech"));
 await page.getByRole("button", { name: "Download and set up" }).click();
 await page.waitForSelector(".setup-bar");
@@ -1126,7 +1133,10 @@ for (const [mode, text] of [["paused", "Continue setup"], ["failed", "Try again"
 }
 await page.goto(`${base}/index.html?setup=nospace&again=1&platform=windows#home`); // Windows sizes: the macOS mock needs less than the 3.4 GB free
 await page.waitForSelector(".setup-space");
-check("not enough space is flagged", await page.locator(".setup-space.is-bad").count() === 1);
+check("not enough space is flagged", await page.locator(".setup-space.is-bad").count() === 1 && await page.locator(".setup-fact__ok").count() === 0);
+await page.goto(`${base}/index.html?setup=nospace&again=2&platform=macos#home`); // the plan has room, but the run said it hasn't
+await page.waitForSelector(".setup-space");
+check("setup never says enough space after an error", await page.locator(".setup-fact__ok").count() === 0);
 await page.goto(`${base}/index.html?setup=paused&again=1#home`);
 await page.waitForSelector(".setup-alert");
 await page.getByRole("button", { name: "Continue setup" }).click();

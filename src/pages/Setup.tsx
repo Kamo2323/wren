@@ -12,6 +12,7 @@ import type { EngineStatus, SetupPlan, SetupStatus } from "../lib/types";
 import { accessibilityStatus, openAccessibilitySettings, popupOpenMicSettings } from "../lib/api";
 import { FixPermissionsButton, FIX_PERMISSIONS_HINT } from "../components/FixPermissions";
 import { homeGlow, setupGlow } from "../lib/dither";
+import { spaceVerdict } from "../lib/setupSpace";
 import { useMicLevel } from "../lib/useMicLevel";
 import { Button } from "../components/Button";
 import { Chip, KeyChord, dictationKeys } from "../components/Chip";
@@ -130,9 +131,13 @@ function Alert({ tone, icon, alert, children }: { tone: AlertTone; icon: ReactNo
   );
 }
 
-/** Download size, the space installing needs and what's free now, as the stats row's label / value pairs. */
-function Facts({ plan }: { plan: SetupPlan }) {
-  const short = plan.freeBytes != null && plan.neededBytes > 0 && plan.freeBytes < plan.neededBytes;
+/**
+ * Download size, the space installing needs and what's free now, as the stats row's label / value pairs. After an error
+ * nothing says "Enough space": the run may have found more to download than the plan knew, and say the opposite.
+ */
+function Facts({ plan, afterError }: { plan: SetupPlan; afterError?: boolean }) {
+  const space = spaceVerdict(plan);
+  const short = space === "short";
   return (
     <dl className={`setup-facts setup-space ${short ? "is-bad" : ""}`}>
       <div className="setup-fact">
@@ -158,6 +163,15 @@ function Facts({ plan }: { plan: SetupPlan }) {
           <dt>{short ? "Free now, not enough" : "Free now"}</dt>
           <dd className="num">
             <Size bytes={plan.freeBytes} />
+            {space === "enough" && !afterError && (
+              <>
+                {" "}
+                <span className="setup-fact__ok">
+                  <Check size={13} strokeWidth={2} aria-hidden="true" />
+                  Enough space
+                </span>
+              </>
+            )}
           </dd>
         </div>
       )}
@@ -279,7 +293,7 @@ function StoppedStrip({ status, onRetry }: { status: Extract<SetupStatus, { stat
       {status.step !== "engine" ? (
         <div className="setup-section setup-action setup-action--stacked">
           <div className="setup-action__row">
-            <Facts plan={status.plan} />
+            <Facts plan={status.plan} afterError={!status.paused} />
             {button}
           </div>
           {hint}
@@ -361,31 +375,34 @@ function PartsPanel({ plan }: { plan: SetupPlan }) {
   );
 }
 
-function deviceWords(plan: SetupPlan): string {
-  return plan.platform === "macos"
-    ? "Runs on your Mac's Apple Silicon graphics, entirely on this Mac."
-    : "Uses your NVIDIA graphics card if you have one, otherwise the processor (slower). Everything runs on this PC.";
+function Note({ icon, lead, children }: { icon: ReactNode; lead: string; children: ReactNode }) {
+  return (
+    <li className="setup-note">
+      {icon}
+      <span className="setup-note__text">
+        <strong className="setup-note__lead">{lead}</strong>
+        {children}
+      </span>
+    </li>
+  );
 }
 
 function NotesPanel({ plan }: { plan: SetupPlan }) {
+  const mac = plan.platform === "macos";
+  const where = mac ? "Mac" : "PC";
   return (
     <Panel title="Good to know" className="setup-notes-panel">
       <PanelBody>
         <ul className="setup-notes">
-          <li className="setup-note">
-            <Monitor size={16} strokeWidth={1.5} aria-hidden="true" />
-            <span className="setup-note__text">{deviceWords(plan)}</span>
-          </li>
-          <li className="setup-note">
-            <ShieldCheck size={16} strokeWidth={1.5} aria-hidden="true" />
-            <span className="setup-note__text">
-              This one download is the only time Wren goes online for speech. What you say never leaves this computer.
-            </span>
-          </li>
-          <li className="setup-note">
-            <Info size={16} strokeWidth={1.5} aria-hidden="true" />
-            <span className="setup-note__text">No admin rights needed, and setup can be paused at any time.</span>
-          </li>
+          <Note icon={<Monitor size={16} strokeWidth={1.5} aria-hidden="true" />} lead={`Runs entirely on this ${where}`}>
+            {mac ? ", using its Apple Silicon graphics." : ", on its NVIDIA card or, without one, the processor (slower)."}
+          </Note>
+          <Note icon={<ShieldCheck size={16} strokeWidth={1.5} aria-hidden="true" />} lead="Goes online for speech only once">
+            , for this download. Your voice never leaves this {where}.
+          </Note>
+          <Note icon={<Info size={16} strokeWidth={1.5} aria-hidden="true" />} lead="No admin rights needed">
+            , and setup can be paused at any time.
+          </Note>
         </ul>
       </PanelBody>
     </Panel>
@@ -527,7 +544,7 @@ export default function Setup({
       strip = <IntroStrip plan={setup.plan} reason={setup.reason} onStart={onStart} />;
       if (setup.plan.supported)
         below = (
-          <div className="setup-row2">
+          <div className="setup-row2" style={{ "--rows": Math.max(3, setup.plan.parts.length) } as CSSProperties}>
             <PartsPanel plan={setup.plan} />
             <NotesPanel plan={setup.plan} />
           </div>
