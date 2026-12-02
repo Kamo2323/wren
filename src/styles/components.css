@@ -85,8 +85,8 @@
 .btn--primary:active:not(:disabled) {
   background: color-mix(in srgb, var(--accent) 78%, var(--text-1));
 }
-/* Neutral and solid, so its label stays readable: a faded accent wasn't. */
-.btn--primary:disabled {
+/* Neutral and solid, so its label stays readable: a faded accent wasn't. A busy one keeps the accent its spinner is drawn for. */
+.btn--primary:disabled:not(.is-busy) {
   opacity: 1;
   background: var(--panel-hi);
   color: var(--text-3);
