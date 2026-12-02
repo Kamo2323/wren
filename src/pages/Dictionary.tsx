@@ -46,9 +46,9 @@ export function usedLabel(hits: number): string {
 function Uses({ hits }: { hits: number }) {
   if (hits === 0)
     return (
-      <Chip title={usedLabel(0)}>
+      <span className="dict-new" title={usedLabel(0)}>
         New<span className="sr-only">, not used yet</span>
-      </Chip>
+      </span>
     );
   return (
     <span className="dict-uses num" title={usedLabel(hits)}>

@@ -61,6 +61,7 @@
   min-width: 132px;
   max-width: 190px;
   height: 36px;
+  font-size: 13.5px; /* the search box's, so both texts share a baseline */
 }
 
 .history-days {
