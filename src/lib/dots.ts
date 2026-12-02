@@ -71,9 +71,9 @@ const MAX_BLEED = 4;
  * of dots 2 px apart, 4 to 7 px each, with at least twice that gap (4.5 px from 14.5 px columns) between two
  * values; columns from 6 px get one dot of 3 to 6 px. The rows fill the height, 2 px apart like the two dots of a
  * pair, so a stack is an even grid. Narrower columns get smaller dots and 1 px gaps, and below 2 px the oldest values
- * are left out.
+ * are left out. `maxDot` caps the dots below that: wide columns then open up between the values, not inside the dots.
  */
-export function dotLayout(width: number, height: number, count: number): DotLayout {
+export function dotLayout(width: number, height: number, count: number, maxDot = 7): DotLayout {
   const n = Math.max(1, Math.min(count, Math.floor(width / MIN_PITCH)));
   const start = Math.max(0, count - n);
   const pitch = width / n;
@@ -90,10 +90,12 @@ export function dotLayout(width: number, height: number, count: number): DotLayo
     // 3 px at 6 px columns, as above, down to 1 px at 2 px; always at least 1 px left between columns
     size = Math.max(1, Math.min(3, Math.ceil(pitch) - 2));
   }
+  size = Math.min(size, Math.max(1, maxDot));
   const gap = size >= 3 ? 2 : 1;
   const rows = Math.max(1, Math.floor((height + gap) / (size + gap)));
   const stack = k * size + (k - 1) * pairGap;
   const between = n > 1 ? (width - n * stack) / (n - 1) : 0; // the gap between two values, edge to edge
-  const bleed = Math.min(MAX_BLEED, between / 2);
+  // Capped dots leave that much more room between two values, so the columns may reach that much further.
+  const bleed = Math.min(MAX_BLEED + Math.max(0, 7 - maxDot), between / 2);
   return { start, k, size, pairGap, gap, radius: size / 2, rows, bleed };
 }

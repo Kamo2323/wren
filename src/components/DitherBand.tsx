@@ -11,8 +11,9 @@ const themeNow = (): ResolvedTheme => (document.documentElement.dataset.theme ==
 
 export interface DitherBandProps {
   className?: string;
-  /** Where the glow sits (the top right by default). Pass a module constant: a new object redraws the band. */
-  glow?: DitherGlow;
+  /** Where the glow sits (the top right by default), or a function of the band's width that says so. Pass a module
+   *  constant or function: a new one redraws the band. */
+  glow?: DitherGlow | ((width: number) => DitherGlow);
   children?: ReactNode;
 }
 
@@ -46,7 +47,7 @@ export function DitherBand({ className = "", glow = DITHER_GLOW, children }: Dit
       const w = box.clientWidth;
       const h = box.clientHeight;
       if (!w || !h) return;
-      const next = ditherField(w, h, glow);
+      const next = ditherField(w, h, typeof glow === "function" ? glow(w) : glow);
       if (field && next.cols === field.cols && next.rows === field.rows) return;
       field = next;
       for (const c of [a, b]) {

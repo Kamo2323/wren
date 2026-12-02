@@ -20,8 +20,8 @@
   align-items: flex-start;
   justify-content: space-between;
   gap: 20px;
-  min-height: 140px;
-  padding: 24px var(--panel-x) 26px;
+  min-height: 130px;
+  padding: 24px var(--panel-x) 19px;
 }
 .home-top__text {
   min-width: 0;
@@ -70,9 +70,11 @@
   margin-left: -0.07em;
 }
 
-/* the hotkey hint: a glass pill beside the brightest part of the band (lib/dither.ts HOME_GLOW) */
+/* the hotkey hint: a glass pill beside the brightest part of the band (lib/dither.ts homeGlow), centred on the
+   greeting's line, which starts 25.5 px down and is about as tall as the pill */
 .home-hotkey {
   flex: none;
+  margin-top: 25px;
   display: flex;
   align-items: center;
   gap: 8px;
@@ -91,6 +93,30 @@
 /* Stats row D keeps its height while the first figures load, but shows nothing until they're in. */
 .home-top .statrow.is-loading {
   visibility: hidden;
+}
+
+/* Wide: the divider stands over the gap between the two panels below, the sparkline ends level with Words per day's
+   dots and the small stats start level with "Recent meetings", in three equal columns, so the space between them is
+   close to the space round the divider. */
+@container main (min-width: 821px) {
+  .home-top .statrow {
+    --split: calc((100% - var(--gap)) * 1.42 / 2.42 + var(--gap) / 2);
+    grid-template-columns: minmax(max-content, var(--split)) minmax(0, 1fr);
+  }
+  .home-top .statrow__lead {
+    padding-right: calc(var(--panel-x) + var(--gap) / 2);
+  }
+  .home-top .statrow__viz {
+    margin-left: auto;
+  }
+  .home-top .statrow__viz .spark {
+    gap: 5px;
+  }
+  .home-top .statrow__minor {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    padding-left: calc(var(--panel-x) + var(--gap) / 2);
+  }
 }
 
 /* ---------- Words per day beside Recent meetings ---------- */
@@ -129,13 +155,18 @@
 .home-meetings .panel__body {
   padding-bottom: 11px;
 }
-/* A status is an outline and its text: no fill, so the titles lead. */
+/* Every status is one quiet line, an icon and its text, ending at the panel's padding edge under the avatars: no
+   outline, fill or padding, so the titles lead. The lavender is only in the notes' small sparkle. */
 .home-meetings .chip {
+  padding: 0;
   background: none;
+  box-shadow: none;
+  font-weight: 400;
 }
-
-/* The lavender is only in its small sparkle. */
-.home-notes > svg {
+.home-meetings .chip--plain > svg {
+  color: var(--text-3);
+}
+.home-meetings .home-notes > svg {
   color: var(--accent-text);
 }
 
@@ -156,7 +187,11 @@
   }
   .home-top__band {
     min-height: 110px;
-    padding: 16px var(--panel-x) 14px;
+    padding: 14px var(--panel-x);
+  }
+  /* centred on the greeting's line here too, so the beam arches over it */
+  .home-hotkey {
+    margin-top: 21px;
   }
   .home-top__date {
     margin-bottom: 6px;
@@ -171,20 +206,19 @@
   .home-row {
     grid-template-columns: minmax(0, 1fr);
   }
-  /* 12 rows of dots */
+  /* 15 rows of 5 px dots, 2 px apart */
   .home-chart .dotchart__plot,
   .home-chart__wait {
-    min-height: 108px;
+    min-height: 103px;
   }
-  .home-meetings .panel__head {
-    min-height: 52px;
-    padding-bottom: 8px;
+  .home-row .panel__head {
+    min-height: 47px;
+    padding-block: 11px 8px;
   }
   .home-meetings .row {
-    padding-block: 7px 8px;
+    padding-block: 6px 7px;
   }
-  /* The wide row keeps the chip with its time and duration, not at the far end. */
-  .home-meetings .row__meta-aside {
-    margin-left: 4px;
+  .home-meetings .chip {
+    height: 18px;
   }
 }

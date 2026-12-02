@@ -16,7 +16,7 @@ import { C2_NAME, C2_NOW, c2Dictionary, c2Meetings, c2Stats, c2Transcriptions } 
 import { greeting, hourParts, longDate, meetingWhen, savedContext, savedCountParts, savedPerDay, todayLine } from "../src/lib/home.ts";
 import { engineLine, engineWords, navCountLabel } from "../src/lib/sidebar.ts";
 import { dotFill, dotLayout, dotReference, sparkHeights } from "../src/lib/dots.ts";
-import { HOME_GLOW, ditherField, ditherPixels } from "../src/lib/dither.ts";
+import { ditherField, ditherPixels, homeGlow } from "../src/lib/dither.ts";
 import { GALLERY_SECTIONS, galleryPage } from "../src/lib/gallery.ts";
 import { daySummary, historyDays, rowsOnDay } from "../src/lib/history.ts";
 import { currentSection, engineSpecs } from "../src/lib/settingsPage.ts";
@@ -516,6 +516,19 @@ test("C2 mock: stats carry the mock-up's numbers", () =>
     });
   }));
 
+test("C2 mock: the 9-day streak is true: nine days with words up to today, and none on the day before them", () =>
+  inLondon(() => {
+    const s = c2Stats(C2_NOW);
+    const words = s.daily.map((d) => d.words);
+    const run = words.length - 1 - words.lastIndexOf(0);
+    assert.equal(run, 9);
+    assert.equal(s.streakDays, run);
+    assert.equal(C2.stats.streak.days, run);
+    assert.deepEqual(s.daily.slice(19, 21).map((d) => [d.date, d.words]), [["2026-11-22", 1580], ["2026-11-23", 0]]);
+    C2.words30.forEach((w, i) => assert.equal(C2.wpm30[i] === 0, w === 0, `speed on day ${i}`));
+    C2.words30.forEach((w, i) => assert.equal(C2.minutesSaved30[i] === 0, w === 0, `minutes saved on day ${i}`));
+  }));
+
 test("C2 mock: words per hour follow the mock-up's dictations per hour and add up to the 30 days", () => {
   const h = c2Stats(C2_NOW).hourly;
   assert.equal(h.length, 24);
@@ -887,19 +900,19 @@ const themeTokens = (theme) => {
 /** The only values the council hill climb has changed from the mock-up, each pinned to its new value
  *  (pass 1, round 1: stronger lit dots on a fainter grid, a more opaque hotkey pill, a lighter panel shadow;
  *  round 2: sparkline bars as strong as the lit dots; round 3: a visible unlit grid in dark, its hover still clearly
- *  above it). */
+ *  above it; round 5: lit dots and bars a step stronger in both themes, on an unlit grid a quarter fainter than round
+ *  3's). */
 const HILL_CLIMB = {
   dark: {
-    "--dot-on": "rgba(226, 220, 255, 0.4)",
-    "--dot-off": "rgba(214, 204, 255, 0.08)",
+    "--dot-on": "rgba(226, 220, 255, 0.46)",
     "--dot-hover-off": "rgba(214, 204, 255, 0.14)",
-    "--spark": "rgba(226, 220, 255, 0.4)",
+    "--spark": "rgba(226, 220, 255, 0.46)",
     "--glass": "rgba(10, 9, 13, 0.9)",
   },
   light: {
-    "--dot-on": "rgba(30, 18, 56, 0.36)",
-    "--dot-off": "rgba(30, 18, 56, 0.05)",
-    "--spark": "rgba(30, 18, 56, 0.36)",
+    "--dot-on": "rgba(30, 18, 56, 0.47)",
+    "--dot-off": "rgba(30, 18, 56, 0.038)",
+    "--spark": "rgba(30, 18, 56, 0.47)",
     "--glass": "rgba(252, 251, 253, 0.95)",
     "--panel-shadow": "0 1px 2px rgba(24, 14, 48, 0.03)",
   },
@@ -946,6 +959,16 @@ function contrast(tokens, fg, layers) {
   const [hi, lo] = [luminance(front), luminance(back)].sort((x, y) => y - x);
   return (hi + 0.05) / (lo + 0.05);
 }
+
+test("C2 colours: lit dots are at least 3:1 on the panel, and today's accent dots still clearly lead them", () => {
+  for (const theme of ["dark", "light"]) {
+    const tokens = themeTokens(theme);
+    const lit = contrast(tokens, "--dot-on", ["--panel"]);
+    const today = contrast(tokens, "--accent-graph", ["--panel"]);
+    assert.ok(lit >= 3, `${theme}: lit dots ${lit.toFixed(2)}:1`);
+    assert.ok(today >= 1.5 * lit, `${theme}: today ${today.toFixed(2)}:1, lit dots ${lit.toFixed(2)}:1`);
+  }
+});
 
 test("C2 colours: text is at least 4.5:1 in both themes (measured values printed)", () => {
   const texts = ["--text-1", "--text-2", "--text-3", "--accent-text", "--soft-text", "--danger", "--warn"];
@@ -1039,14 +1062,23 @@ test("C2 type: no all-caps labels in the main window's stylesheets (monospace is
 
 // ---------- shared parts (ticket 05): dot chart, sparkline, dither band, gallery ----------
 // The mock-up's two dots per day, with the hill climb's true circles, clearer gaps and even grid
-// (pass 1, rounds 1 to 3). Home's 30-day plot is 498 × 251 at 1200 wide and 684 × 108 at 960 wide.
+// (pass 1, rounds 1 to 5). Home's 30-day plot is 498 × 251 at 1200 wide and 684 × 103 at 960 wide, and its dots are
+// at most 5 px.
 
 test("dot chart: 30 days at 1200 wide (2 round 5 px dots across, 2 px apart both ways, 36 rows)", () => {
   const { bleed, ...l } = dotLayout(498, 251, 30);
   assert.deepEqual(l, { start: 0, k: 2, size: 5, pairGap: 2, gap: 2, radius: 2.5, rows: 36 });
   assert.ok(Math.abs((498 + 2 * bleed) / 30 - 12 - 2 * bleed) < 0.01, `flush with both edges of the plot, bleed ${bleed}`);
 });
-test("dot chart: 30 days at 960 wide (2 round 7 px dots across, 2 px apart, 12 rows)", () => {
+test("dot chart: Home's 30 days at 960 wide keep the 1200 window's fine grid (2 round 5 px dots across, 2 px apart, 15 rows)", () => {
+  const { bleed, ...l } = dotLayout(684, 103, 30, 5);
+  assert.deepEqual(l, { start: 0, k: 2, size: 5, pairGap: 2, gap: 2, radius: 2.5, rows: 15 });
+  assert.ok(Math.abs((684 + 2 * bleed) / 30 - 12 - 2 * bleed) < 0.01, `flush with both edges of the plot, bleed ${bleed}`);
+  const { bleed: wide, ...w } = dotLayout(498, 251, 30, 5);
+  const { bleed: same, ...u } = dotLayout(498, 251, 30);
+  assert.deepEqual([w, wide], [u, same], "the cap changes nothing at 1200 wide");
+});
+test("dot chart: without a cap, 30 days in a wide plot have 7 px dots (Stats)", () => {
   const { bleed, ...l } = dotLayout(684, 108, 30);
   assert.deepEqual(l, { start: 0, k: 2, size: 7, pairGap: 2, gap: 2, radius: 3.5, rows: 12 });
   assert.ok(Math.abs((684 + 2 * bleed) / 30 - 16 - 2 * bleed) < 0.01, `flush with both edges of the plot, bleed ${bleed}`);
@@ -1157,15 +1189,21 @@ test("dither band: clear on the left and along the bottom, brightest at the top 
   };
   assert.ok(lit(field.cols - 30, field.cols, 0, 10) > 0.6, "top right mostly lit");
 });
-// Maximilian locked the band's strength; rounds 2 and 3 only moved Home's glow off the hotkey pill and the text.
-test("dither band: Home's glow is as strong as the mock-up's, and its brightest part is between the greeting and the hotkey pill", () => {
-  // The band, the hotkey pill in it (Mac wording, the wider one), and the greeting and the line under it, as
-  // [left, right, top, bottom], at 1200 and 960 wide.
-  for (const [w, h, pill, texts] of [
-    [931, 140, [687, 911, 24, 58], [[19, 356, 47, 84], [19, 494, 92, 110]]],
-    [724, 126, [480, 704, 16, 50], [[19, 316, 38, 70], [19, 319, 75, 111]]],
-  ]) {
-    const measure = (field) => {
+// Maximilian locked the band's strength; the rounds only moved Home's glow off the hotkey pill and the text, and gave it
+// a long fade-in from the left.
+/** The band at 1200 and 960 wide, the hotkey pill in it (Mac wording, the wider one), centred on the greeting's line, and
+ *  the greeting and the line under it, as [left, right, top, bottom]. At 960 the greeting's box is "Good afternoon,
+ *  Maximilian", the longest. `pill3` and `h3` are round 3's, when the pill was higher up. */
+const HOME_BANDS = [
+  { w: 931, h: 130, pill: [687, 911, 49, 83], texts: [[19, 356, 47, 84], [19, 494, 92, 110]], h3: 140, pill3: [687, 911, 24, 58] },
+  { w: 724, h: 124, pill: [480, 704, 35, 69], texts: [[19, 330, 37, 68], [19, 319, 74, 109]], h3: 126, pill3: [480, 704, 16, 50] },
+];
+const homeField = (w, h) => ditherField(w, h, homeGlow(w));
+/** Round 3's glow: its left edge was near-vertical. */
+const ROUND_3_GLOW = { centre: 0.59, core: 0.2, tail: 0.45, fadeIn: [0.41, 0.54], streaks: -180 };
+test("dither band: Home's glow is as strong as the mock-up's, and its brightest part is clear of the greeting and the hotkey pill", () => {
+  for (const { w, h, pill, texts, h3, pill3 } of HOME_BANDS) {
+    const measure = (field, pillBox = pill) => {
       const m = { peak: 0, light: 0, bright: 0, brightOnPill: 0, onPill: 0, onText: 0 };
       field.data.forEach((v, i) => {
         const x = (i % field.cols) * 3;
@@ -1174,36 +1212,69 @@ test("dither band: Home's glow is as strong as the mock-up's, and its brightest 
         const within = ([l, r, t, b], by) => x >= l - by && x < r + by && y >= t - by && y < b + by;
         m.peak = Math.max(m.peak, v);
         m.light += v;
-        if (within(pill, 0)) m.onPill += v;
+        if (within(pillBox, 0)) m.onPill += v;
         if (texts.some((t) => within(t, 3))) m.onText = Math.max(m.onText, v);
         if (v * 7 < 5) return; // the ramp's top two colours
         m.bright++;
-        if (within(pill, 9)) m.brightOnPill++;
+        if (within(pillBox, 9)) m.brightOnPill++;
       });
       return m;
     };
     const mock = measure(ditherField(w, h));
-    const home = measure(ditherField(w, h, HOME_GLOW));
+    const home = measure(homeField(w, h));
     const at = `${w} px: mock-up ${JSON.stringify(mock)}, Home ${JSON.stringify(home)}`;
     assert.equal(home.peak, mock.peak, at);
     assert.ok(home.light >= 0.98 * mock.light && home.light <= 1.05 * mock.light, at); // round 2 had 31 % more
     assert.ok(home.bright >= 0.9 * mock.bright, at);
-    assert.ok(mock.brightOnPill > 0 && home.brightOnPill === 0, at);
-    assert.ok(home.onPill < 0.7 * mock.onPill, at);
-    assert.ok(home.onText < 0.2, at); // at most the ramp's two dimmest colours
+    // The mock-up's brightest part is on the pill where round 3 had it, so this does measure something.
+    assert.ok(measure(ditherField(w, h3), pill3).brightOnPill > 0 && home.brightOnPill === 0, at);
+    // The pill sits in no more light than round 3's did, and at 1200 in less than 0.7 of the mock-up's at its place. At 960
+    // the beam arches over the pill, and the mock-up's own light at the pill's new, lower place is a third less.
+    const before = measure(ditherField(w, h3, ROUND_3_GLOW), pill3).onPill;
+    assert.ok(home.onPill <= before, `${at}, round 3 ${before.toFixed(0)} on the pill`);
+    if (w === 931) assert.ok(home.onPill < 0.7 * mock.onPill, at);
+    assert.ok(home.onText < 0.1, at); // at most scattered pixels of the ramp's dimmest colour
     // still clear behind the start of the greeting and along the bottom edge
-    const field = ditherField(w, h, HOME_GLOW);
+    const field = homeField(w, h);
     const px = ditherPixels(field, "dark");
     for (let j = 0; j < field.rows; j++) for (let i = 0; i < field.cols / 4; i++) assert.equal(px[(j * field.cols + i) * 4 + 3], 0, `left quarter at ${i},${j}`);
     for (let i = 0; i < field.cols; i++) assert.equal(px[((field.rows - 1) * field.cols + i) * 4 + 3], 0, `bottom row at ${i}`);
   }
 });
+test("dither band: Home's glow fades in softly from the left, over 150 px or more, and nothing right of the fade is dimmer than before", () => {
+  for (const { w, h } of HOME_BANDS) {
+    /** The mean level (0 to 7) of the top 14 rows in each 12 px step across. */
+    const levels = (field) =>
+      Array.from({ length: Math.floor(field.cols / 4) }, (_, k) => {
+        let n = 0;
+        for (let j = 0; j < 14; j++) for (let i = k * 4; i < k * 4 + 4; i++) n += field.data[j * field.cols + i];
+        return (n * 7) / 56;
+      });
+    const steepest = (l) => Math.max(...l.slice(1).map((v, k) => v - l[k]));
+    const home = levels(homeField(w, h));
+    const before = levels(ditherField(w, h, ROUND_3_GLOW));
+    const at = `${w} px: steepest step ${steepest(home).toFixed(2)} levels, round 3 ${steepest(before).toFixed(2)}`;
+    assert.ok(steepest(home) <= 0.6 && steepest(home) < 0.8 * steepest(before), at);
+    const [from, to] = homeGlow(w).fadeIn.map((f) => f * w);
+    assert.ok(to - from >= 149.5, `${w} px: the fade is ${(to - from).toFixed(0)} px wide`);
+    const right = (l) => sum(l.slice(Math.ceil(to / 12)));
+    assert.ok(right(home) >= right(before), `${w} px: ${right(home).toFixed(1)} right of the fade, round 3 ${right(before).toFixed(1)}`);
+  }
+});
+test("dither band: at 960 wide the first pixel is 24 px further right than round 3's, clear of the greeting's lines", () => {
+  const first = (field) => {
+    const px = ditherPixels(field, "dark");
+    for (let i = 0; i < field.cols; i++) for (let j = 0; j < field.rows; j++) if (px[(j * field.cols + i) * 4 + 3]) return i * 3;
+  };
+  assert.equal(first(ditherField(724, 126, ROUND_3_GLOW)), 312);
+  assert.equal(first(homeField(724, 124)), 336); // "so far today," ends at 319, "Good afternoon, Maximilian" at 330
+});
 test("dither band: Home's glow peaks exactly as high as the mock-up's at every width, with about its light", () => {
-  const sum = (f) => f.data.reduce((a, v) => ({ peak: Math.max(a.peak, v), light: a.light + v }), { peak: 0, light: 0 });
-  for (let w = 700; w <= 1280; w += 20)
-    for (const h of [126, 140]) {
-      const mock = sum(ditherField(w, h));
-      const home = sum(ditherField(w, h, HOME_GLOW));
+  const total = (f) => f.data.reduce((a, v) => ({ peak: Math.max(a.peak, v), light: a.light + v }), { peak: 0, light: 0 });
+  for (let w = 700; w <= 1280; w += 4)
+    for (const h of [110, 124, 130]) {
+      const mock = total(ditherField(w, h));
+      const home = total(homeField(w, h));
       assert.equal(home.peak, mock.peak, `${w} × ${h}`);
       assert.ok(Math.abs(home.light / mock.light - 1) < 0.08, `${w} × ${h}: ${(home.light / mock.light).toFixed(3)} of the mock-up's light`);
     }

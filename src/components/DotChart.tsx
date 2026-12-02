@@ -23,6 +23,8 @@ export interface DotChartProps {
   /** A dashed line across the stacks at this value (Stats' daily average, the typing speed), with a short
    *  label. Not drawn when the value falls outside the chart's scale (lib/dots.ts dotReference). */
   reference?: { value: number; label: string } | null;
+  /** The widest a dot gets, in px (lib/dots.ts). Home's chart keeps one fine grid in every window. */
+  maxDot?: number;
   className?: string;
 }
 
@@ -41,7 +43,7 @@ const Column = memo(function Column({ i, lit, rows, k, hi, active }: { i: number
   );
 });
 
-export function DotChart({ values, highlight, label, valueText, ariaLabel, step = "day", emptyText, reference, className = "" }: DotChartProps) {
+export function DotChart({ values, highlight, label, valueText, ariaLabel, step = "day", emptyText, reference, maxDot, className = "" }: DotChartProps) {
   const plotRef = useRef<HTMLDivElement>(null);
   const dotsRef = useRef<HTMLDivElement>(null);
   const tipRef = useRef<HTMLDivElement>(null);
@@ -63,7 +65,7 @@ export function DotChart({ values, highlight, label, valueText, ariaLabel, step 
 
   const n = values.length;
   const last = n - 1;
-  const layout = box.w > 0 && box.h > 0 && n > 0 ? dotLayout(box.w, box.h, n) : null;
+  const layout = box.w > 0 && box.h > 0 && n > 0 ? dotLayout(box.w, box.h, n, maxDot) : null;
   const start = layout?.start ?? 0;
   const rows = layout?.rows ?? 0;
   const fill = useMemo(() => (rows ? dotFill(values.slice(start), rows) : []), [values, start, rows]);

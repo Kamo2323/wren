@@ -1143,10 +1143,11 @@
   margin-left: 1px; /* 2 to 3 px with the digit's own side bearing */
   font-size: 18px;
   letter-spacing: 0;
-  color: var(--text-3);
+  color: var(--text-2);
 }
+/* Close enough that "9h 42m" reads as one number */
 .statrow__lead .statrow__part + .statrow__part {
-  margin-left: 10px;
+  margin-left: 6px;
 }
 .statrow__text {
   display: flex;
@@ -1155,12 +1156,12 @@
   margin-left: 16px;
   white-space: nowrap;
 }
-/* All four labels are one style */
+/* All four labels are one style, regular so that the figures lead */
 .statrow__label,
 .statrow__item dt {
   font-size: 12.5px;
   line-height: 17px;
-  font-weight: 500;
+  font-weight: 400;
   color: var(--text-2);
   white-space: nowrap;
 }
@@ -1204,7 +1205,7 @@
   margin: 0;
   font-size: 17px;
   line-height: 20px;
-  font-weight: 600;
+  font-weight: 500; /* as the lead's: one weight for every figure */
   letter-spacing: -0.01em;
   color: var(--text-1);
   white-space: nowrap;
@@ -1229,6 +1230,9 @@
   }
   .statrow__lead .statrow__unit {
     font-size: 15px;
+  }
+  .statrow__lead .statrow__part + .statrow__part {
+    margin-left: 5px;
   }
   .statrow__text {
     margin-left: 12px;

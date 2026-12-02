@@ -20,13 +20,13 @@ import { CountUp } from "../components/CountUp";
 import { Sparkline } from "../components/Sparkline";
 import { DotChart } from "../components/DotChart";
 import { DitherBand } from "../components/DitherBand";
-import { HOME_GLOW } from "../lib/dither";
+import { homeGlow } from "../lib/dither";
 import { Avatars, ListRow, RowList } from "../components/ListRow";
 import { LinkButton } from "../components/Button";
 import { Chip, KeyChord, dictationKeys } from "../components/Chip";
 import { ChordKeys, EmptyState } from "../components/Empty";
 import { TranscriptCard } from "../components/TranscriptCard";
-import { FileText, Sparkles, Users } from "../components/Icon";
+import { CircleAlert, FileText, Mic, Pause, Sparkles, Users } from "../components/Icon";
 import { showOnMeetings } from "../lib/meetingNav";
 
 /** The mock-up shows six dictations and four meetings. */
@@ -60,9 +60,24 @@ function EmptyRecent({ kept, isMac }: { kept: string; isMac: boolean }) {
 }
 
 function MeetingState({ m }: { m: MeetingRow }) {
-  if (m.status === "recording") return <Chip tone="danger">Recording</Chip>;
-  if (m.status === "paused") return <Chip tone="soft">Paused</Chip>;
-  if (m.status === "interrupted") return <Chip tone="warn">Interrupted</Chip>;
+  if (m.status === "recording")
+    return (
+      <Chip tone="danger" icon={<Mic size={13} strokeWidth={1.5} aria-hidden="true" />}>
+        Recording
+      </Chip>
+    );
+  if (m.status === "paused")
+    return (
+      <Chip tone="soft" icon={<Pause size={13} strokeWidth={1.5} aria-hidden="true" />}>
+        Paused
+      </Chip>
+    );
+  if (m.status === "interrupted")
+    return (
+      <Chip tone="warn" icon={<CircleAlert size={13} strokeWidth={1.5} aria-hidden="true" />}>
+        Interrupted
+      </Chip>
+    );
   return m.hasNotes ? (
     <Chip className="home-notes" icon={<Sparkles size={13} strokeWidth={1.5} aria-hidden="true" />}>
       Enhanced notes ready
@@ -164,7 +179,7 @@ export default function Home({
   return (
     <div className="page page--home">
       <section className="panel home-top" aria-labelledby={greetingId}>
-        <DitherBand className="home-top__band" glow={HOME_GLOW}>
+        <DitherBand className="home-top__band" glow={homeGlow}>
           <div className="home-top__text">
             <p className="home-top__date">{longDate(today)}</p>
             <h1 className="home-top__title" id={greetingId}>
@@ -215,6 +230,7 @@ export default function Home({
             {stats ? (
               <DotChart
                 values={words}
+                maxDot={5}
                 label={(i) => chartDay(daily[i].date, i === lastDay)}
                 ariaLabel={`Words per day, last 30 days. Today ${formatNumber(words[lastDay] ?? 0)} words, ${formatNumber(total30)} in total.`}
                 emptyText="Your words per day show here after your first dictation."
