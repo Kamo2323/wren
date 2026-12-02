@@ -1,6 +1,7 @@
-// History in C2: the page header with the "Deleted after 3 days" note, the search box and day filter over
-// everything said in the retention window (72 h), then one panel per day holding the same dictation rows as
-// Home (real app icons, click to copy, inline audio playback, Fix a word and Delete).
+// History in C2: the page header with the retention rule and, on its right, the totals (or the search's
+// matches), the search box and day filter over everything said in the retention window (72 h), then one panel
+// per day holding the same dictation rows as Home (real app icons, click to copy, inline audio playback, Fix a
+// word and Delete).
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import type { TranscriptionRow } from "../lib/types";
 import { historyAudioIds, historyRecent, historySearch, onHistoryChanged, subscribe } from "../lib/api";
@@ -11,12 +12,11 @@ import { useDayGroups, useNewIds, useTranscriptActions } from "../lib/useTranscr
 import { TranscriptCard } from "../components/TranscriptCard";
 import { ChordKeys, EmptyState, LoadError } from "../components/Empty";
 import { Button } from "../components/Button";
-import { Chip } from "../components/Chip";
 import { RowList } from "../components/ListRow";
 import { PageHeader } from "../components/PageHeader";
 import { Panel, PanelBody } from "../components/Panel";
 import { SearchBox } from "../components/SearchBox";
-import { Clock, Search } from "../components/Icon";
+import { Search } from "../components/Icon";
 
 const SEARCH_DEBOUNCE_MS = 140;
 
@@ -126,11 +126,24 @@ export default function History() {
     <div className="page page--history">
       <PageHeader
         title="History"
-        description={`Dictations and their recordings are kept on ${isMac ? "this Mac" : "this PC"} for ${kept}. Click one to copy it.`}
+        description={`Dictations and their recordings are kept on ${isMac ? "this Mac" : "this PC"} for ${kept}, then deleted. Click one to copy it.`}
         actions={
-          <Chip icon={<Clock strokeWidth={1.8} aria-hidden="true" />}>
-            Deleted after {kept}
-          </Chip>
+          visibleRows !== null &&
+          visibleRows.length > 0 && (
+            <p className="history-results" aria-live="polite">
+              {searching ? (
+                <>
+                  <strong className="num">{formatNumber(visibleRows.length)}</strong> {visibleRows.length === 1 ? "match" : "matches"} for{" "}
+                  <span className="history-results__query">“{searchedFor}”</span>
+                </>
+              ) : (
+                <>
+                  <strong className="num">{formatNumber(visibleRows.length)}</strong> {visibleRows.length === 1 ? "dictation" : "dictations"} ·{" "}
+                  <strong className="num">{formatNumber(words)}</strong> {words === 1 ? "word" : "words"}
+                </>
+              )}
+            </p>
+          )
         }
       />
 
@@ -166,22 +179,6 @@ export default function History() {
           ))}
         </select>
       </div>
-
-      {visibleRows !== null && visibleRows.length > 0 && (
-        <p className="history-results" aria-live="polite">
-          {searching ? (
-            <>
-              <strong className="num">{formatNumber(visibleRows.length)}</strong> {visibleRows.length === 1 ? "match" : "matches"} for{" "}
-              <span className="history-results__query">“{searchedFor}”</span>
-            </>
-          ) : (
-            <>
-              <strong className="num">{formatNumber(visibleRows.length)}</strong> {visibleRows.length === 1 ? "dictation" : "dictations"} ·{" "}
-              <strong className="num">{formatNumber(words)}</strong> words
-            </>
-          )}
-        </p>
-      )}
 
       {failed ? (
         <LoadError what={searchedFor ? "search results" : "your history"} onRetry={() => void load(query)} />
