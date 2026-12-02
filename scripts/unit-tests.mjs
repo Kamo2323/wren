@@ -328,7 +328,7 @@ test("captureNote copy per mode", () => {
 test("footerLabel", () => {
   const note = { model: "claude-opus-5-5", inputTokens: 1200, outputTokens: 800, cacheReadTokens: 0, cacheWriteTokens: 16200, costUsd: 0.1134, createdAtUtc: "2026-11-24T14:32:00.000Z" };
   const f = footerLabel(note, (iso) => new Date(iso).toISOString().slice(11, 16));
-  assert.equal(f, "Claude Opus 5.5 · 18.2k tokens · ~$0.11 · 14:32");
+  assert.equal(f, "Claude Opus 5.5 · 18.2k tokens · ~$0.11 · Generated 14:32");
   assert.ok(footerLabel({ ...note, model: "claude-sonnet-5-5" }, () => "x").startsWith("Claude Sonnet 5.5"));
 });
 // Ticket 07: a transcript run is drawn as an avatar with initials and a name; "you" in the accent.

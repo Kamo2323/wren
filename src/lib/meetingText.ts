@@ -115,14 +115,14 @@ export function modelLabel(model: string): string {
   return model === "claude-sonnet-5-5" ? "Claude Sonnet 5.5" : "Claude Opus 5.5";
 }
 
-/** "Claude Opus 5.5 · 18.2k tokens · ~$0.11 · 14:32" */
+/** "Claude Opus 5.5 · 18.2k tokens · ~$0.11 · Generated 14:32" */
 export function footerLabel(
   n: Pick<NoteRow, "model" | "inputTokens" | "outputTokens" | "cacheReadTokens" | "cacheWriteTokens" | "costUsd" | "createdAtUtc">,
   timeOf: (iso: string) => string = (iso) => new Date(iso).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" }),
 ): string {
   const tokens = n.inputTokens + n.outputTokens + n.cacheReadTokens + n.cacheWriteTokens;
   const k = tokens >= 1000 ? `${(tokens / 1000).toFixed(1)}k` : String(tokens);
-  return `${modelLabel(n.model)} · ${k} tokens · ~$${n.costUsd.toFixed(2)} · ${timeOf(n.createdAtUtc)}`;
+  return `${modelLabel(n.model)} · ${k} tokens · ~$${n.costUsd.toFixed(2)} · Generated ${timeOf(n.createdAtUtc)}`;
 }
 
 /** "32 min", "1 h 05 min". */

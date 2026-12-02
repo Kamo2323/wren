@@ -103,20 +103,37 @@ function NoteActions({ md, meta, onRegenerate }: { md: string; meta: NoteMeta; o
     }
   }
 
-  const btn = (kind: ExportKind, label: string, icon: ReactNode, title: string) => (
-    <Button size="sm" variant="ghost" icon={icon} title={title} disabled={busy !== null} onClick={(e) => void run(kind, e)}>
-      {label}
+  // `compact`: an icon button in the narrow window. Its label stays in the page as the accessible name.
+  const btn = (kind: ExportKind, label: string, icon: ReactNode, title: string, compact = false) => (
+    <Button
+      size="sm"
+      variant="ghost"
+      className={compact ? "enh-act--compact" : ""}
+      icon={icon}
+      title={title}
+      disabled={busy !== null}
+      onClick={(e) => void run(kind, e)}
+    >
+      <span className="enh-act__label">{label}</span>
     </Button>
   );
   return (
     <div className="enh-actions">
-      {btn("copy", "Copy", <Copy size={13} strokeWidth={2.2} />, "Copy with formatting, ready to paste into an email")}
-      {isMac && btn("share", "Share", <Share size={13} strokeWidth={2.2} />, "Share to Mail, Notes, AirDrop and more")}
-      {!isMac && btn("email", "Email", <Mail size={13} strokeWidth={2.2} />, "Open as a new email in your mail app")}
-      {btn("pdf", "PDF", <FileDown size={13} strokeWidth={2.2} />, "Save as PDF")}
-      {btn("docx", "Word", <FileText size={13} strokeWidth={2.2} />, "Save as Word document")}
-      <Button size="sm" variant="ghost" icon={<RotateCw size={13} strokeWidth={2.2} />} disabled={busy !== null} onClick={onRegenerate}>
-        Regenerate
+      {btn("copy", "Copy", <Copy size={14} strokeWidth={1.6} />, "Copy with formatting, ready to paste into an email")}
+      {isMac && btn("share", "Share", <Share size={14} strokeWidth={1.6} />, "Share to Mail, Notes, AirDrop and more")}
+      {!isMac && btn("email", "Email", <Mail size={14} strokeWidth={1.6} />, "Open as a new email in your mail app")}
+      {btn("pdf", "PDF", <FileDown size={14} strokeWidth={1.6} />, "Save as PDF", true)}
+      {btn("docx", "Word", <FileText size={14} strokeWidth={1.6} />, "Save as Word document", true)}
+      <Button
+        size="sm"
+        variant="ghost"
+        className="enh-act--compact"
+        icon={<RotateCw size={14} strokeWidth={1.6} />}
+        title="Regenerate these notes"
+        disabled={busy !== null}
+        onClick={onRegenerate}
+      >
+        <span className="enh-act__label">Regenerate</span>
       </Button>
     </div>
   );
@@ -295,10 +312,18 @@ export function EnhancedTab({
     );
   }
 
+  // The tabs' pill track and raised pill, by class only: the Tabs part is a tablist that needs a panel per tab and
+  // picks as the arrow keys move, and picking a length here can start Claude writing.
   const lengths = (
-    <div className="enh-lengths" role="group" aria-label="Length">
+    <div className="tabs" role="group" aria-label="Length">
       {LENGTHS.map((l) => (
-        <button key={l.id} type="button" className="enh-len" aria-pressed={len === l.id} onClick={() => pick(l.id)}>
+        <button
+          key={l.id}
+          type="button"
+          className={`tabs__tab ${len === l.id ? "is-active" : ""}`}
+          aria-pressed={len === l.id}
+          onClick={() => pick(l.id)}
+        >
           {l.label}
           {writing.includes(l.id) && <span className="seg-dot" aria-hidden="true" />}
         </button>

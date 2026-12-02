@@ -17,6 +17,7 @@ import { Button, IconButton } from "../../components/Button";
 import { Chip } from "../../components/Chip";
 import { DitherBand } from "../../components/DitherBand";
 import { useToast } from "../../components/Toast";
+import { meetingGlow } from "../../lib/dither";
 import { ChevronLeft, PenLine, Pause, Play, Square, Trash2 } from "../../components/Icon";
 import { meetingPeople } from "./speakers";
 
@@ -149,7 +150,7 @@ export function MeetingHeader({
 
   return (
     <header className={`panel mh ${active ? "mh--live" : ""}`}>
-      <DitherBand className="mh__band" />
+      <DitherBand className="mh__band" glow={meetingGlow} />
       <BackButton onBack={onBack} />
       <div className="mh-title-wrap">
         {editing ? (
@@ -207,7 +208,8 @@ export function MeetingHeader({
           <>
             <Button
               ref={deleteRef}
-              variant="quiet"
+              variant="secondary"
+              className="mh-delete"
               icon={<Trash2 size={14} strokeWidth={1.75} />}
               aria-expanded={confirmDelete}
               aria-haspopup="dialog"

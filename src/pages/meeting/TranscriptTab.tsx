@@ -144,7 +144,7 @@ const OVERSCAN_PX = 900;
 
 /** Height guess for a run not yet measured: name row plus wrapped lines (~85 chars per line of the column). */
 function estimateRun(r: Run): number {
-  return 50 + r.lines.reduce((h, l) => h + 25 * Math.max(1, Math.ceil(l.text.length / 85)), 0);
+  return 50 + r.lines.reduce((h, l) => h + 26 * Math.max(1, Math.ceil(l.text.length / 85)), 0);
 }
 
 /** A measured slot: reports its height to the transcript's ResizeObserver. */
