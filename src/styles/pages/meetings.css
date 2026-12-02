@@ -367,9 +367,12 @@
   gap: 6px;
   min-height: 38px;
 }
-/* Delete: quieter than the title, on a solid fill so it reads on the band. */
+/* Delete: quieter than the title, on the frosted pill Home's hotkey hint uses, so it reads on the band. */
 .mh-delete {
-  background: var(--panel);
+  background: var(--glass);
+  box-shadow: inset 0 0 0 1px var(--glass-line);
+  -webkit-backdrop-filter: blur(6px);
+  backdrop-filter: blur(6px);
   color: var(--text-2);
 }
 .mh-delete:hover:not(:disabled),
@@ -377,7 +380,7 @@
   background: var(--panel-hi);
   color: var(--text-1);
 }
-/* Pause and Stop share the frosted pill Home's hotkey hint uses. */
+/* Pause and Stop share one frosted pill. */
 .mh--live .mh-actions {
   padding: 3px;
   border-radius: var(--r-full);
@@ -473,7 +476,8 @@
   font-weight: 500;
 }
 
-/* People: the same initials as the transcript's avatars; you in the accent. A solid fill keeps the band out. */
+/* People: the same initials as the transcript's avatars; you in the accent. A solid fill keeps the band out. The names
+   are as quiet as the date and the length before them, so the three read as one line. */
 .mh-people {
   display: flex;
   flex-wrap: wrap;
@@ -491,9 +495,8 @@
   border-radius: var(--r-full);
   background: var(--panel);
   box-shadow: inset 0 0 0 1px var(--line-strong);
-  font-size: 12.5px;
-  font-weight: 500;
-  color: var(--text-1);
+  font-weight: 400;
+  color: var(--text-2);
   white-space: nowrap;
 }
 .mh-avatar {
@@ -515,7 +518,6 @@
 }
 .mh-person--more {
   padding: 0 10px;
-  color: var(--text-2);
 }
 
 /* Loading the meeting */
@@ -595,17 +597,25 @@
   display: flex;
   flex-direction: column;
 }
-/* The one scrolling area. Its text starts at --text-x and is at most --read-w wide. Its scrollbar is base.css's
-   quiet pill like every other scroller's: a `scrollbar-width` or `scrollbar-color` here would make WebView2
-   drop those styles and draw Windows' own bar with arrow buttons (ticket 15). */
+/* The one scrolling area. Its text starts at --text-x and is at most --read-w wide; the transcript's times and the
+   boxes over the Enhanced notes reach the panel's right 20 px edge. The scrollbar's 10 px are always reserved and
+   counted in that edge, as in frame.css. The scrollbar is base.css's quiet pill like every other scroller's: a
+   `scrollbar-width` or `scrollbar-color` here would make WebView2 drop those styles and draw Windows' own bar with
+   arrow buttons (ticket 15). */
 .mdoc__scroll {
   flex: 1;
   min-height: 0;
   overflow-y: auto;
   overscroll-behavior: contain;
   margin-bottom: 1px; /* clear of the panel's (or the export bar's) hairline */
+  scrollbar-gutter: stable;
   padding: 24px var(--panel-x) 28px var(--text-x);
   scroll-padding-bottom: 28px;
+}
+@supports (scrollbar-gutter: stable) {
+  .mdoc__scroll {
+    padding-right: calc(var(--panel-x) - 10px);
+  }
 }
 /* An empty state is centred in the panel, not over the text column. */
 .transcript.is-empty,
@@ -672,7 +682,7 @@
   place-items: center;
   width: 30px;
   height: 30px;
-  border-radius: var(--r-full);
+  border-radius: var(--r-sm); /* one rounded square for all four, hovered, pressed or on */
   color: var(--text-2);
   transition: background-color 150ms ease, color 150ms ease;
 }
@@ -683,16 +693,13 @@
 .notes-tool:active {
   background: var(--active);
 }
-/* On: the same raised fill as the open tab beside it (components.css), so the accent stays with the text. */
+/* On: a flat fill without the open tab's ring and shadow, so the tab stays the stronger of the two. */
 .notes-tool.is-active {
-  background: color-mix(in srgb, var(--panel-hi) 92%, #fff);
-  box-shadow:
-    inset 0 0 0 1px var(--line-strong),
-    0 1px 2px rgba(0, 0, 0, 0.12);
+  background: var(--track);
   color: var(--text-1);
 }
-:root[data-theme="light"] .notes-tool.is-active {
-  background: #fff;
+.notes-tool.is-active:hover {
+  background: color-mix(in srgb, var(--text-1) 14%, transparent);
 }
 /* Thin lines look paler on white: a darker, slightly heavier icon. */
 :root[data-theme="light"] .notes-tool:not(:hover, .is-active) {
@@ -810,8 +817,9 @@
   border-width: 0 0 2px 2px;
   transform: rotate(-45deg);
 }
+/* Done: between the body's colour and --text-2, so it's still easy to read through the line. */
 .notes-editor ul[data-type="taskList"] li[data-checked="true"] > div {
-  color: var(--text-2);
+  color: color-mix(in srgb, var(--text-1) 45%, var(--text-2));
   text-decoration: line-through;
   text-decoration-color: var(--text-3);
 }
@@ -826,11 +834,10 @@
   place-items: center;
   min-height: 100%;
 }
-/* A run: the speaker's avatar hanging left of the text, their name with the time at the column's end, then what
-   they said. */
+/* A run: the speaker's avatar hanging left of the text, their name with the time at the panel's right edge, then what
+   they said. Every row is as wide as the panel, so hovering anywhere on a line shows its play button. */
 .trun {
   position: relative;
-  max-width: var(--read-w);
   padding: 7px 0;
 }
 .trun-slot {
@@ -918,7 +925,7 @@ button.trun__name:active {
   align-items: flex-start;
   gap: 8px;
   margin: 0;
-  padding: 2px 72px 2px 0; /* keeps the words clear of the times' column and the play button */
+  padding: 2px 48px 2px 0; /* keeps the words clear of the times' column and the play button */
   font-size: 15px;
   line-height: 26px; /* 1.7, rounded so every run starts on a whole pixel */
   color: var(--text-1);
@@ -928,6 +935,7 @@ button.trun__name:active {
 }
 .tline__text {
   min-width: 0;
+  max-width: 608px; /* about 85 characters, however wide the panel is */
   overflow-wrap: anywhere;
   user-select: text;
   -webkit-user-select: text;
@@ -1120,6 +1128,15 @@ button.trun__name:active {
 }
 
 /* ---------- Enhanced ---------- */
+/* The boxes over the notes ("In short", an error, "Notes changed") run from the panel's left 20 px edge to its right
+   one. Everything else keeps the column's width. */
+.enh-body > .mdoc__col {
+  max-width: none;
+}
+.enh-wait,
+.md > * {
+  max-width: var(--read-w);
+}
 .seg-dot {
   display: inline-block;
   width: 6px;
@@ -1206,7 +1223,10 @@ button.trun__name:active {
   padding: 8px var(--panel-x);
   border-top: 1px solid var(--line);
 }
+/* "Claude Opus 5.5 · 18.2k tokens · ~$0.11 · Generated 09:30". It cuts off with an ellipsis before it meets the
+   actions; the whole line is its tooltip, and screen readers always get all of it. */
 .enh-footer {
+  position: relative;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -1219,6 +1239,10 @@ button.trun__name:active {
   flex: none;
   gap: 2px;
   margin-right: -11px; /* Regenerate's last letter, not its pill, ends on the 20 px edge */
+}
+/* Copy is the one with an outline: a little more room before the quiet ones. */
+.enh-actions > .btn--secondary {
+  margin-right: 4px;
 }
 /* PDF and Word in one menu, only in the narrow window. It opens upwards, over the notes and their fade. */
 .enh-export {
@@ -1306,7 +1330,7 @@ button.trun__name:active {
 }
 .md h3 {
   margin: 18px 0 4px;
-  font-size: 15px;
+  font-size: 16px;
   font-weight: 600;
   line-height: 1.45;
   color: var(--text-1);
@@ -1362,11 +1386,12 @@ button.trun__name:active {
   border: 0;
   border-top: 1px solid var(--line);
 }
-/* "In short": the note's opening line, on a faint accent tint. The box starts on the 20 px edge, its words on the
-   text edge. */
+/* "In short": the note's opening line, on a faint accent tint. The box runs between the panel's 20 px edges; its words
+   start on the text edge and wrap at the column's width. */
 .md > blockquote:first-child {
+  max-width: none;
   margin: 0 0 6px calc(-1 * var(--hang));
-  padding: 14px 18px 14px var(--hang);
+  padding: 14px max(18px, 100% - var(--read-w)) 14px var(--hang);
   border-radius: 14px;
   background: color-mix(in srgb, var(--accent) 8%, transparent);
   box-shadow: none;
@@ -1504,25 +1529,14 @@ button.trun__name:active {
   .transcript {
     padding-top: 13px;
   }
-  .tline {
-    padding-right: 48px;
-  }
-  /* PDF and Word move into the Export menu. Regenerate becomes an icon button: its label stays as its name. */
+  /* PDF and Word move into the Export menu, and the token count leaves the line beside them (for the eye only). */
   .enh-act--wide {
     display: none;
   }
   .enh-export {
     display: inline-flex;
   }
-  .enh-actions {
-    margin-right: -8px;
-  }
-  .enh-bar .enh-actions .enh-act--compact {
-    position: relative;
-    width: 28px;
-    padding: 0;
-  }
-  .enh-act--compact .enh-act__label {
+  .enh-footer__tokens {
     position: absolute;
     width: 1px;
     height: 1px;
