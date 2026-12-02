@@ -6,14 +6,16 @@ Mac, and the hill climb doesn't depend on it.
 
 **Blocked by:** 01 to 14
 
-**Status:** ready-for-agent (Windows half). The Mac half is ready-for-human: it needs Maximilian at his Mac.
+**Status:** Windows half done (2026-12-02). The Mac half is ready-for-human: it needs Maximilian at his Mac.
 
 ## Windows half
 
-- [ ] Build and install the real app on Windows, and walk every page in both themes at both sizes.
-- [ ] Check the title bar colour, Snap Layouts, the popup in every state, the load-in, page fades, the Starfield switch and reduced motion.
-- [ ] Produce a final contact sheet from the screenshot tool, plus real-app screenshots.
-- [ ] Write a plain list of anything below the standard. That list starts the council hill climb.
+- [x] Build and install the real app on Windows, and walk every page in both themes at both sizes.
+      (Built and run with its own data, not installed: see Comments.)
+- [x] Check the title bar colour, Snap Layouts, the popup in every state, the load-in, page fades, the Starfield switch and reduced motion.
+      (The Snap Layouts flyout itself is switched off on this PC: see Comments.)
+- [x] Produce a final contact sheet from the screenshot tool, plus real-app screenshots.
+- [x] Write a plain list of anything below the standard. That list starts the council hill climb.
 
 ## Mac half (waits for Maximilian)
 
@@ -22,3 +24,100 @@ Mac, and the hill climb doesn't depend on it.
 - [ ] Walk Meetings and the open-meeting view in both themes. Meetings is used most on the Mac.
 - [ ] Check the popup and the Accessibility permission banner on the Mac.
 - [ ] Log anything below the standard under Comments.
+
+## Comments
+
+**Windows half done (2026-12-02).** Branch `worktree-agent-a4e3527ead1a3c224`. Raw numbers for everything below:
+`docs/design/redesign/after-15/real-windows/measurements.txt`.
+
+### Below the standard (the list for the hill climb)
+
+1. **Open meeting: Windows' own scrollbar, with arrow buttons.** `.mdoc__scroll`
+   (`src/styles/pages/meetings.css`, the `scrollbar-width: thin` and `scrollbar-color` lines) makes WebView2 skip
+   base.css's `::-webkit-scrollbar` styles, so the Transcript and Enhanced tabs get the native thin scrollbar with
+   ▲ / ▼ buttons, in both themes and sizes. Every other scroller has the quiet pill thumb. The screenshot tool hides
+   scrollbars, so the hill climb can't see this. Likely fix: drop those two lines, then check the Mac still gets a thin
+   bar. Because the real bar takes width, Enhanced's column also wraps a little earlier than in the tool's shot.
+   Shots: `real-windows/finding-meeting-scrollbar-arrows.png` (Enhanced dark | Transcript light | the page's normal
+   thumb), `real-windows/walk/meeting-enhanced-dark-1200x800.png`.
+2. **Maximised, the page floats away from the sidebar.** On this 1920×1080 screen, the 1320 px content cap (ticket 04)
+   centres the page in the main area. That leaves about 200 px empty on both sides, and the top strip's page name
+   and theme switch move in with it: the switch ends about 200 px from the window's right edge. This is a judgement
+   call, and the hill climb only shoots 1200×800 and 960×640. Shots: `real-windows/maximised-home-dark.png`,
+   `maximised-stats-dark.png`.
+3. **The page name shows twice.** Every page except Home has its name in the top strip and again as the big heading
+   right under it ("Meetings" / "Meetings", "History" / "History", "Speech setup" / "Set up speech recognition").
+   Ticket 04 flagged it, and no page ticket took it on. The mock-up's Home doesn't do this. It shows in both the real
+   app and the tool (C1: "nothing is there without a reason"). Shots: any `walk/*-1200x800.png`.
+4. **Home's summary line leaves "saved." alone at 960.** "…about 14 minutes / saved." breaks onto a second line in
+   both themes at 960×640, in the real app and in the tool (a C3 nit). Shot: `walk/home-light-960x640.png`.
+5. **G2 needs a ruling on red and amber.** SPEC §11 says everything other than the accent is black, white or grey,
+   with only "Ready" green, and gate G2 says "No other hue appears". The app also shows red (Settings "Delete all…",
+   the popup's error, engine stopped) and amber (the popup's CPU badge, "0:59 left" and "No sound", and the sidebar's
+   "Set up speech" dot). They are status colours chosen in tickets 05 and 11. If the gate is read literally, they
+   fail it. Shots: `real-windows/popup/popup-cap-warning.png`, `popup-error.png`, `setup-dark-1200x800.png`,
+   `walk/settings-bottom-dark-1200x800.png`.
+
+Nothing else fell short. These checks passed:
+- **40 page shots, no problems.** Every page, both themes, both sizes: 0 console errors, no sideways scroll, and
+  nothing cut off.
+- **The real app matches the tool.** Side by side, the real pages and the tool's shots agree, apart from the data
+  values Rust computes.
+- **Title bar.** It matches the page in all 40 shots (`#08070a` / `#edecf1`) and in a maximised window. It changes
+  with the theme click, and a launch with Light saved opens in Light.
+- **Window size.** The minimum is 960×640 (WM_GETMINMAXINFO).
+- **Load-in.** `scripts/live-load-in.ps1` on this build: 4 of 4 PASS, 792 ms, once per launch, and it waits while
+  the window is hidden.
+- **Page fade.** 160 to 190 ms, with no frame gap over 10 ms.
+- **Reduced motion.** No load-in, no fade, nothing running and no theme cross-fade.
+- **Starfield.** It shows at once, is saved, keeps clear of the logo and name, and is off again afterwards.
+- **Popup.** All 13 SPEC states show in the real popup window, with focus unchanged. The bars follow the level, and
+  the listening pill is 116×38.
+- **Ticket 06.** Home opens real meetings through `meeting_get`, including "Design review" straight onto Enhanced,
+  and "All meetings" opens the list.
+- **Ticket 08.** A History row plays its recording (0:02 / 0:04).
+- **Setup.** It shows in the real app when the engine is missing, and nothing downloads until you press the button.
+
+### What was done
+- **Build.** Release build of this branch (`npx tauri build --no-bundle`, build id `t15-live-20261202`), copied out
+  of the shared target folder. **Not installed:** it would replace Maximilian's everyday Wren and the branch is
+  unreleased (the orchestrator's decision). It ran with its own `WREN_HOME`. The live lock was taken under `%TEMP%`,
+  the installed Wren was stopped and started again (twice: also by live-load-in.ps1), and the lock is removed.
+- **Test data.** The C2 mock data was written into the real database (`scripts/lib/live-seed.mjs`), so the real
+  shots line up with the tool's.
+- **Popup states.** They were sent as `popup://state` events from the popup's own page, and the real popup window was
+  shown without activating it, as Rust does.
+- **Contact sheets.** From the screenshot tool: `after-15/windows/contact-sheet.png` (plus all 64 Windows-layout
+  shots, usable as a `--compare` baseline) and `after-15/mac/contact-sheet.png`. The popup tool's sheets are in
+  `after-15/popup-tool/`.
+- **Real-app shots** (`after-15/real-windows/`): `real-sheet-1200x800.png`, `real-sheet-960x640.png`,
+  `real-popup-sheet.png`, `walk/` (40), `popup/` (13), `setup-*` (4), `starfield-on-*`, `maximised-*`,
+  `history-playing-*`, `home-opens-meeting-*`, `relaunch-saved-light-*` and `theme-switch-*`.
+
+### Not done
+- **Snap Layouts flyout.** It's switched off on this PC (`EnableSnapAssistFlyout = 0`, `EnableSnapBar = 0`, read
+  only, not changed), so no app shows it. The maximise button answers `HTMAXBUTTON` (9), which is what Snap Layouts
+  uses. This is still Maximilian's open question from ticket 04.
+- **A real hotkey dictation.** That needs keys sent to Windows, so the popup states were shown through its events
+  instead. `scripts/live-test.ps1 -GrabDir` is the route if a real one is wanted.
+- **Not exercised:** click-to-copy (it would overwrite the clipboard) and meeting audio playback (History's playback
+  already played through the speakers once).
+- No Mac run.
+
+### Re-check after fixes (the tooling is committed)
+```
+node scripts/lib/live-seed.mjs .live-test/t15-home
+powershell -File scripts/live-check.ps1 -Wren <exe> -TestHome .live-test/t15-home     (background; holds the lock)
+  create .live-test/ctl/launch, then: node scripts/live-walk.mjs --out <dir>
+  powershell -File scripts/lib/live-popup-states.ps1 -Out <dir>
+  create .live-test/ctl/stop when done (quits Wren, removes the lock, restarts the installed Wren)
+```
+
+### Learned
+- **Meeting ids must be UUIDs.** `meeting_get` refuses any other id ("That meeting doesn't exist."), and the page
+  then says "Couldn't load this meeting".
+- **Clicking Meetings reopens the last meeting** (`lastOpen`, same as on main). Press Back before shooting the list.
+- **SetWindowPos ignores the minimum size.** Ask `WM_GETMINMAXINFO` for the real one.
+- **Windows PowerShell 5.1 drops double quotes** from a native command's arguments. Pass JS with single quotes.
+- **A running PowerShell script keeps the version it started with.** Edits made during a session don't apply until
+  it restarts.
