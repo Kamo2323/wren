@@ -1,3 +1,78 @@
+# Report: hill climb pass 2, paused after round 5 (2026-12-02)
+
+## Where it stopped and why
+Round 5 scored lower than round 4. Maximilian's rule is to keep the changes and ask him, so the run is paused with round 5 in.
+Nothing is reverted, pushed, merged, released or installed. The 9.5 target isn't met.
+
+## Before and after
+`report/pass2-before-after-dark-1200.png`: every page at round 0 on the left and round 5 on the right.
+
+## Council review
+
+Rounds: 6 (baseline plus 5)
+
+| Delegate | r00 | r01 | r02 | r03 | r04 | r05 |
+| --- | --- | --- | --- | --- | --- | --- |
+| Claude Opus | 8.42 | 8.78 | 9.02 | 8.86 | 9.13 | 9.15 |
+| GPT Sol | 8.86 | 8.92 | 9.03 | 9.25 | 9.24 | 9.07 |
+| Gemini 4 Neon | 8.04 | 8.55 | 9.02 | 9.12 | 9.42 | 9.23 |
+| **Average** | 8.4412 | 8.7486 | 9.0231 | 9.0769 | 9.2653 | 9.1519 |
+| Outcome | baseline | kept | kept | kept | kept | lower, kept in, waiting for Maximilian |
+
+All three seats answered in every round. Every seat's score per criterion and page, with gate fails, is in `runs/pass2/seat-scores.md`.
+What each round changed and why is in `runs/pass2/r00` to `r05/summary.md`.
+
+**Judge variation.** History is pixel-identical in rounds 4 and 5, and its score still fell 0.12. The round fell 0.11. So the score can't say
+whether round 5 is worse.
+
+## Gates
+G2 and G8 failed by majority in the baseline and have passed since. GPT alone fails G7 in every round (Setup says "Set up speech", which is the
+true state) and G8 in rounds 1 to 5 (scroll fades, and the cut-off Settings index in round 3).
+
+## Below standard
+- Criteria at 9.5: 2 of 72 in round 4, none in round 5.
+- Lowest in round 5: Enhanced small window 8.80, Stats charts 8.93, Enhanced spacing 8.93, Notes light theme 8.93.
+
+## Behaviour and wording that changed in pass 2, for Maximilian to check
+- Setup says "Your voice never leaves this Mac" (or PC). It was "What you say never leaves this computer". AI clean-up sends text to Anthropic.
+- A recording meeting's row has a still microphone icon instead of a pulsing dot.
+- PDF and Word are in one Export menu. At 960 the token count is only in the tooltip.
+- Dictionary says "14 uses" and "New" instead of "Used 14 times" and "Not used yet". The old wording is in the tooltip.
+- History says the 3-day rule once, in its description, and its total names the days it covers.
+- The microphone test says "Ready to test how loud you are." and "Opening the microphone...".
+- "Set up speech" has a lavender dot. Real warnings and errors keep amber and red.
+- Setup's window title and top strip say "Setup". One-line engine statuses sit about 12 px higher in the sidebar.
+- Text fields and dropdowns are pills. A long meeting title pushes the dither band to the right.
+
+## Test limits that changed
+- Looser: chart dot pairs may sit 2 px apart, was 4 (round 2). Light behind Setup's text at 960, 0.05 to 0.1 (round 5).
+- Removed: "no light on Delete" (round 5).
+- Replaced to match new layouts: Stats at 960 (round 2) and its totals (round 4), Settings' index (rounds 3 and 4), transcript times (rounds 3
+  to 4), the Meetings total (round 3), Setup's strip name (round 3).
+- All pass 1 limits listed below are still relaxed.
+
+## Not tested
+The real app on Windows or Mac, WebKit, a real microphone or loud signal, real audio playback, the Mac half of ticket 15, and the single
+unexplained Rust test failure from before the hill climb. No Rust has changed in pass 2.
+
+## Judgement calls and corrections
+- Round 2: the orchestrator's brief led a builder to tune a gap to the fake data. It was removed before judging.
+- Round 3: the orchestrator's plan hid Settings' Updates at 960. Round 4 fixed it.
+- After round 3 the orchestrator said the climb was flattening and recommended stopping. Round 4 then gained 0.19.
+- Pass 2 judge sheets hold light at 1200x800 and dark at 960x640, so judges never saw light at 960.
+
+## Open questions for Maximilian
+1. Keep round 5, or revert it?
+2. Carry on, or stop pass 2?
+3. Should the lavender "Hands-free" pill become plain text, on Home and History? Claude asked in every round.
+4. The Setup wording above.
+5. From pass 1: the remaining behaviour changes, red and amber for errors, and the space beside a maximised window.
+
+## Attention
+GPT Sol's review of this trail is pending. Its flags go here.
+
+---
+
 # Report: C2 build and hill climb pass 1 (2026-12-02)
 
 ## Where it stopped and why
