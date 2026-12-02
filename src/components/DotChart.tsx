@@ -3,7 +3,7 @@
 // label with one value shows on hover, and on keyboard focus the arrow keys walk the values. Dot size and rows
 // follow the plot's measured size (src/lib/dots.ts), so any number of values sits in any width.
 import { memo, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
-import { dotFill, dotLayout, dotReference, homeDotLayout } from "../lib/dots";
+import { dotFill, dotLayout, dotReference, homeDotLayout, refLabelLeft } from "../lib/dots";
 import { formatNumber } from "../lib/format";
 
 export interface DotChartProps {
@@ -21,7 +21,8 @@ export interface DotChartProps {
   /** Shown over the dots when every value is 0. */
   emptyText?: ReactNode;
   /** A dashed line across the stacks at this value (Stats' daily average, the typing speed), with a short
-   *  label. Not drawn when the value falls outside the chart's scale (lib/dots.ts dotReference). */
+   *  label over it, or under it near the plot's top. Not drawn when the value falls outside the chart's scale
+   *  (lib/dots.ts dotReference). */
   reference?: { value: number; label: string } | null;
   /** The widest a dot gets, in px (lib/dots.ts). Home's chart keeps one fine grid in every window. */
   maxDot?: number;
@@ -30,6 +31,8 @@ export interface DotChartProps {
   /** Home's Words per day dots, the same size and gaps as on Home in the same window, whatever this plot's width
    *  (lib/dots.ts homeDotLayout). `maxDot` and `dayGap` are then ignored. Off by default. */
   homeDots?: boolean;
+  /** With `homeDots`: the most values that this chart or the one beside it has, so that both get the same dots. */
+  peers?: number;
   /** A few quiet labels under the dots, each centred on its value's column (off by default). Keep them sparse: they
    *  aren't kept apart. The dots give up 23 px of the chart's height for them. */
   ticks?: { index: number; text: string }[];
@@ -39,6 +42,9 @@ export interface DotChartProps {
   scale?: { top?: string; base?: string };
   className?: string;
 }
+
+/** A reference label's height with the 4 px between it and its line, and the least room over it to the plot's top. */
+const REF_LABEL = { height: 17, gap: 4, clear: 6 };
 
 const defaultText = (v: number) => (v > 0 ? `${formatNumber(v)} ${v === 1 ? "word" : "words"}` : "No dictations");
 
@@ -55,10 +61,11 @@ const Column = memo(function Column({ i, lit, rows, k, hi, active }: { i: number
   );
 });
 
-export function DotChart({ values, highlight, label, valueText, ariaLabel, step = "day", emptyText, reference, maxDot, dayGap, homeDots = false, ticks, scale, className = "" }: DotChartProps) {
+export function DotChart({ values, highlight, label, valueText, ariaLabel, step = "day", emptyText, reference, maxDot, dayGap, homeDots = false, peers, ticks, scale, className = "" }: DotChartProps) {
   const plotRef = useRef<HTMLDivElement>(null);
   const dotsRef = useRef<HTMLDivElement>(null);
   const tipRef = useRef<HTMLDivElement>(null);
+  const refLabelRef = useRef<HTMLSpanElement>(null);
   const [box, setBox] = useState({ w: 0, h: 0, homeDot: 5 });
   const [hover, setHover] = useState(-1);
   const [sel, setSel] = useState(-1);
@@ -82,7 +89,7 @@ export function DotChart({ values, highlight, label, valueText, ariaLabel, step 
   const layout =
     box.w > 0 && box.h > 0 && n > 0
       ? homeDots
-        ? homeDotLayout(box.w, box.h, n, box.homeDot)
+        ? homeDotLayout(box.w, box.h, n, box.homeDot, peers)
         : dotLayout(box.w, box.h, n, maxDot, dayGap)
       : null;
   const start = layout?.start ?? 0;
@@ -91,9 +98,18 @@ export function DotChart({ values, highlight, label, valueText, ariaLabel, step 
   // Stacks sit on the plot's bottom edge, so a line over `refRows` rows sits half a gap above that row's top.
   const refRows = layout && reference ? dotReference(values.slice(start), rows, reference.value) : null;
   const refBottom = layout && refRows !== null ? refRows * (layout.size + layout.gap) - layout.gap / 2 : null;
-  // A line this high has its 21 px label over the plot's top edge, where the scale's top label is.
-  const refHigh = !!scale?.top && refBottom !== null && refBottom + 21 > box.h;
+  // A line this high has its label under it: over it, it would crowd the scale's top label or leave the plot.
+  const refBelow = refBottom !== null && refBottom + REF_LABEL.gap + REF_LABEL.height + REF_LABEL.clear > box.h;
   const hiIndex = highlight === undefined ? last : highlight;
+
+  // The label goes where it covers the fewest dots. Measured after render, since that depends on its own width.
+  useLayoutEffect(() => {
+    const el = refLabelRef.current;
+    if (!el || !layout || refBottom === null) return;
+    const bottom = refBottom + (refBelow ? -REF_LABEL.gap - REF_LABEL.height : REF_LABEL.gap);
+    el.style.left = `${Math.round(refLabelLeft(box.w, layout, fill, el.offsetWidth, [bottom, bottom + REF_LABEL.height], (hiIndex ?? -1) - start))}px`;
+  }, [reference?.label, refBottom, refBelow, fill, box, hiIndex, start, layout?.size]);
+
   const empty = !values.some((v) => v > 0);
   const text = (i: number) => (valueText ? valueText(i) : defaultText(values[i]));
   const clampIndex = (i: number) => Math.max(start, Math.min(last, i));
@@ -201,7 +217,9 @@ export function DotChart({ values, highlight, label, valueText, ariaLabel, step 
         </div>
         {reference && refBottom !== null && (
           <div className="dotchart__ref" style={{ bottom: `${refBottom}px` }} aria-hidden="true">
-            <span className="dotchart__ref-label" style={refHigh ? { left: `calc(${scale!.top!.length}ch + 12px)` } : undefined}>{reference.label}</span>
+            <span ref={refLabelRef} className={`dotchart__ref-label num ${refBelow ? "is-below" : ""}`}>
+              {reference.label}
+            </span>
           </div>
         )}
         {empty && emptyText && (
