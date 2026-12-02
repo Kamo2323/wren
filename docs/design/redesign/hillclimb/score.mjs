@@ -93,6 +93,6 @@ const md = [
   `Every criterion at 9.5 or higher: ${allAtTarget ? "yes, the pass stops" : "no"}.`,
   "",
 ].join("\n");
-writeFileSync(join(runDir, "scores.md"), md);
+writeFileSync(join(runDir, "summary.md"), md);
 console.log(md);
 console.log(`VERDICT ${verdict} avg=${avg.toFixed(2)} target=${allAtTarget ? "met" : "not-met"} seats=${answered.length}`);
