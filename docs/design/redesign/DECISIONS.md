@@ -81,3 +81,17 @@ Maximilian picked these in the review bar:
 **Everything is locked in (2026-12-02).** SPEC §11 is rewritten to match, and the decision is
 recorded in `docs/adr/0001-dark-first-c2-design.md`. Next: build every main-window page in C2
 (scope in §7 of the main decisions above), then run Maximilian's council hill climb on it.
+
+### Home as finished (Maximilian, 2026-12-02, after pass 1)
+
+Maximilian: "I'm happy with how it looks". Home as it stands after pass 1 round 6 is the finished Home, and
+the other pages are matched to it. Where it differs from the C2 mock-up, the app is right:
+
+- Meeting status ("Enhanced notes ready") is plain quiet text, not a lavender pill.
+- The dither band's glow sits higher and leans in from the right, at the same peak strength.
+- App icons are grey. The Wren tile has no glow.
+- The Words per day dots are small true circles in separate day columns, with a faint grid of unlit dots.
+- The time saved sparkline has 30 bars, one per day.
+- The stats row has a divider between the lead and the three small stats.
+- The top panel is shorter, and the hotkey pill moved to fit.
+- Home shows the 6 latest dictations.

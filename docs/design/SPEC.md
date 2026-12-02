@@ -291,8 +291,8 @@ the original Ollama version is gone.
 
 ### Main window (1200×800 default, min 960×640; close hides to tray)
 - Look: **direction C2** (decided 2026-12-02, `../adr/0001-dark-first-c2-design.md`). The reference is
-  the mock-up `redesign/directions/c2/home.html` with stats row D. The full decision list is
-  `redesign/DECISIONS.md`, and the words are in `../../GLOSSARY.md`. This replaces the earlier
+  the finished Home in the app (approved 2026-12-02), with stats row D. Where it differs from the C2 mock-up,
+  the app is right. The full decision list is `redesign/DECISIONS.md`, and the words are in `../../GLOSSARY.md`. This replaces the earlier
   "Glaido layout + Willow light theme" look.
   - **Themes.** Dark is the default and is near-black with purple-tinted panels. Light is built from the same
     colour list. Neither is an inversion of the other. A small Dark / Light switch is always on screen.
