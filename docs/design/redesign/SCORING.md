@@ -22,7 +22,7 @@ the parts named in its note. Judge Wren against these notes, not against the who
 ## Gates (pass or fail)
 
 Each judge marks every gate pass or fail, with one line saying where they looked. A gate fails when
-most of the judges who answered say fail. Any failed gate fails the round, whatever the scores.
+most of the judges who answered say fail.
 
 | Gate | Passes when |
 |---|---|

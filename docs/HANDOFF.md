@@ -10,14 +10,18 @@
   against the references and SCORING.md like every other page.
 - **Council seats.** All three answered a test task on 2026-12-02: Claude Opus 5.5, GPT 6.2 Sol and
   Gemini 4 Neon at xhigh.
-- **My additions, pending his OK** (in HILLCLIMB.md):
-  - round caps of 6 rounds in pass 1 and 8 in pass 2
-  - a plateau stop after 3 rounds with no new best
-  - no new round after 06:00
-  - up to 3 changes per round in pass 1, and up to 2 per page in pass 2
-  - Home frozen in pass 2
-  - a failed gate reverts the round
-  - rounds compare with the last kept round
+- **My additions.** Maximilian removed all of them except one: after a revert, rounds compare with the
+  last kept round. Gone are the round caps, the plateau stop, the 06:00 cut-off, the per-round change limits,
+  Home frozen in pass 2, and "a failed gate reverts the round". The only stop rule left is every criterion
+  at 9.5.
+- **Council check.** HILLCLIMB.md was lined up with the tstack council skill:
+  - known issues on ticket 15's Windows list get fixed before the baseline
+  - models are resolved with `orchestrator_capabilities` at the start of each run
+  - the judges' brief makes the review read-only
+  - nothing in the repo is edited while a judge runs, and answers are checked as they arrive
+  - `summary.md` records findings, disagreements and the next changes
+  - a failed seat just runs without it, and an unreadable answer counts as "no score"
+  - the council review table goes in MORNING.md and the final reply
 - **Not done.** The build (tickets 01 to 15) and the hill climb itself.
 - **Next step.** Maximilian reviews SCORING.md and HILLCLIMB.md. Then start the build at ticket 01.
 

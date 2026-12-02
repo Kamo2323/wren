@@ -15,6 +15,8 @@ questions in the morning report.
 - The work stays on the build branch, which is `design/home-directions` unless the build moved to
   another branch. Commit only on that branch. Never push, merge or open a PR.
 - If a precondition fails, don't start. Write the reason in the morning report.
+- Fix the known issues on ticket 15's Windows list and run the checks before the pass 1 baseline. The
+  council skill wants known issues fixed before an audit, not left for the judges to find.
 
 ## Files
 
@@ -26,7 +28,7 @@ Everything lives in `docs/design/redesign/hillclimb/`:
 | `runs/pass<P>/r<NN>/shots/` | Raw screenshots for the round | No (git-ignored) |
 | `runs/pass<P>/r<NN>/sheet-*.png` | The round's contact sheets | Yes |
 | `runs/pass<P>/r<NN>/scores/<seat>.json` | Each judge's raw answer | Yes |
-| `runs/pass<P>/r<NN>/summary.md` | Gate results, criterion scores, the round average and the kept/reverted outcome | Yes |
+| `runs/pass<P>/r<NN>/summary.md` | Gate results, criterion scores, the round average, the kept/reverted outcome, and council's summary: the useful findings, where the judges disagreed, and the changes picked for the next round | Yes |
 | `MORNING.md` | The morning report | Yes |
 
 Judge packets are built outside the repo, in `%TEMP%\wren-hillclimb\pass<P>-r<NN>\`.
@@ -38,20 +40,19 @@ Judge packets are built outside the repo, in `%TEMP%\wren-hillclimb\pass<P>-r<NN
 - **Judged.** Home in four shots: dark and light, each at 1200×800 and at 960×640.
 - **Rules.** Judges score Home against the references and `SCORING.md`, the same way as every other
   page. They never see the C2 mock-up. G5 (Home layout) applies.
-- **Changes.** Each round makes up to 3 changes. One Opus 5.5 subagent at extra-high effort builds them.
+- **Changes.** One Opus 5.5 subagent at extra-high effort builds each round's changes.
 
 ### Pass 2: all pages, judged on how well they match Home
 
-- **Starts from** the last kept state of pass 1. Home stays frozen in pass 2.
+- **Starts from** the last kept state of pass 1.
 - **Judged.** Each other page in its dark 1200×800 shot: Meetings, the open meeting on the Notes,
   Transcript and Enhanced tabs, History, Dictionary, Stats, Settings and Setup.
 - **Contact sheets.** Judges also get one light contact sheet and one 960×640 contact sheet, each covering
   every page including Home. C6 (light theme) and C7 (small window) are scored from those sheets.
 - **Match reference.** The finished Home's dark 1200×800 shot. C8 scores how well each page matches it.
-- **Changes.** Up to 2 changes per page per round. One subagent per page runs in parallel, under the same
-  rules as build tickets 06 to 12: each edits only its own page's files.
-  - When two or more pages need the same fix to a shared part, one shared-parts subagent makes that fix first.
-  - A shared-parts fix that changes Home's look is not allowed in pass 2.
+- **Changes.** One subagent per page runs in parallel, under the same rules as build tickets 06 to 12:
+  each edits only its own page's files. When two or more pages need the same fix to a shared part, one
+  shared-parts subagent makes that fix first.
 
 ## One round
 
@@ -74,11 +75,14 @@ Round 0 of each pass is the baseline: shoot and judge with no changes. Every lat
 
    The packet must never hold code, chat history, earlier scores, earlier shots, the mock-ups or
    `HILLCLIMB.md`.
-6. **Judge** with the council (below).
+6. **Judge** with the council (below). Don't edit any file in the repo while a judge is still running.
+   Don't wait idle either. As each judge's answer arrives, check its findings against the screenshots and
+   the code, and start planning the next round's changes.
 7. **Decide.** Compare the round average with the last kept round, which is the state this round built on.
    - Lower: revert the round with `git revert`, never a reset. The result is "reverted".
    - Equal or higher: keep it.
-   - Any failed gate: revert, whatever the score.
+
+   Gate results are recorded in `summary.md` and the morning report.
 8. **Log** one row in `decisions.tsv`, then write `summary.md`.
 9. **Check the stop rules.**
 
@@ -86,6 +90,11 @@ Round 0 of each pass is the baseline: shoot and judge with no changes. Every lat
 
 Run tstack's `/tstack:council` skill, regular tier. Where it differs from this file, this file wins.
 For example, council's "until all delegates are satisfied" is replaced by the stop rules here.
+
+Council's "round" means one full review, the same as a round here. "Pass" here means pass 1 (Home) or
+pass 2 (all pages), each made of many rounds.
+
+At the start of each run, resolve the three models with `orchestrator_capabilities`.
 
 | Seat | Provider | Model | Setting |
 |---|---|---|---|
@@ -95,12 +104,11 @@ For example, council's "until all delegates are satisfied" is replaced by the st
 
 - **Fresh judges every round.** Each seat is a new `delegate_task` with role `review`, so it has no
   history and has never seen earlier scores. All three start in parallel.
-- **A seat that fails.** If a seat errors or hasn't answered after 30 minutes, cancel it and start it once
-  more. If it fails again, score the round with the seats that answered. Say so in `summary.md`, the log
-  row and the morning report. Never substitute another model. If no seat answers, stop the hill climb and
-  report it.
-- **Bad answers.** If an answer has no scores or can't be parsed, start one new delegate for that seat. If
-  that fails too, record that seat as "no score" for the round.
+- **A seat that's unavailable.** If a seat can't be started, errors or ends without an answer, score the
+  round with the seats that answered. Say so in `summary.md`, the log row and the morning report. Never
+  substitute another model. If no seat answers, report it.
+- **No score.** If an answer has no scores or can't be read, record that seat as "no score" for the round.
+  Never invent a score.
 - **One known limit.** Delegates run in the repo's checkout, so isolation depends on the brief. The brief
   forbids reading anything outside the packet.
 
@@ -109,7 +117,7 @@ For example, council's "until all delegates are satisfied" is replaced by the st
 ```
 You are judging screenshots of a desktop app called Wren. Work only from the files in this folder.
 Don't open, list or search any other path, don't run git, and don't run commands other than reading
-these files and viewing these images.
+these files and viewing these images. Don't create, change or delete any file. This is a read-only review.
 
 Read SCORING.md and DECISIONS.md, then look at every image. The references and their notes are in
 SCORING.md. Score <PAGES> on every gate and criterion in SCORING.md. <PASS NOTE>
@@ -130,16 +138,9 @@ Give at most 3 fixes per page, the ones that would raise the score most. Every s
 
 ## Stop rules
 
-A pass stops at the first of these:
+A pass stops when every criterion scores 9.5 or higher. In pass 2, that must be true on every page.
 
-1. Every criterion scores 9.5 or higher. In pass 2, that must be true on every page.
-2. The round cap is reached: 6 rounds after the baseline in pass 1, 8 in pass 2.
-3. Three rounds in a row without a new best average. That's a plateau.
-4. It's too late to start another round. No round starts after 06:00 local time. Pass 2 runs in whatever
-   time pass 1 leaves.
-5. No council seat answers.
-
-When pass 1 stops, pass 2 starts, unless rule 4 or 5 stopped it. When pass 2 stops, write the morning report.
+When pass 1 stops, pass 2 starts. When pass 2 stops, write the morning report.
 
 ## Decision log
 
@@ -162,6 +163,9 @@ When pass 1 stops, pass 2 starts, unless rule 4 or 5 stopped it. When pass 2 sto
 - **Before and after.** For each pass, contact sheets of the baseline and of the final kept round, side by side.
 - **Scores.** A table per round, with each seat's scores per criterion (per page in pass 2), the round
   average, and gate results.
+- **Council review table.** In the council skill's format: one row per seat (Claude Opus, GPT Sol,
+  Gemini 4 Neon), one column per round, and each seat's round average out of 10, with "no score" where
+  a seat didn't score. There is no PR, so the same table also goes in the final reply.
 - **Kept and reverted.** Every round with its change, its outcome and why.
 - **Where it stopped and why.** Which stop rule ended each pass.
 - **Seats.** Any council seat that failed, and in which rounds.
