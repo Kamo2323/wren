@@ -18,7 +18,7 @@ import { engineLine, engineWords, navCountLabel } from "../src/lib/sidebar.ts";
 import { dotFill, dotLayout, dotReference, homeDotLayout, sparkFit, sparkHeights } from "../src/lib/dots.ts";
 import { ditherField, ditherPixels, homeGlow, meetingGlow, setupGlow } from "../src/lib/dither.ts";
 import { GALLERY_SECTIONS, galleryPage } from "../src/lib/gallery.ts";
-import { daySummary, historyDays, rowsOnDay } from "../src/lib/history.ts";
+import { daySummary, historyDays, historySpan, rowsOnDay } from "../src/lib/history.ts";
 import { currentSection, engineSpecs } from "../src/lib/settingsPage.ts";
 import { LOAD_IN, LOAD_IN_BAND, LOAD_IN_COUNT, LOAD_IN_MAX_MS, bandLevel, countProgress, createLoadInGate } from "../src/lib/loadIn.ts";
 import { MAC_LIGHTS, starfieldStars } from "../src/lib/starfield.ts";
@@ -1544,6 +1544,13 @@ test("history: a day's note counts its dictations and words, or its matches whil
   assert.equal(daySummary([hRow("big", "2026-12-02T08:00:00Z", 1234)], false), "1 dictation · 1,234 words");
   assert.equal(daySummary([H_ROWS[0]], true), "1 match");
   assert.equal(daySummary(H_ROWS, true), "5 matches");
+});
+test("history: the header total says which time it covers: the kept days, or the picked day", () => {
+  assert.equal(historySpan("all", "3 days"), "in 3 days");
+  assert.equal(historySpan("all", "1 hour"), "in 1 hour");
+  assert.equal(historySpan("Today", "3 days"), "today");
+  assert.equal(historySpan("Yesterday", "3 days"), "yesterday");
+  assert.equal(historySpan("Mon 30 Nov", "3 days"), "on Mon 30 Nov");
 });
 
 // ---------- Settings (ticket 11): the speech engine's facts and the section index ----------

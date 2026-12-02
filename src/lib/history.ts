@@ -27,6 +27,13 @@ export function rowsOnDay(rows: readonly TranscriptionRow[], day: string, now: n
   return rows.filter((r) => dayLabel(r.createdAtUtc, ref) === day);
 }
 
+/** The time History's header total covers: "in 3 days", or the picked day's "today" or "on Mon 30 Nov".
+ *  `kept` is the retention window from retentionLabel. */
+export function historySpan(day: string, kept: string): string {
+  if (day === ALL_DAYS) return `in ${kept}`;
+  return day === "Today" || day === "Yesterday" ? day.toLowerCase() : `on ${day}`;
+}
+
 /** A day panel's note: "5 dictations · 147 words", or "2 matches" while searching. */
 export function daySummary(rows: readonly TranscriptionRow[], searching: boolean): string {
   if (searching) return plural(rows.length, "match", "matches");
