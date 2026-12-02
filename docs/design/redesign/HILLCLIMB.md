@@ -58,9 +58,8 @@ Judge packets are built outside the repo, in `%TEMP%\wren-hillclimb\pass<P>-r<NN
 
 Round 0 of each pass is the baseline: shoot and judge with no changes. Every later round goes like this:
 
-1. **Pick changes.** Use the previous round's judge fixes. Take the ones most judges agree on and the ones
-   that raise the lowest criterion. Keep scope small: only visual changes, nothing that breaks a locked
-   decision or an existing behaviour.
+1. **Make the changes.** Follow the council skill: if you agree with the judges' recommendations, make the
+   changes. Fight to keep scope limited. Nothing may break a locked decision or an existing behaviour.
 2. **Build.** Run `npm run build`, plus `cargo test` if any Rust changed. If either fails, fix it once
    inside the round. If it still fails, revert the round's changes and log the failure.
 3. **Commit** on the branch, as `hillclimb(p<P>r<NN>): <what changed>`.
@@ -88,8 +87,9 @@ Round 0 of each pass is the baseline: shoot and judge with no changes. Every lat
 
 ## Council
 
-Run tstack's `/tstack:council` skill, regular tier. Where it differs from this file, this file wins.
-For example, council's "until all delegates are satisfied" is replaced by the stop rules here.
+Run tstack's `/tstack:council` skill, regular tier, and follow it. Where Maximilian's own rules in this
+file differ from it, his rules win. For example, council's "until all delegates are satisfied" is
+replaced by his stop rule.
 
 Council's "round" means one full review, the same as a round here. "Pass" here means pass 1 (Home) or
 pass 2 (all pages), each made of many rounds.
@@ -128,8 +128,7 @@ Reply with only this JSON:
   "scores": { "<page>": { "C1": {"score": 0-10, "why": "..."}, ... "C8": {...} } },
   "fixes": { "<page>": [ {"criterion": "C2", "change": "one concrete visual change", "where": "..."} ] }
 }
-Give at most 3 fixes per page, the ones that would raise the score most. Every score below 9.5 needs a
-"why" naming the specific shortfall and where it is.
+Every score below 9.5 needs a "why" naming the specific shortfall and where it is.
 ```
 
 - **`<PASS NOTE>` in pass 1:** "This is Home. G5 applies."
