@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en" data-direction="C2" data-direction-name="Purple" data-review-switches="starfield,dither,tiles" data-theme="dark">
+<html lang="en" data-direction="C2" data-direction-name="Purple" data-review-switches="starfield,dither,tiles,stats"data-theme="dark">
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
@@ -87,7 +87,7 @@
 
         <div class="page-scroll" data-scroll>
           <div class="page">
-            <!-- Top panel: greeting on a dithered band, stat tiles underneath -->
+            <!-- Top panel: greeting on a dithered band, the stats row underneath (versions A to D) -->
             <section class="panel hero la" aria-labelledby="greeting">
               <div class="hero__band">
                 <canvas class="hero__dither" data-dither aria-hidden="true"></canvas>
@@ -99,7 +99,7 @@
                 </div>
                 <div class="hotkey" data-hotkey></div>
               </div>
-              <div class="stats" data-stats></div>
+              <div class="stats" aria-label="Your stats" role="group"></div>
             </section>
 
             <div class="row-2">

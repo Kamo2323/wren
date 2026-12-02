@@ -1,11 +1,12 @@
 /* Wren Home, direction C2: C (Dither) in A's purple.
    Purple-black panels with large radii, one ordered-dither band on the top panel, lavender
    accent, soft lavender for secondary states, pill chips, A's starfield behind the logo, A's
-   round-dot chart and (by default) A's tile sparklines. Instrument Sans throughout. */
+   round-dot chart and (by default) A's tile sparklines. Inter throughout (locked in 2026-12-02).
+   The stats row under the greeting comes in four versions, A to D (review bar "Stats row"). */
 
 :root {
-  --font-display: "Instrument Sans", system-ui, sans-serif;
-  --font-body: "Instrument Sans", system-ui, sans-serif;
+  --font-display: "Inter", system-ui, sans-serif;
+  --font-body: "Inter", system-ui, sans-serif;
 
   --r-window: 10px;
   --r-panel: 20px;
@@ -382,7 +383,8 @@ html[data-os="windows"] .sky {
   stroke: var(--star);
   fill: none;
 }
-html[data-starfield="off"] .sky {
+/* Off unless the review bar says "on" (its default is off; off when the attribute is missing). */
+html:not([data-starfield="on"]) .sky {
   display: none;
 }
 .brand {
@@ -894,6 +896,242 @@ html[data-tiles="c"] .tile__viz--a {
   display: none;
 }
 
+/* ---------- Stats row versions (review bar "Stats row"; home.js renders one at a time) ----------
+   A: the tiles above, unchanged. B, C and D below. The Tiles switch only applies to A. */
+
+/* B: trimmed tiles. Same columns and dividers; label, number with unit, one context line. */
+.tile--b .tile__value {
+  margin-top: 8px;
+}
+.tile--b .tile__ctx {
+  margin-top: 8px;
+}
+
+/* C: one line. Number plus a short label per stat, thin dividers, about half A's height.
+   The detail (context line, speed change, sparkline) sits in a hover / focus label. */
+.stats--c {
+  padding: 9px 0;
+}
+.sline__cell {
+  position: relative;
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  padding: 0 12px;
+}
+.sline__cell + .sline__cell::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 50%;
+  width: 1px;
+  height: 18px;
+  margin-top: -9px;
+  background: var(--line);
+}
+.sline__item {
+  position: relative;
+  display: inline-flex;
+  max-width: 100%;
+  padding: 7px 8px;
+  border-radius: 10px;
+  white-space: nowrap;
+  cursor: default;
+  transition: background-color 120ms ease;
+}
+.sline__item:hover {
+  background: var(--hover);
+}
+.sline__text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  line-height: 22px;
+}
+.sline__n {
+  font-family: var(--font-display);
+  font-size: 18px;
+  font-weight: 500;
+  letter-spacing: -0.012em;
+  color: var(--text-1);
+  font-variant-numeric: tabular-nums;
+}
+.sline__w {
+  font-size: 13.5px;
+  color: var(--text-2);
+}
+/* The hover / focus label: the chart's dark label style, in both themes. Opens upward, inside the
+   top panel; the last one is right-aligned so it never runs past the panel edge. */
+.stip {
+  --spark: rgba(226, 220, 255, 0.32);
+  --dot-off: rgba(214, 204, 255, 0.14);
+  --accent-graph: #9b8afb;
+  position: absolute;
+  left: 0;
+  bottom: calc(100% + 6px);
+  z-index: 4;
+  display: flex;
+  align-items: flex-end;
+  gap: 16px;
+  padding: 8px 11px 9px;
+  border-radius: 10px;
+  background: var(--tip-bg);
+  box-shadow:
+    inset 0 0 0 1px var(--tip-line),
+    0 6px 18px rgba(0, 0, 0, 0.28);
+  color: var(--tip-text);
+  font-size: 12px;
+  line-height: 1.35;
+  white-space: nowrap;
+  pointer-events: none;
+  opacity: 0;
+  visibility: hidden;
+  transform: translateY(3px);
+  transition:
+    opacity 120ms ease,
+    transform 120ms ease,
+    visibility 0s linear 120ms;
+}
+.sline__item:hover .stip,
+.sline__item:focus-visible .stip {
+  opacity: 1;
+  visibility: visible;
+  transform: none;
+  transition-delay: 0s;
+}
+.sline__cell:last-child .stip {
+  left: auto;
+  right: 0;
+}
+.stip__text {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+.stip__text b {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.stip__text span {
+  color: var(--tip-text-2);
+}
+.stip__text .stip__soft {
+  color: #c2b8f0; /* the soft lavender, on the dark label in both themes */
+  font-variant-numeric: tabular-nums;
+}
+.stip__viz {
+  flex: none;
+  display: flex;
+  align-items: flex-end;
+  height: 24px;
+  margin-bottom: 1px;
+}
+
+/* D: lead stat. One band: time saved as the one large number, its label and context line beside it,
+   A's sparkline (a size up) after; speed, day streak and busiest hour as small, quiet label / value
+   pairs to the right, behind one divider. Shorter than A, taller than C. */
+.stats--d {
+  grid-template-columns: auto minmax(0, 1fr);
+}
+.lead {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  padding: 19px 26px 19px 20px;
+}
+.lead__value {
+  font-family: var(--font-display);
+  font-size: 38px;
+  line-height: 1;
+  font-weight: 500;
+  letter-spacing: -0.026em;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  color: var(--text-1);
+}
+.lead__unit {
+  font-size: 18px;
+  font-weight: 500;
+  letter-spacing: 0;
+  color: var(--text-3);
+  margin-left: 2px;
+}
+.lead__unit + .lead__gap {
+  margin-left: 7px;
+}
+.lead__text {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  margin-left: 16px;
+  white-space: nowrap;
+}
+.lead__label {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--text-1);
+}
+.lead__ctx {
+  font-size: 12.5px;
+  color: var(--text-2);
+}
+.lead__viz {
+  flex: none;
+  display: flex;
+  align-items: flex-end;
+  margin-left: 22px;
+}
+.lead__viz .spark {
+  height: 28px;
+}
+.lead__viz .spark i {
+  width: 3px;
+}
+.minor {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  align-items: center;
+  padding-left: 6px;
+}
+.minor::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 16px;
+  bottom: 16px;
+  width: 1px;
+  background: var(--line);
+}
+.minor__item {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+  padding: 0 20px;
+}
+.minor dt {
+  font-size: 12.5px;
+  color: var(--text-2);
+  white-space: nowrap;
+}
+.minor dd {
+  font-family: var(--font-display);
+  font-size: 17px;
+  line-height: 1.2;
+  font-weight: 500;
+  letter-spacing: -0.01em;
+  color: var(--text-1);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.minor__unit {
+  font-size: 13px;
+  letter-spacing: 0;
+  color: var(--text-3);
+  margin-left: 3px;
+}
+
 /* ---------- Row 2: chart + meetings ---------- */
 
 .row-2 {
@@ -1252,7 +1490,7 @@ html[data-tiles="c"] .tile__viz--a {
 html.c-preload .la,
 html.c-preload .sky,
 html.c-preload .nav-item,
-html.c-preload .tile,
+html.c-preload .stats .stat-in,
 html.c-preload .meet-list li,
 html.c-preload .dict-list li {
   opacity: 0;
@@ -1263,6 +1501,8 @@ html.c-preload .dict-list li {
   .page-head,
   .dict__copy,
   .chart__tip,
+  .sline__item,
+  .stip,
   .dot {
     transition: none;
   }
@@ -1315,5 +1555,36 @@ html.c-preload .dict-list li {
   }
   .tile__delta {
     display: none;
+  }
+  /* Stats row C and D */
+  .sline__cell {
+    padding: 0 8px;
+  }
+  .sline__n {
+    font-size: 17px;
+  }
+  .sline__w {
+    font-size: 13px;
+  }
+  .lead {
+    padding: 17px 18px 17px 16px;
+  }
+  .lead__value {
+    font-size: 32px;
+  }
+  .lead__unit {
+    font-size: 15px;
+  }
+  .lead__text {
+    margin-left: 12px;
+  }
+  .lead__viz {
+    margin-left: 14px;
+  }
+  .minor__item {
+    padding: 0 14px;
+  }
+  .minor dd {
+    font-size: 16px;
   }
 }

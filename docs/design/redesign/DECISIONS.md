@@ -64,3 +64,15 @@ Settled in the second grilling round, built as **direction C2** (`directions/c2/
 5. **Starfield.** A's patch at the top left, on by default. Review bar switch only for now. If he
    wants the choice in the app, it becomes a real setting later.
 6. **Font.** Instrument Sans stays the default.
+
+### Locked in after reviewing C2 (2026-12-02)
+
+Maximilian picked these in the review bar:
+
+- **Direction.** C2, dark theme.
+- **Font.** Inter for headings and for body text. This closes the open font question. Instrument Sans is dropped.
+- **Tiles.** A's style: thin bar sparklines, and round dots for the streak.
+- **Dither band.** On.
+- **Starfield.** Off in the mock-up. In the real app it is a setting in Wren, off by default, so you can turn it on.
+- **Stats row.** He finds the four stat tiles under the greeting "a bit too bloated". C2 gets four
+  stats-row versions to switch between in the review bar, with A being today's version. He picks one.

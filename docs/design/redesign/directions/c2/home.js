@@ -1,6 +1,7 @@
 // Wren Home, direction C2: direction C (Dither) in A's purple, with A's starfield, A's round-dot
 // chart and A's tile sparklines (the review bar can flip the tiles back to C's strips). Renders the
-// shared WREN_DATA, draws the ordered-dither band, and plays the load-in.
+// shared WREN_DATA, draws the ordered-dither band, and plays the load-in. The stats row comes in
+// four versions (A to D) that the review bar switches between live.
 (() => {
   const D = window.WREN_DATA;
   const html = document.documentElement;
@@ -250,10 +251,19 @@
       vizALabel: "Dictations by hour, 6 am to 11 pm",
     },
   ];
-  $("[data-stats]").innerHTML = tiles
-    .map(
-      (t) => `
-      <div class="tile">
+  // ---------- Stats row: four versions, switched live by the review bar (html[data-stats]) ----------
+  // Every stagger unit carries .stat-in (hidden before the load-in, faded in by statsIn()).
+  // Count-up targets keep the same data-count names in every version, so setCounts() finds them.
+  const statsEl = $(".stats"); // not [data-stats]: the review bar sets html[data-stats]
+  const STATS_VERSIONS = ["a", "b", "c", "d"];
+  const statsVersion = () => (STATS_VERSIONS.includes(html.dataset.stats) ? html.dataset.stats : "a");
+  const STATS_RENDER = {
+    // A: today's tiles, unchanged (icon, label, speed chip, number, sparkline or dots, context line).
+    a: () =>
+      tiles
+        .map(
+          (t) => `
+      <div class="tile stat-in">
         <div class="tile__label">${icon(t.icon)}<span>${t.label}</span>${
           t.delta ? `<span class="tile__delta" title="${esc(t.delta)}">${esc(t.delta.split(" vs ")[0])}</span>` : ""
         }</div>
@@ -264,8 +274,96 @@
         </div>
         <div class="tile__ctx">${esc(t.ctx)}</div>
       </div>`,
-    )
-    .join("");
+        )
+        .join(""),
+
+    // B: trimmed tiles. Same columns and dividers; label, number with unit, one context line.
+    b: () =>
+      tiles
+        .map(
+          (t) => `
+      <div class="tile tile--b stat-in">
+        <div class="tile__label">${t.label}</div>
+        <div class="tile__value">${t.value}</div>
+        <div class="tile__ctx">${esc(t.ctx)}</div>
+      </div>`,
+        )
+        .join(""),
+
+    // C: one line. Number plus a short label; the detail sits in a hover / focus label.
+    c: () => {
+      const n = (v, k) => `<span class="sline__n"${k ? ` data-count="${k}"` : ""}>${v}</span>`;
+      const w = (s) => `<span class="sline__w">${s}</span>`;
+      const items = [
+        {
+          text: `${n(S.timeSaved.hours, "h")}${w("h")} ${n(S.timeSaved.minutes, "m")}${w("m saved")}`,
+          tip: [S.timeSaved.thisWeek],
+          viz: tiles[0].vizA,
+          vizLabel: tiles[0].vizALabel,
+        },
+        {
+          text: `${n(S.speed.wpm, "wpm")}${w(" wpm")}`,
+          tip: [S.speed.context],
+          soft: S.speed.deltaVsLastWeek,
+          viz: tiles[1].vizA,
+          vizLabel: tiles[1].vizALabel,
+        },
+        {
+          text: `${n(S.streak.days, "streak")}${w("-day streak")}`,
+          tip: [S.streak.context],
+          viz: streakDots,
+          vizLabel: tiles[2].vizALabel,
+        },
+        {
+          text: `${w("Busiest at ")}${n(hourNum)}${w(" " + hourUnit)}`,
+          tip: [S.busiestHour.context],
+          viz: tiles[3].vizA,
+          vizLabel: tiles[3].vizALabel,
+        },
+      ];
+      return items
+        .map(
+          (it, i) => `
+      <div class="sline__cell">
+        <div class="sline__item stat-in" tabindex="0" aria-describedby="stip-${i}">
+          <span class="sline__text">${it.text}</span>
+          <div class="stip" id="stip-${i}" role="tooltip">
+            <div class="stip__text">
+              <b>${esc(it.tip[0])}</b>
+              ${it.soft ? `<span class="stip__soft">${esc(it.soft)}</span>` : ""}
+              <span>${esc(it.vizLabel)}</span>
+            </div>
+            <span class="stip__viz" aria-hidden="true">${it.viz}</span>
+          </div>
+        </div>
+      </div>`,
+        )
+        .join("");
+    },
+
+    // D: lead stat. Time saved as one large number with its label and context line beside it and
+    // A's sparkline after; the other three as small, quiet label / value pairs to the right.
+    d: () => `
+      <div class="lead stat-in">
+        <div class="lead__value"><span data-count="h">${S.timeSaved.hours}</span><span class="lead__unit">h</span><span class="lead__gap" data-count="m">${S.timeSaved.minutes}</span><span class="lead__unit">m</span></div>
+        <div class="lead__text">
+          <span class="lead__label">Time saved</span>
+          <span class="lead__ctx">${esc(S.timeSaved.thisWeek)}</span>
+        </div>
+        <span class="lead__viz" role="img" aria-label="${esc(tiles[0].vizALabel)}">${bars(D.minutesSaved30.slice(-14))}</span>
+      </div>
+      <dl class="minor">
+        <div class="minor__item stat-in"><dt>Speed</dt><dd><span data-count="wpm">${S.speed.wpm}</span><span class="minor__unit">wpm</span></dd></div>
+        <div class="minor__item stat-in"><dt>Day streak</dt><dd><span data-count="streak">${S.streak.days}</span><span class="minor__unit">days</span></dd></div>
+        <div class="minor__item stat-in"><dt>Busiest hour</dt><dd><span>${hourNum}</span><span class="minor__unit">${hourUnit}</span></dd></div>
+      </dl>`,
+  };
+  function renderStats() {
+    const v = statsVersion();
+    statsEl.className = `stats stats--${v}`;
+    statsEl.innerHTML = STATS_RENDER[v]();
+  }
+  renderStats();
 
   // ---------- Count-ups ----------
   const COUNTS = {
@@ -275,7 +373,8 @@
     streak: S.streak.days,
     total: S.totalWords30,
   };
-  function setCounts(p) {
+  // Stats row numbers only (the stats row's own count-up when the review bar switches version).
+  function setStatCounts(p) {
     const e = easeOut(p);
     const mins = Math.round(COUNTS.m * e);
     const h = $('[data-count="h"]');
@@ -286,7 +385,10 @@
       const el = $(`[data-count="${k}"]`);
       if (el) el.textContent = Math.round(COUNTS[k] * e);
     }
-    $("[data-total]").textContent = fmt(COUNTS.total * e);
+  }
+  function setCounts(p) {
+    setStatCounts(p);
+    $("[data-total]").textContent = fmt(COUNTS.total * easeOut(p));
   }
   setCounts(1);
 
@@ -662,6 +764,69 @@
     anims.forEach((a) => a.cancel());
     anims = [];
     cancelAnimationFrame(raf);
+    cancelAnimationFrame(statsRaf);
+  }
+  // Stats row load-in from `base` ms: units fade up in turn, then sparklines grow and streak dots
+  // pop (A's tiles, D's lead), or C's strips fill when the Tiles switch is on "C strips" (A only).
+  // Sparklines inside C's hover labels are skipped: they stay hidden until hovered.
+  function statsIn(base) {
+    $$(".stats .stat-in").forEach((el, i) => fade(el, base + i * 50, 380, "translateY(4px)"));
+    if (statsVersion() === "a" && html.dataset.tiles === "c") {
+      $$(".tile__viz--c rect:not(.viz-off)").forEach((el) =>
+        anims.push(
+          el.animate([{ opacity: 0 }, { opacity: 1 }], {
+            duration: 160,
+            delay: base + 170 + +el.dataset.c * 16 + +el.dataset.r * 22,
+            easing: "linear",
+            fill: "backwards",
+          }),
+        ),
+      );
+      return;
+    }
+    $$(".stats .spark").forEach((sp) => {
+      if (sp.closest(".stip")) return;
+      $$("i", sp).forEach((el, i) =>
+        anims.push(
+          el.animate([{ transform: "scaleY(0)" }, { transform: "none" }], {
+            duration: 260,
+            delay: base + 180 + i * 14,
+            easing: EASE,
+            fill: "backwards",
+          }),
+        ),
+      );
+    });
+    $$(".stats .streak").forEach((st) => {
+      if (st.closest(".stip")) return;
+      $$("i.on", st).forEach((el, i) =>
+        anims.push(
+          el.animate([{ opacity: 0, transform: "scale(0.3)" }, { opacity: 1, transform: "none" }], {
+            duration: 180,
+            delay: base + 210 + i * 30,
+            easing: "ease-out",
+            fill: "backwards",
+          }),
+        ),
+      );
+    });
+  }
+  // A new stats-row version from the review bar: render it, then play just the stats row's part of
+  // the load-in (fade, sparklines, count-ups). Final state at once without motion.
+  let statsRaf = 0;
+  function switchStats() {
+    cancelAnimationFrame(statsRaf);
+    renderStats();
+    if (!animOK()) return setStatCounts(1);
+    statsIn(0);
+    const t0 = performance.now();
+    setStatCounts(0);
+    const step = (now) => {
+      const p = clamp01((now - t0 - 40) / 560);
+      setStatCounts(p);
+      if (p < 1) statsRaf = requestAnimationFrame(step);
+    };
+    statsRaf = requestAnimationFrame(step);
   }
   function finalState() {
     stopLoadIn();
@@ -682,48 +847,13 @@
     // Header + panels
     fade(head, 0, 360, "none");
     fade($(".hero"), 30, 480, "translateY(10px)");
-    $$(".tile").forEach((el, i) => fade(el, 150 + i * 50, 380, "translateY(4px)"));
     fade($(".chart"), 130, 480, "translateY(10px)");
     fade($(".meetings"), 190, 480, "translateY(10px)");
     $$(".meet-list li").forEach((el, i) => fade(el, 290 + i * 45, 360, "translateY(6px)"));
     fade($(".dictations"), 250, 480, "translateY(10px)");
     $$(".dict-list li").forEach((el, i) => fade(el, 350 + i * 40, 360, "translateY(6px)"));
-    // Tile sparklines or strips, whichever the review bar shows
-    if (html.dataset.tiles === "c") {
-      $$(".tile__viz--c rect:not(.viz-off)").forEach((el) =>
-        anims.push(
-          el.animate([{ opacity: 0 }, { opacity: 1 }], {
-            duration: 160,
-            delay: 320 + +el.dataset.c * 16 + +el.dataset.r * 22,
-            easing: "linear",
-            fill: "backwards",
-          }),
-        ),
-      );
-    } else {
-      $$(".tile").forEach((tile) => {
-        $$(".spark i", tile).forEach((el, i) =>
-          anims.push(
-            el.animate([{ transform: "scaleY(0)" }, { transform: "none" }], {
-              duration: 260,
-              delay: 330 + i * 14,
-              easing: EASE,
-              fill: "backwards",
-            }),
-          ),
-        );
-        $$(".streak i.on", tile).forEach((el, i) =>
-          anims.push(
-            el.animate([{ opacity: 0, transform: "scale(0.3)" }, { opacity: 1, transform: "none" }], {
-              duration: 180,
-              delay: 360 + i * 30,
-              easing: "ease-out",
-              fill: "backwards",
-            }),
-          ),
-        );
-      });
-    }
+    // Stats row, whichever version the review bar shows
+    statsIn(150);
     // Dot chart fills dot by dot, column by column, bottom to top
     chartDots.forEach((el) =>
       anims.push(
@@ -766,11 +896,14 @@
     playLoadIn();
   });
 
-  // Review bar switches (starfield, dither band, tile style). CSS shows or hides each piece from
-  // html[data-starfield|data-dither|data-tiles]; the starfield is redrawn when it comes back.
+  // Review bar switches (starfield, dither band, tile style, stats row). CSS shows or hides each
+  // piece from html[data-starfield|data-dither|data-tiles]; the starfield is redrawn when it comes
+  // back (it is off when the attribute is missing); a new stats-row version re-renders and plays its
+  // own short load-in.
   window.addEventListener("wren:review-change", (e) => {
     const { key, value } = e.detail || {};
     if (key === "starfield" && value === "on") drawSky();
+    if (key === "stats") switchStats();
     if (key === "dither" && value === "on") {
       buildField();
       paintDither();

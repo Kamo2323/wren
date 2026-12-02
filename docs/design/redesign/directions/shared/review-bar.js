@@ -62,11 +62,12 @@
   // Optional per-direction switches. A page opts in with
   // <html data-review-switches="starfield,dither,tiles">. Each sets html[data-<key>] and fires
   // window event "wren:review-change" (detail: { key, value }) when changed.
-  // URL parameters work too: ?starfield=off&dither=off&tiles=c
+  // URL parameters work too: ?starfield=off&dither=off&tiles=c&stats=b
   const SWITCHES = {
-    starfield: { label: "Starfield", values: [["on", "On"], ["off", "Off"]], def: "on" },
+    starfield: { label: "Starfield", values: [["on", "On"], ["off", "Off"]], def: "off" },
     dither: { label: "Dither band", values: [["on", "On"], ["off", "Off"]], def: "on" },
     tiles: { label: "Tiles", values: [["a", "A dots"], ["c", "C strips"]], def: "a" },
+    stats: { label: "Stats row", values: [["a", "A"], ["b", "B"], ["c", "C"], ["d", "D"]], def: "a" },
   };
   const switchKeys = (html.dataset.reviewSwitches || "")
     .split(",")

@@ -12,6 +12,8 @@ Shared words for Wren's design. One name per thing.
   by Maximilian on 2026-12-02 as the base for the redesign.
 - **Starfield**: the small patch of stars behind the logo at the top left of the sidebar.
 - **Dither band**: the pixel-dithered gradient band across the top panel of the page.
+- **Stats row**: the four stat tiles under the greeting (time saved, speed, day streak, busiest
+  hour). Its versions are called stats row A, B, C, D. They are not the same thing as design directions.
 - **Theme**: Dark or Light. Dark is the default. "System" follows the OS.
 - **Theme switch**: the small Dark / Light control always on screen in the main window.
 - **Panel**: a rounded, bordered container on a page. Everything on a page sits in a panel.

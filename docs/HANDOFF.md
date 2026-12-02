@@ -1,5 +1,24 @@
 # Wren — handoff and decision log
 
+## Redesign: C2 options locked in, four stats-row versions built (2026-12-02, evening)
+
+- **Locked in** (DECISIONS.md, "Locked in after reviewing C2"):
+  - Direction C2, dark theme.
+  - Inter for headings and body. The font question is closed.
+  - A's dotted tiles, and the dither band on.
+  - The starfield is off in the mock-up. It becomes a real Wren setting, off by default.
+- **Stats row.** Maximilian found the four stat tiles too bloated. C2 now has four stats-row versions on the review
+  bar's "Stats row" switch, or with `?stats=a|b|c|d`:
+  - **A.** Today's version.
+  - **B.** Trimmed tiles: label, number and context line only.
+  - **C.** One line, 56 px tall. Hovering a stat shows its details.
+  - **D.** Time saved as a large lead number, with the other three small beside it.
+
+  The comparison image is `directions/compare/stats-row-all.png`, and the full set of shots is in
+  `c2/shots/stats-row/`. The Tiles switch only affects stats row A.
+- **Next step.** Maximilian picks a stats-row version. Then build every main-window page in C2 and run the
+  council hill climb.
+
 ## Redesign: C picked, C2 mock-up built (2026-12-02, later)
 
 - **The pick.** Maximilian picked direction C for its layout, spacing, font sizes and look. He wants three
