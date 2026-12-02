@@ -70,7 +70,7 @@ export function homeGlow(width: number): DitherGlow {
 }
 /**
  * The open meeting's header, `width` px wide and about 100 high: Home's glow, its bright part in the middle, over before
- * the Delete button on the right. The date line stays clear; the people chips beside it need a solid fill.
+ * the Delete button on the right. The date line stays clear; the people chips beside it sit on frosted glass.
  */
 export function meetingGlow(width: number): DitherGlow {
   const shape = { along: true, easeTop: 6 };
