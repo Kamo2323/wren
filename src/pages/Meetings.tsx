@@ -1,7 +1,7 @@
 // Meetings: the button that starts one, then every past meeting in one panel, grouped by day; opening a row
 // shows the meeting view (My notes / Transcript / Enhanced). Spec: docs/superpowers/specs/2026-11-24-meetings-design.md §6.
 // C2 look (ticket 07): the shared page header, panel and list rows; each row reads like an agenda line
-// (time and length on the left, the title and Claude's one-line summary, then who was there).
+// (time and length on the left, the title and Claude's one-line summary, then who was there and its status).
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { subscribe } from "../lib/api";
 import { dayLabel } from "../lib/format";
@@ -12,6 +12,7 @@ import {
   meetingList,
   meetingStart,
   onMeetingEvent,
+  onNoteEvent,
   openSystemAudioSettings,
   systemAudioPermission,
   type ActiveMeeting,
@@ -20,9 +21,9 @@ import {
 import { durationLabel } from "../lib/meetingText";
 import { otherPeople } from "../lib/people";
 import { Button } from "../components/Button";
-import { Chip } from "../components/Chip";
 import { EmptyState, LoadError } from "../components/Empty";
 import { Avatars, RowList } from "../components/ListRow";
+import { MeetingStatus } from "../components/MeetingStatus";
 import { PageHeader } from "../components/PageHeader";
 import { Panel } from "../components/Panel";
 import { useToast } from "../components/Toast";
@@ -35,30 +36,10 @@ function timeOf(iso: string) {
   return new Date(iso).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
 }
 
-function StatusChip({ m, active }: { m: MeetingRow; active: ActiveMeeting | null }) {
-  if (active?.id === m.id) {
-    return active.status === "paused" ? (
-      <Chip tone="soft" className="meeting-chip">
-        Paused
-      </Chip>
-    ) : (
-      <Chip tone="danger" className="meeting-chip meeting-chip--rec" icon={<span className="rec-dot" aria-hidden="true" />}>
-        Recording
-      </Chip>
-    );
-  }
-  if (m.status === "interrupted") {
-    return (
-      <Chip tone="warn" className="meeting-chip" title="Wren stopped before the meeting ended. What was transcribed is kept.">
-        Interrupted
-      </Chip>
-    );
-  }
-  return null;
-}
-
 function MeetingItem({ m, me, active, onOpen }: { m: MeetingRow; me: string; active: ActiveMeeting | null; onOpen: () => void }) {
   const live = active?.id === m.id;
+  // The list isn't read again on pause or resume, so the live meeting's own status wins over its row's.
+  const status = live ? active.status : m.status;
   const people = otherPeople(m.participants, me);
   // Live: how long so far ("12 min"), never a clock-like "12:02" that could pass for a second start time.
   const length = live ? durationLabel(active.elapsedMs) : m.status !== "recording" && m.status !== "paused" ? durationLabel(m.durationMs) : "";
@@ -71,15 +52,13 @@ function MeetingItem({ m, me, active, onOpen }: { m: MeetingRow; me: string; act
       <span className="row__body">
         <span className="row__top">
           <span className="row__title">{m.title}</span>
-          <StatusChip m={m} active={active} />
         </span>
         {m.preview && <span className="meeting-card__preview">{m.preview}</span>}
       </span>
-      {people.length > 0 && (
-        <span className="row__trail">
-          <Avatars names={people} />
-        </span>
-      )}
+      <span className="row__trail" title={status === "interrupted" ? "Wren stopped before the meeting ended. What was transcribed is kept." : undefined}>
+        {people.length > 0 && <Avatars names={people} />}
+        <MeetingStatus meeting={{ status, hasNotes: m.hasNotes }} />
+      </span>
     </button>
   );
 }
@@ -183,14 +162,18 @@ function MeetingList({ userName, onOpen }: { userName: string; onOpen: (id: stri
     };
     checkPerm();
     window.addEventListener("focus", checkPerm);
-    const off = subscribe(
+    const off = subscribe([
       onMeetingEvent((e) => {
         if (e.kind === "status") {
           setActive(e.active);
           if (!e.active) load();
         } else if (e.kind === "title" || e.kind === "participants") load();
       }),
-    );
+      // Claude finished writing: the row turns to "Enhanced notes ready".
+      onNoteEvent((e) => {
+        if (e.event === "done") load();
+      }),
+    ]);
     return () => {
       off();
       window.removeEventListener("focus", checkPerm);
@@ -209,6 +192,9 @@ function MeetingList({ userName, onOpen }: { userName: string; onOpen: (id: stri
     return out;
   }, [rows]);
 
+  // "1 h 11 min" needs a wider time column than "32 min"; the whole list gets it, so the titles stay in line.
+  const hasLong = (rows ?? []).some((r) => durationLabel(active?.id === r.id ? active.elapsedMs : r.durationMs).includes("h"));
+
   async function start() {
     if (active) return onOpen(active.id);
     setStarting(true);
@@ -226,7 +212,7 @@ function MeetingList({ userName, onOpen }: { userName: string; onOpen: (id: stri
     <div className="page page--meetings">
       <PageHeader
         title="Meetings"
-        description="Live transcripts of your Teams calls with who said what, your own notes, and clear notes written by Claude when the meeting ends."
+        description="Who said what on your Teams calls, your own notes, and Claude's notes."
         actions={
           ready && (
             <Button
@@ -248,7 +234,7 @@ function MeetingList({ userName, onOpen }: { userName: string; onOpen: (id: stri
       {failed && rows === null && <LoadError what="your meetings" onRetry={load} />}
       {rows && rows.length === 0 && <NoMeetings />}
       {groups.length > 0 && (
-        <Panel label="All meetings" className="meetings-list">
+        <Panel label="All meetings" className={`meetings-list ${hasLong ? "has-long" : ""}`}>
           {groups.map((g) => (
             <section className="day meetings-day" key={g.label} aria-label={g.label}>
               <h2 className="day__label">{g.label}</h2>
