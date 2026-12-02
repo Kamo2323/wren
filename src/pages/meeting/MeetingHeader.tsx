@@ -171,7 +171,8 @@ export function MeetingHeader({
         ) : (
           <h1 className="mh-title">
             <button type="button" className="mh-title-btn" onClick={() => setEditing(true)} title="Rename this meeting">
-              <span className="mh-title-text">{meeting.title}</span>
+              {/* The edited value: a new title shows at once, not after the save returns (a failed save resets it). */}
+              <span className="mh-title-text">{title}</span>
               <PenLine size={15} strokeWidth={1.75} aria-hidden="true" className="mh-title-pen" />
             </button>
           </h1>
