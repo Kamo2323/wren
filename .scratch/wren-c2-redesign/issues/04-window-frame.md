@@ -65,7 +65,9 @@ flyout turned off in Windows settings, so it can't appear for any app here. See 
 - **"Build for macOS".** There is no new macOS-only Rust code. The settings are `tauri.conf.json` fields that
   tauri-build parses and checks on every platform (the Windows build did) and that tauri-runtime-wry applies under
   `cfg(target_os = "macos")`. Not compiled on a Mac here (no macOS target on this PC; the release workflow does it).
-- **Checks.** `npm run build`: ok. `node scripts/unit-tests.mjs`: all passed (3 new). `cargo test`: 508 passed,
+- **Checks.** `npm run build`: ok. `node scripts/unit-tests.mjs`: all passed (3 new). Ticket 03's stray-colour
+  test now accepts `rgba(var(--token), alpha)` (the logo glow is the mock-up's `rgba(var(--glow), 0.35)`); a planted
+  literal `rgba(12, 34, 56, 0.5)` still fails it. `cargo test`: 508 passed,
   0 failed (2 new: `mac_frame_tests`). `node scripts/check-pages.mjs --no-build`: 181 PASS, 0 FAIL (9 new: counts,
   count follows an added word, none when empty, switch stays on screen, hairline, strip names the page, drag
   regions on the Mac only). `npm run shots`: 40 of 40 clean in the Mac and the Windows layout.

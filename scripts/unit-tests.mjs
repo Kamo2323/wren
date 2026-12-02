@@ -693,7 +693,8 @@ test("C2 colours: no old blue-slate token or stray colour is left in the stylesh
           if (old.test(l)) offenders.push(`${rel}:${i + 1}: ${l.trim()}`);
           if (/mask-image/.test(l)) return; // a mask's black/white is coverage, not colour
           for (const c of l.replace(/\/\*.*?\*\//g, "").match(literal) ?? [])
-            if (!neutral.test(c)) offenders.push(`${rel}:${i + 1}: ${c}`);
+            // rgba(var(--glow), 0.35) is a token from the list with an alpha (the mock-up's own pattern), not a literal.
+            if (!neutral.test(c) && !/^rgba?\(\s*var\(--/.test(c)) offenders.push(`${rel}:${i + 1}: ${c}`);
         });
       }
     }
