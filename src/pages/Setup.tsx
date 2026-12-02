@@ -7,10 +7,11 @@
 // retry). The details sit in panels below it. Class names that scripts/check-pages.mjs looks for are kept:
 // .page__title, .setup-card, .setup-part, .setup-space (.is-bad), .setup-bar, .setup-step__count,
 // .setup-alert, .setup-ready, .setup-ready__title and .setup-check.
-import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
+import { Fragment, useEffect, useState, type CSSProperties, type ReactNode } from "react";
 import type { EngineStatus, SetupPlan, SetupStatus } from "../lib/types";
 import { accessibilityStatus, openAccessibilitySettings, popupOpenMicSettings } from "../lib/api";
 import { FixPermissionsButton, FIX_PERMISSIONS_HINT } from "../components/FixPermissions";
+import { homeGlow, setupGlow } from "../lib/dither";
 import { useMicLevel } from "../lib/useMicLevel";
 import { Button } from "../components/Button";
 import { Chip, KeyChord, dictationKeys } from "../components/Chip";
@@ -25,9 +26,11 @@ import {
   CircleAlert,
   Cpu,
   Download,
+  Gauge,
   Info,
   Keyboard,
   Mic,
+  Monitor,
   Pause,
   Play,
   RotateCw,
@@ -53,6 +56,20 @@ function Size({ bytes }: { bytes: number }) {
   );
 }
 
+/** A folder or file path, selectable and shown whole. A long one wraps after a slash, not inside a name that fits. */
+function Path({ path }: { path: string }) {
+  return (
+    <span className="setup-path">
+      {(path.match(/[^\\/]+[\\/]?|[\\/]/g) ?? []).map((part, i) => (
+        <Fragment key={i}>
+          {i > 0 && <wbr />}
+          <span className={part.length <= 40 ? "setup-path__part" : undefined}>{part}</span>
+        </Fragment>
+      ))}
+    </span>
+  );
+}
+
 // ---------------------------------------------------------------- top panel
 
 /** The dither band's text before setup is done: the page title and why setup is needed. */
@@ -64,8 +81,8 @@ function Heading({ where }: { where: string }) {
         Set up speech recognition
       </h1>
       <p className="setup-hero__sub">
-        Wren turns your voice into text on this {where}. Before your first dictation it needs its speech engine and models — a
-        one-time download.
+        Wren turns your voice into text on this {where}. Before your first dictation it needs its speech engine and models.
+        It's a one-time download.
       </p>
     </div>
   );
@@ -243,7 +260,7 @@ function StoppedStrip({ status, onRetry }: { status: Extract<SetupStatus, { stat
   const hint = (
     <span className="setup-hint">
       {status.paused ? "Finished parts are kept." : "It carries on from where it stopped."} Details:{" "}
-      <span className="setup-path">{status.plan.logPath}</span>
+      <Path path={status.plan.logPath} />
     </span>
   );
   return (
@@ -294,6 +311,25 @@ function WarmingStrip({ engine }: { engine: EngineStatus }) {
 
 // ---------------------------------------------------------------- panels under the top panel
 
+/** The backup model (any after the first) has its own icon, so the two models are told apart. */
+function partIcon(plan: SetupPlan, id: string) {
+  if (id === "runtime") return <Cpu size={16} strokeWidth={1.5} />;
+  const main = plan.parts.find((p) => p.id !== "runtime");
+  return main?.id === id ? <AudioLines size={16} strokeWidth={1.5} /> : <Gauge size={16} strokeWidth={1.5} />;
+}
+
+/** "Speech model (large-v3-turbo)": what it is, then the bracketed detail in the quieter colour. */
+function PartName({ label }: { label: string }) {
+  const at = label.endsWith(")") ? label.indexOf(" (") : -1;
+  if (at < 0) return <>{label}</>;
+  return (
+    <>
+      {label.slice(0, at)}
+      <span className="setup-part__detail">{label.slice(at)}</span>
+    </>
+  );
+}
+
 function PartsPanel({ plan }: { plan: SetupPlan }) {
   return (
     <Panel title="What setup installs" className="setup-parts-panel">
@@ -303,8 +339,8 @@ function PartsPanel({ plan }: { plan: SetupPlan }) {
             <ListRow
               key={p.id}
               className={`setup-part ${p.done ? "is-done" : ""}`}
-              leading={p.id === "runtime" ? <Cpu size={16} strokeWidth={1.5} /> : <AudioLines size={16} strokeWidth={1.5} />}
-              title={p.label}
+              leading={partIcon(plan, p.id)}
+              title={<PartName label={p.label} />}
               trailing={
                 p.done ? (
                   <Chip tone="accent" icon={<Check size={13} strokeWidth={2.2} aria-hidden="true" />}>
@@ -319,7 +355,7 @@ function PartsPanel({ plan }: { plan: SetupPlan }) {
         </RowList>
       </PanelBody>
       <p className="setup-where">
-        Installs into <span className="setup-path">{plan.location}</span>
+        Installs into <Path path={plan.location} />
       </p>
     </Panel>
   );
@@ -337,23 +373,17 @@ function NotesPanel({ plan }: { plan: SetupPlan }) {
       <PanelBody>
         <ul className="setup-notes">
           <li className="setup-note">
-            <span className="setup-icon" aria-hidden="true">
-              <Cpu size={16} strokeWidth={1.5} />
-            </span>
+            <Monitor size={16} strokeWidth={1.5} aria-hidden="true" />
             <span className="setup-note__text">{deviceWords(plan)}</span>
           </li>
           <li className="setup-note">
-            <span className="setup-icon" aria-hidden="true">
-              <ShieldCheck size={16} strokeWidth={1.5} />
-            </span>
+            <ShieldCheck size={16} strokeWidth={1.5} aria-hidden="true" />
             <span className="setup-note__text">
               This one download is the only time Wren goes online for speech. What you say never leaves this computer.
             </span>
           </li>
           <li className="setup-note">
-            <span className="setup-icon" aria-hidden="true">
-              <Info size={16} strokeWidth={1.5} />
-            </span>
+            <Info size={16} strokeWidth={1.5} aria-hidden="true" />
             <span className="setup-note__text">No admin rights needed, and setup can be paused at any time.</span>
           </li>
         </ul>
@@ -532,7 +562,8 @@ export default function Setup({
   return (
     <div className="page page--setup">
       <Panel className="setup-hero setup-card" label="Speech setup">
-        <DitherBand className="setup-hero__band">
+        {/* Home's glow leaves room for the hotkey pill. Without the pill the light sits further right. */}
+        <DitherBand className={`setup-hero__band ${setup.state === "done" ? "is-ready" : ""}`} glow={setup.state === "done" ? homeGlow : setupGlow}>
           {setup.state === "done" ? <ReadyHeading status={setup} /> : <Heading where={where} />}
           {setup.state === "done" && <HotkeyHint isMac={isMac} />}
         </DitherBand>
