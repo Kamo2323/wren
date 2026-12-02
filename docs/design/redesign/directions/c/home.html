@@ -1,0 +1,161 @@
+<!doctype html>
+<html lang="en" data-direction="C" data-direction-name="Dither" data-theme="dark">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Wren Home, direction C</title>
+    <link rel="stylesheet" href="../shared/fonts.css" />
+    <script src="../shared/data.js"></script>
+    <script src="../shared/review-bar.js"></script>
+    <link rel="stylesheet" href="home.css" />
+    <script>
+      // Hide the load-in targets before first paint when the load-in will play.
+      (function () {
+        var h = document.documentElement;
+        var reduce = window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches;
+        if (!h.hasAttribute("data-noanim") && !reduce) h.classList.add("c-preload");
+      })();
+    </script>
+    <script src="home.js" defer></script>
+  </head>
+  <body>
+    <div class="wren-window">
+      <!-- Windows title bar (hidden on Mac) -->
+      <div class="titlebar" aria-hidden="false">
+        <div class="titlebar__title">
+          <svg class="titlebar__logo" viewBox="0 0 1024 1024" aria-hidden="true" data-logo></svg>
+          <span>Wren</span>
+        </div>
+        <div class="titlebar__controls">
+          <button type="button" class="wc" aria-label="Minimise">
+            <svg viewBox="0 0 10 10" aria-hidden="true"><path d="M0 5.5h10" /></svg>
+          </button>
+          <button type="button" class="wc" aria-label="Maximise">
+            <svg viewBox="0 0 10 10" aria-hidden="true"><rect x="0.5" y="0.5" width="9" height="9" rx="0.5" /></svg>
+          </button>
+          <button type="button" class="wc wc--close" aria-label="Close">
+            <svg viewBox="0 0 10 10" aria-hidden="true"><path d="M0.5 0.5l9 9M9.5 0.5l-9 9" /></svg>
+          </button>
+        </div>
+      </div>
+
+      <aside class="sidebar" aria-label="Sidebar">
+        <div class="traffic" aria-hidden="true">
+          <span class="traffic__l traffic__l--r"></span>
+          <span class="traffic__l traffic__l--y"></span>
+          <span class="traffic__l traffic__l--g"></span>
+        </div>
+
+        <div class="brand la la-side">
+          <svg class="brand__logo" viewBox="0 0 1024 1024" aria-hidden="true" data-logo></svg>
+          <span class="brand__name">Wren</span>
+        </div>
+
+        <nav class="nav" aria-label="Main" data-nav></nav>
+
+        <div class="sidebar__foot">
+          <div class="nav" data-nav-foot></div>
+          <div class="engine la la-side">
+            <span class="engine__dot" aria-hidden="true"></span>
+            <span class="engine__text">
+              <span class="engine__status" data-status></span>
+              <span class="engine__model" data-engine></span>
+            </span>
+          </div>
+        </div>
+      </aside>
+
+      <main class="main">
+        <header class="page-head la" data-head>
+          <div class="page-head__title">Home</div>
+          <div class="theme-switch" role="group" aria-label="Theme">
+            <button type="button" data-theme-set="dark" aria-pressed="true">
+              <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z" /></svg>
+              Dark
+            </button>
+            <button type="button" data-theme-set="light" aria-pressed="false">
+              <svg class="i" viewBox="0 0 24 24" aria-hidden="true">
+                <circle cx="12" cy="12" r="4" /><path d="M12 2v2M12 20v2m-7.07-17.07 1.41 1.41m11.32 11.32 1.41 1.41M2 12h2m16 0h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41" />
+              </svg>
+              Light
+            </button>
+          </div>
+        </header>
+
+        <div class="page-scroll" data-scroll>
+          <div class="page">
+            <!-- Top panel: greeting on a dithered band, stat tiles underneath -->
+            <section class="panel hero la" aria-labelledby="greeting">
+              <div class="hero__band">
+                <canvas class="hero__dither" data-dither aria-hidden="true"></canvas>
+                <canvas class="hero__dither" data-dither aria-hidden="true"></canvas>
+                <div class="hero__text">
+                  <p class="hero__date" data-date></p>
+                  <h1 class="hero__title" id="greeting">Good morning, <span data-name></span></h1>
+                  <p class="hero__sub" data-sub></p>
+                </div>
+                <div class="hotkey" data-hotkey></div>
+              </div>
+              <div class="stats" data-stats></div>
+            </section>
+
+            <div class="row-2">
+              <!-- 30-day dot chart -->
+              <section class="panel chart la" aria-labelledby="chart-title">
+                <div class="panel__head">
+                  <div class="panel__titles">
+                    <h2 class="panel__title" id="chart-title">Words per day</h2>
+                    <span class="panel__note">Last 30 days</span>
+                  </div>
+                  <div class="chart__total">
+                    <span class="chart__total-num num" data-total></span>
+                    <span class="chart__total-unit">words</span>
+                  </div>
+                </div>
+                <div class="chart__body">
+                  <div class="chart__plot" data-plot>
+                    <svg class="chart__svg" data-chart role="img"></svg>
+                    <div class="chart__tip" data-tip role="presentation"></div>
+                  </div>
+                  <div class="chart__x" data-xlabels aria-hidden="true"></div>
+                </div>
+                <dl class="chart__facts" data-facts></dl>
+              </section>
+
+              <!-- Recent meetings -->
+              <section class="panel meetings la" aria-labelledby="meet-title">
+                <div class="panel__head">
+                  <div class="panel__titles">
+                    <h2 class="panel__title" id="meet-title">Recent meetings</h2>
+                  </div>
+                  <button type="button" class="link-btn">
+                    All meetings
+                    <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6" /></svg>
+                  </button>
+                </div>
+                <ul class="meet-list" data-meetings></ul>
+              </section>
+            </div>
+
+            <!-- Recent dictations -->
+            <section class="panel dictations la" aria-labelledby="dict-title">
+              <div class="panel__head">
+                <div class="panel__titles">
+                  <h2 class="panel__title" id="dict-title">Recent dictations</h2>
+                  <span class="panel__note">Click one to copy it</span>
+                </div>
+                <button type="button" class="link-btn">
+                  Open History
+                  <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6" /></svg>
+                </button>
+              </div>
+              <div data-dictations></div>
+            </section>
+          </div>
+        </div>
+      </main>
+
+      <div class="sr-only" aria-live="polite" data-live></div>
+    </div>
+  </body>
+</html>

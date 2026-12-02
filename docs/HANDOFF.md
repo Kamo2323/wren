@@ -1,5 +1,40 @@
 # Wren — handoff and decision log
 
+## Redesign: Home mock-ups A to D built, waiting for Maximilian's pick (2026-12-02)
+
+Branch `design/home-directions`. Maximilian isn't happy with Wren's UI. We ran a grill-with-docs
+session using five references from his vault and T3 Code. Everything decided is in
+`docs/design/redesign/DECISIONS.md`. The words are in `GLOSSARY.md` (new, repo root).
+
+- **Done**
+  - Four Home page mock-ups, each a standalone HTML page in `docs/design/redesign/directions/{a,b,c,d}/home.html`.
+    Four parallel Opus 5.5 subagents built them at extra-high effort from `directions/BRIEF.md`.
+  - Every page shares `directions/shared/`: the same fake data (`data.js`), all candidate fonts (`fonts.css`),
+    and a review bar (`review-bar.js`). The bar switches direction, Mac or Windows frame, 1200×800 or 960×640,
+    heading and body font, and replays the load-in. URL parameters `?noanim=1&bar=0&theme=light&os=windows&size=960`
+    are there for screenshots.
+  - Comparison screenshots and the script that made them are in `directions/compare/` (`node docs/design/redesign/directions/compare/screenshot-all.mjs`).
+  - All 8 pages (4 directions × 2 themes) render with no console errors.
+  - Reference images are in `docs/design/redesign/references/`. That folder is git-ignored because the images are
+    third-party.
+- **Directions**
+  - **A, Main.** Inter, lavender, Quarra-style dense grid.
+  - **B, Quiet.** Geist Serif with Geist, lavender, mostly empty black, one huge number.
+  - **C, Dither.** Instrument Sans, lime, a Nightshift-style dithered band. The logo is recoloured lime.
+  - **D, Warm frame.** Hedvig Letters Serif with Sans, orange, warm charcoal, page inset in a rounded frame.
+    The logo is recoloured orange.
+- **Not done (on purpose)**
+  - No self-scoring loop. Maximilian said to pick a direction first, then build it out fully, then run a
+    council hill climb on it.
+  - The app source is untouched. SPEC §11 is not rewritten yet. That happens after the pick.
+- **Open**
+  - The font. He disliked Fulcrum's large-text font, which may be close to Inter. The review bar lets him try
+    any font on any direction.
+  - The logo colour in C and D.
+- **Next step.** Maximilian picks a direction, possibly mixing parts from several. Then build out every
+  main-window page in that direction (scope in DECISIONS §7), rewrite SPEC §11, and write a decision record
+  for the switch from Willow's light theme to dark.
+
 ## Released: v0.1.14 (2026-11-26, afternoon)
 
 Maximilian approved PR #9 ("merge it and release the update"). PR #9 (`plan/mac-claude-key-file`) merged into

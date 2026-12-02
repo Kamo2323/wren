@@ -1,0 +1,158 @@
+<!doctype html>
+<html lang="en" data-direction="A" data-direction-name="Main" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Wren Home, direction A</title>
+<link rel="stylesheet" href="../shared/fonts.css">
+<script src="../shared/data.js"></script>
+<script src="../shared/review-bar.js"></script>
+<link rel="stylesheet" href="home.css">
+</head>
+<body>
+<div class="wren-window">
+  <div class="glow" aria-hidden="true"></div>
+
+  <!-- Windows: native-style title bar, same colour as the app -->
+  <div class="titlebar">
+    <span class="titlebar-title">Wren</span>
+    <div class="caption" aria-label="Window controls">
+      <button type="button" aria-label="Minimise">
+        <svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true"><path d="M0 5.5h10" stroke="currentColor" stroke-width="1" shape-rendering="crispEdges"/></svg>
+      </button>
+      <button type="button" aria-label="Maximise">
+        <svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true"><rect x=".5" y=".5" width="9" height="9" rx="1" fill="none" stroke="currentColor" stroke-width="1"/></svg>
+      </button>
+      <button type="button" class="close" aria-label="Close">
+        <svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true"><path d="M.5.5l9 9M9.5.5l-9 9" stroke="currentColor" stroke-width="1"/></svg>
+      </button>
+    </div>
+  </div>
+
+  <div class="app">
+    <aside class="sidebar" aria-label="Wren sidebar">
+      <div class="sky" aria-hidden="true"></div>
+
+      <!-- Mac: traffic lights inside the sidebar -->
+      <div class="traffic" aria-label="Window controls">
+        <button type="button" class="tl tl-close" aria-label="Close">
+          <svg viewBox="0 0 12 12" aria-hidden="true"><path d="M3.8 3.8l4.4 4.4M8.2 3.8l-4.4 4.4"/></svg>
+        </button>
+        <button type="button" class="tl tl-min" aria-label="Minimise">
+          <svg viewBox="0 0 12 12" aria-hidden="true"><path d="M3.2 6h5.6"/></svg>
+        </button>
+        <button type="button" class="tl tl-max" aria-label="Full screen">
+          <svg viewBox="0 0 12 12" aria-hidden="true"><path d="M4 4.6v3.4h3.4zM8 7.4V4H4.6z" class="fill"/></svg>
+        </button>
+      </div>
+
+      <div class="brand">
+        <svg class="logo" viewBox="0 0 1024 1024" aria-hidden="true">
+          <defs>
+            <linearGradient id="wren-tile" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0" style="stop-color: var(--tile-a)"/>
+              <stop offset="1" style="stop-color: var(--tile-b)"/>
+            </linearGradient>
+            <mask id="wren-eye">
+              <rect width="64" height="64" fill="#fff"/>
+              <circle cx="45.6" cy="24.8" r="2.4" fill="#000"/>
+            </mask>
+          </defs>
+          <rect x="32" y="32" width="960" height="960" rx="236" fill="url(#wren-tile)"/>
+          <g transform="translate(112 112) scale(12.5)" fill="#fff">
+            <g mask="url(#wren-eye)">
+              <circle cx="30" cy="38" r="15.5"/>
+              <circle cx="42.5" cy="27" r="9.8"/>
+              <path d="M33 26 L42 17.5 L45 37 Z"/>
+              <path d="M51.2 23.4 Q 56 24.6 60 27.6 Q 55.6 28.2 51.2 29.4 Z"/>
+              <path d="M16.5 36 L7.8 15.2 A 3.9 3.9 0 0 1 14.6 11.8 L 27 29 Z" stroke="#fff" stroke-width="1" stroke-linejoin="round"/>
+            </g>
+            <path d="M18.5 38.5 Q 27 30.5 40.5 34.5 Q 33.5 46 18.5 38.5 Z" fill="#dedcff"/>
+            <path d="M26.5 52 L25 57.5 M34.5 52.5 L34.5 57.5" stroke="#fff" stroke-width="3" stroke-linecap="round" fill="none"/>
+          </g>
+        </svg>
+        <span class="brand-name">Wren</span>
+      </div>
+
+      <nav class="nav" id="nav" aria-label="Pages"></nav>
+
+      <div class="side-foot">
+        <div class="hint">
+          <div class="hint-keys" id="hint-keys"></div>
+          <p>Hold to dictate. Double-tap for Hands-free.</p>
+        </div>
+        <nav class="nav" id="nav-foot" aria-label="App"></nav>
+        <div class="status" id="status"></div>
+      </div>
+    </aside>
+
+    <main class="page" id="page">
+      <header class="page-head">
+        <div class="greeting">
+          <h1>Good morning, <span id="user-name"></span></h1>
+          <p class="sub" id="greeting-sub"></p>
+        </div>
+        <div class="theme-switch" role="group" aria-label="Theme">
+          <button type="button" data-set-theme="dark" aria-pressed="true">
+            <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>
+            Dark
+          </button>
+          <button type="button" data-set-theme="light" aria-pressed="false">
+            <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>
+            Light
+          </button>
+        </div>
+      </header>
+
+      <div class="scroll" id="scroll">
+        <div class="grid">
+          <section class="panel chart-panel" style="--pd: 90ms" aria-labelledby="chart-title">
+            <div class="panel-head">
+              <span class="ph-icon" data-icon="chart"></span>
+              <h2 class="ph-title" id="chart-title">Words per day</h2>
+              <span class="ph-ctx">Last 30 days</span>
+              <span class="ph-right chart-total"><span class="num" id="total-words" data-to="0">0</span> <span class="unit">words</span></span>
+            </div>
+            <div class="chart-body">
+              <div class="readout-row">
+                <span class="readout" id="readout" aria-live="polite"></span>
+                <span class="scale" id="scale"></span>
+              </div>
+              <div class="plot-wrap">
+                <div class="plot" id="plot" tabindex="0" role="group"
+                     aria-label="Words per day for the last 30 days. Use the left and right arrow keys to read each day."></div>
+                <div class="yaxis" id="yaxis" aria-hidden="true"></div>
+                <div class="xaxis" id="xaxis" aria-hidden="true"></div>
+              </div>
+            </div>
+          </section>
+
+          <section class="panel stats" id="stats" style="--pd: 150ms" aria-label="Your stats"></section>
+
+          <section class="panel list-panel dict-panel" style="--pd: 230ms; --pd0: 330ms" aria-labelledby="dict-title">
+            <div class="panel-head">
+              <span class="ph-icon" data-icon="mic"></span>
+              <h2 class="ph-title" id="dict-title">Recent dictations</h2>
+              <span class="ph-ctx">Click one to copy it</span>
+              <a class="ph-right link" href="#history">Open history <span data-icon="chevron"></span></a>
+            </div>
+            <ul class="list" id="dictations"></ul>
+          </section>
+
+          <section class="panel list-panel meet-panel" style="--pd: 290ms; --pd0: 380ms" aria-labelledby="meet-title">
+            <div class="panel-head">
+              <span class="ph-icon" data-icon="users"></span>
+              <h2 class="ph-title" id="meet-title">Recent meetings</h2>
+              <a class="ph-right link" href="#meetings">All meetings <span data-icon="chevron"></span></a>
+            </div>
+            <ul class="list" id="meetings"></ul>
+          </section>
+        </div>
+      </div>
+    </main>
+  </div>
+  <div class="sr-only" id="live" aria-live="polite"></div>
+</div>
+<script src="home.js"></script>
+</body>
+</html>
