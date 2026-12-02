@@ -364,8 +364,8 @@ function choreograph(): { anims: Animation[]; plots: typeof plots; dotsEnd: numb
     const at = LOAD_IN.block(i);
     add(block, at, "translateY(10px)");
     rowsOf[i].forEach((row, j) => add(row, LOAD_IN.row(at.delay, j), "translateY(6px)"));
-    block.querySelectorAll(".statrow__lead, .statrow__item, .stat-tile").forEach((s, k) => add(s, LOAD_IN.stat(at.delay, k), "translateY(4px)"));
-    block.querySelectorAll(".statrow .spark, .stat-tile .spark").forEach((spark) =>
+    block.querySelectorAll(".statrow__lead, .statrow__item, .stat-tile, .stats-lead, .stats-total").forEach((s, k) => add(s, LOAD_IN.stat(at.delay, k), "translateY(4px)"));
+    block.querySelectorAll(".statrow .spark, .stat-tile .spark, .stats-total .spark").forEach((spark) =>
       spark.querySelectorAll("i").forEach((bar, k) => bars.push({ el: bar, at: LOAD_IN.spark(at.delay, k), from: "scaleY(0)" })),
     );
     block.querySelectorAll<HTMLElement>(".dotchart__dots").forEach((plot) => {
