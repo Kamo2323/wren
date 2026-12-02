@@ -101,4 +101,6 @@ the other pages are matched to it. Where it differs from the C2 mock-up, the app
 - Pass 2 is stopped after round 5, with round 5 kept. The other pages are finished as they stand.
 - Red and amber are allowed for real errors and warnings. Lavender stays the only accent everywhere else.
 - A maximised window keeps the 1320 px content cap.
+- The behaviour changes from the build are kept (listed in `hillclimb/MORNING.md`, pass 1's open questions).
+- The lavender "Hands-free" pill stays, on Home and History.
 - Setup says "Your voice never leaves this Mac" (or PC).

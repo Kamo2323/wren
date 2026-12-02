@@ -13,7 +13,9 @@
   - `check-pages` fails its load-in and recording-timer checks while builders run. Run it on a quiet PC.
   - T3 returns judge answers through `task_status`. `collect.mjs` reads them from the session transcript.
   - Judges reverse earlier requests, and can score identical pixels 0.12 apart.
-- **Next step:** Maximilian's answer on the "Hands-free" pill, then testing in the real app, when he says so.
+- **Design questions:** none open. The "Hands-free" pill, the behaviour changes and the 1320 px cap all stay (Maximilian, 2026-12-02).
+- **Next step, when Maximilian says go:** test the branch in the real app on Windows, including a real dictation and meeting, and look into the
+  unexplained Rust test failure. Then the Mac half of ticket 15 at his Mac, then a PR into main, then a release. Each waits for his yes.
 
 ## C2 build done, hill climb paused after pass 1 round 6 (2026-12-02, afternoon)
 

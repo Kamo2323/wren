@@ -66,11 +66,12 @@ unexplained Rust test failure from before the hill climb. No Rust has changed in
 - Keep round 5. Stop pass 2. Fix the "In short" box.
 - The Setup wording ("Your voice never leaves this Mac") is right.
 - Pass 1's questions: "go with your recommendations". Red and amber stay for real errors and warnings, which was the stated recommendation.
-  For the other two, no recommendation had been given, so they stay as they are: the five behaviour changes are kept, and a maximised
-  window keeps its 1320 px content cap.
+  For the other two, no recommendation had been given at first. He then said "just go with what you recommend", and the recommendation is to
+  keep both: the behaviour changes from the build, and the 1320 px content cap in a maximised window. Without the cap, chart columns and
+  rows stretch, and no page was designed or judged that wide.
+- The lavender "Hands-free" pill stays, on Home and History.
 
-## Open question for Maximilian
-Should the lavender "Hands-free" pill become plain text, on Home and History? He asked what it means.
+No design question is open.
 
 ## Attention
 reviewed by gpt-6.2-sol. It recomputed all 1,296 scores, every average and the majority gates, and they match. Home is pixel-identical to the
