@@ -1,7 +1,7 @@
 // Meeting header: back, editable title, recording status + timer, capture note, Pause/Stop or Delete, people.
 // C2 look (ticket 07): the open meeting's top panel, with the purple dither band behind it as on Home's
 // greeting. People carry the same initials avatars as the transcript, so a name reads the same everywhere.
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import {
   errorText,
   meetingDelete,
@@ -23,6 +23,34 @@ import { meetingPeople } from "./speakers";
 
 /** Past this many people the header shows the first few and "+N". */
 const PEOPLE_SHOWN = 5;
+
+/** Where the title's last word ends, as --title-end and data-long-title on the header, once it passes the band's dark part.
+ *  (Not a class: React would drop it when the header's own classes change.) */
+function useTitleEnd(title: string, editing: boolean) {
+  const ref = useRef<HTMLElement>(null);
+  useLayoutEffect(() => {
+    const header = ref.current;
+    if (!header) return;
+    const measure = () => {
+      const text = header.querySelector(".mh-title-text");
+      const box = header.getBoundingClientRect();
+      let end = 0;
+      if (text) {
+        const range = document.createRange();
+        range.selectNodeContents(text);
+        for (const r of range.getClientRects()) end = Math.max(end, r.right - box.left);
+      }
+      header.style.setProperty("--title-end", `${Math.round(end)}px`);
+      header.toggleAttribute("data-long-title", end > box.width * 0.45);
+    };
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(header);
+    void document.fonts?.ready.then(measure);
+    return () => ro.disconnect();
+  }, [title, editing]);
+  return ref;
+}
 
 /** Elapsed time that keeps ticking between the once-a-second status events. */
 function useLiveElapsed(active: ActiveMeeting | null): number {
@@ -98,6 +126,7 @@ export function MeetingHeader({
   const confirmRef = useRef<HTMLDivElement>(null);
   const confirmId = useId();
   const elapsed = useLiveElapsed(active);
+  const headerRef = useTitleEnd(title, editing);
   useEffect(() => setTitle(meeting.title), [meeting.title]);
 
   // The delete question closes on Escape (back to the Delete button) or a click anywhere else.
@@ -149,7 +178,7 @@ export function MeetingHeader({
   const when = startedAt.toLocaleString("en-GB", { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
 
   return (
-    <header className={`panel mh ${active ? "mh--live" : ""}`}>
+    <header ref={headerRef} className={`panel mh ${active ? "mh--live" : ""}`}>
       <DitherBand className="mh__band" glow={meetingGlow} />
       <BackButton onBack={onBack} />
       <div className="mh-title-wrap">

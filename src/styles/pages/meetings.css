@@ -66,6 +66,7 @@
   margin: 0;
   padding: 8px 12px 5px;
   line-height: 17px;
+  color: var(--text-2); /* as clear as the start times under it */
 }
 /* Home's hairline halfway between two days: 16 px under the last row's text (8 px here, 8 px in the row) and 16 px
    over the next label. It's clear of a hovered row's fill, so it stays. */
@@ -103,11 +104,11 @@
   width: 66px;
 }
 /* The line is the title's (14 px on 20 px), so the smaller time inside it sits on the title's baseline. The day label
-   has the same grey and a heavier weight, so the day leads the time under it. */
+   has the same grey and a heavier weight, so the day leads the time under it. The length is a step quieter. */
 .meeting-card__time {
   font-size: 14px;
   line-height: 20px;
-  color: var(--text-3);
+  color: var(--text-2);
 }
 .meeting-card__time > span {
   font-size: 12.5px;
@@ -329,6 +330,11 @@
 }
 .mh-title-btn:hover {
   background: var(--hover);
+}
+/* A long title would run over the band's bright part, so there the band starts after the title's last word
+   (--title-end, MeetingHeader). */
+.mh[data-long-title] .mh__band .dither-band__canvas {
+  mask-image: linear-gradient(to right, transparent calc(var(--title-end) + 8px), #000 calc(var(--title-end) + 120px));
 }
 .mh-title-text {
   display: -webkit-box;
@@ -605,8 +611,8 @@
   display: flex;
   flex-direction: column;
 }
-/* The one scrolling area. Its text starts at --text-x and is at most --read-w wide; the boxes over the Enhanced
-   notes and the transcript's play buttons reach the panel's right 20 px edge. The scrollbar's 10 px are always reserved and
+/* The one scrolling area. Its text starts at --text-x and is at most --read-w wide; the
+   transcript's play buttons reach the panel's right 20 px edge. The scrollbar's 10 px are always reserved and
    counted in that edge, as in frame.css. The scrollbar is base.css's quiet pill like every other scroller's: a
    `scrollbar-width` or `scrollbar-color` here would make WebView2 drop those styles and draw Windows' own bar with
    arrow buttons (ticket 15). */
@@ -1123,15 +1129,8 @@ button.trun__name:active {
 }
 
 /* ---------- Enhanced ---------- */
-/* The boxes over the notes ("In short", an error, "Notes changed") run from the panel's left 20 px edge to its right
-   one. Everything else keeps the column's width. */
-.enh-body > .mdoc__col {
-  max-width: none;
-}
-.enh-wait,
-.md > * {
-  max-width: var(--read-w);
-}
+/* The boxes over the notes ("In short", an error, "Notes changed") end where the text column does. Their words start on
+   the text edge, so the boxes hang left of it, by their padding or, for the error, by its icon. */
 .seg-dot {
   display: inline-block;
   width: 6px;
@@ -1198,8 +1197,8 @@ button.trun__name:active {
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  margin: 0 0 22px calc(-1 * var(--hang));
-  padding: 6px 6px 6px var(--hang);
+  margin: 0 0 22px -16px;
+  padding: 6px 6px 6px 16px;
   border-radius: 14px;
   background: var(--soft-soft);
   box-shadow: inset 0 0 0 1px var(--soft-line);
@@ -1381,12 +1380,11 @@ button.trun__name:active {
   border: 0;
   border-top: 1px solid var(--line);
 }
-/* "In short": the note's opening line, on a faint accent tint. The box runs between the panel's 20 px edges; its words
-   start on the text edge and wrap at the column's width. */
+/* "In short": the note's opening line, on a faint accent tint. The box ends where the prose does; its words start on the
+   text edge, so it hangs left by its padding. 12 px and the line's own 4 px above and below, 16 px beside. */
 .md > blockquote:first-child {
-  max-width: none;
-  margin: 0 0 6px calc(-1 * var(--hang));
-  padding: 14px max(18px, 100% - var(--read-w)) 14px var(--hang);
+  margin: 0 0 6px -16px;
+  padding: 12px 16px;
   border-radius: 14px;
   background: color-mix(in srgb, var(--accent) 8%, transparent);
   box-shadow: none;

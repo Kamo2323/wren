@@ -796,8 +796,24 @@ check("…and go to the browser instead", (await page.evaluate(() => window.__wr
     }
   }
   check("the open meeting's title and all three tabs' text share one left edge", edges.every((d) => d < 0.5), JSON.stringify(edges));
-  // The "In short" box ends on the panel's right 20 px edge at any width, and the times sit beside the names; the text
-  // keeps its own width.
+// A long title would cross the band's bright part, so the band starts after its last word.
+const longNow = () => page.evaluate(() => document.querySelector(".mh").hasAttribute("data-long-title"));
+const shortBefore = await longNow();
+const oldTitle = await page.locator(".mh-title-text").textContent();
+const rename = async (t) => {
+  await page.locator(".mh-title-btn").click();
+  await page.locator(".mh-title-input").fill(t);
+  await page.keyboard.press("Enter");
+  await page.waitForFunction((x) => document.querySelector(".mh-title-text")?.textContent === x, t);
+};
+await rename("Quarterly planning with the whole payments team about the launch and the release checklist");
+const longAfter = await longNow();
+await wait(300); // the first save's reply sets the title again
+await rename(oldTitle);
+await wait(300);
+check("the dither band starts after a long title's last word, and a short one leaves it alone", !shortBefore && longAfter && !(await longNow()), JSON.stringify([shortBefore, longAfter, await longNow(), oldTitle]));
+  // The "In short" box ends where the prose does at any width, with its words on the text edge, and the times sit beside
+  // the names; the text keeps its own width.
   for (const [w, h] of [[960, 640], [1200, 800], [1920, 1080]]) {
     await page.setViewportSize({ width: w, height: h });
     const fromRight = (sel) => page.evaluate((s) => {
@@ -838,7 +854,13 @@ check("…and go to the browser instead", (await page.evaluate(() => window.__wr
       times.length > 2 && times.every((t) => t.gap >= 6 && t.gap <= 12 && t.off < 0.6) && Math.abs(hint[0] - 20) < 0.6 && speech <= 608.5 && play === "1", JSON.stringify({ times, hint, speech, play }));
     await page.getByRole("tab", { name: "Enhanced" }).click();
     await page.waitForSelector(".md > blockquote:first-child");
-    const short = await fromRight(".md > blockquote:first-child");
+    const short = await page.evaluate(() => {
+      const rect = (s) => document.querySelector(s).getBoundingClientRect();
+      const box = rect(".md > blockquote:first-child");
+      const text = rect(".md > blockquote:first-child p");
+      const prose = rect(".md > p");
+      return { right: box.right - prose.right, text: text.left - prose.left, pads: [text.left - box.left, box.right - text.right], left: box.left - rect(".mdoc").left };
+    });
     const words = await widest(".md > blockquote:first-child, .md > p");
     const foot = await page.evaluate(() => {
       const el = document.querySelector(".enh-footer");
@@ -851,7 +873,8 @@ check("…and go to the browser instead", (await page.evaluate(() => window.__wr
         regenerate: document.querySelector(".enh-actions > :last-child").getBoundingClientRect().width,
       };
     });
-    check(`Enhanced at ${w}: "In short" ends on the 20 px edge and its words keep the column's width`, Math.abs(short[0] - 20) < 0.6 && words <= 680.5, JSON.stringify({ short, words }));
+    check(`Enhanced at ${w}: "In short" ends where the prose does, with even sides and its words on the text edge`,
+      Math.abs(short.right) < 0.6 && Math.abs(short.text) < 0.6 && Math.abs(short.pads[0] - short.pads[1]) < 0.6 && short.left >= 19.5 && words <= 680.5, JSON.stringify({ short, words }));
     check(`Enhanced's foot at ${w}: Copy alone is outlined, Regenerate has its label, the cost line fits and keeps its full text`,
       foot.text && foot.tokens === w > 960 && foot.gap >= 12 && foot.cut <= 0 && foot.outlined === "Copy" && foot.regenerate > 90, JSON.stringify(foot));
   }
