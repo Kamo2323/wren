@@ -12,6 +12,7 @@ import { mkdirSync, readFileSync, existsSync, statSync } from "node:fs";
 import { dirname, extname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { launchEdge } from "./lib/browser.mjs";
+import { wait } from "./lib/util.mjs";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const dist = join(root, "dist");
@@ -51,7 +52,6 @@ const base = `http://127.0.0.1:${server.address().port}`;
 
 const browser = await launchEdge();
 const shots = [];
-const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
 async function shoot(page, name, opts = {}) {
   const path = join(outDir, `${name}.png`);
@@ -84,7 +84,7 @@ if (!only || only === "home") {
   await wait(200);
   // full scroll height of the panel, to see every card
   const fullH = await page.evaluate(() => {
-    const p = document.querySelector(".panel");
+    const p = document.querySelector(".main-scroll");
     return p ? p.scrollHeight + 16 : 800;
   });
   await page.setViewportSize({ width: 1200, height: Math.min(2400, fullH) });
@@ -100,10 +100,10 @@ if (!only || only === "home") {
   await shoot(page, "home-card-hover");
 
   // Dark mode home
-  await page.locator(".toolbar .theme-switch button", { hasText: "Dark" }).click();
+  await page.locator(".main-head .theme-switch button", { hasText: "Dark" }).click();
   await wait(300);
   await shoot(page, "home-dark-1200x800");
-  await page.locator(".toolbar .theme-switch button", { hasText: "Light" }).click();
+  await page.locator(".main-head .theme-switch button", { hasText: "Light" }).click();
   await wait(250);
 
   // click → copied
@@ -158,7 +158,7 @@ if (!only || only === "pages") {
   };
   const full = async (name) => {
     const h = await page.evaluate(() => {
-      const p = document.querySelector(".panel");
+      const p = document.querySelector(".main-scroll");
       return p ? p.scrollHeight + 16 : 800;
     });
     await page.setViewportSize({ width: 1200, height: Math.min(3000, h) });
@@ -168,7 +168,7 @@ if (!only || only === "pages") {
     await wait(200);
   };
   const small = async (name) => {
-    await page.evaluate(() => document.querySelector(".panel")?.scrollTo(0, 0));
+    await page.evaluate(() => document.querySelector(".main-scroll")?.scrollTo(0, 0));
     await page.setViewportSize({ width: 960, height: 640 });
     await wait(350);
     await shoot(page, name);
@@ -181,10 +181,10 @@ if (!only || only === "pages") {
   await shoot(page, "history-populated-1200x800");
   await full("history-populated-full");
   await small("history-min-960x640");
-  await page.locator(".search__input").fill("cache");
+  await page.locator(".searchbox__input").fill("cache");
   await wait(500);
   await shoot(page, "history-search");
-  await page.locator(".search__input").fill("spreadsheet");
+  await page.locator(".searchbox__input").fill("spreadsheet");
   await wait(500);
   await shoot(page, "history-no-results");
   await page.keyboard.press("Escape");
@@ -230,24 +230,24 @@ if (!only || only === "pages") {
   await page.evaluate(() => sessionStorage.clear());
 
   // Stats
-  await open("stats", "", ".chart", 1500);
+  await open("stats", "", ".dotchart", 1500);
   await shoot(page, "stats-populated-1200x800");
   await full("stats-populated-full");
-  await page.locator(".chart--daily .chart__col").nth(27).hover();
+  await page.locator(".stats-dots--daily .dotchart__col").nth(27).hover();
   await wait(250);
   await shoot(page, "stats-daily-hover", { clip: { x: 216, y: 230, width: 984, height: 420 } });
   await page.mouse.wheel(0, 600);
   await wait(300);
-  await page.locator(".chart--hourly .chart__col").nth(15).hover();
+  await page.locator(".stats-dots--hour .dotchart__col").nth(15).hover();
   await wait(250);
   await shoot(page, "stats-hourly-hover");
-  await page.locator(".chart--speed .chart__plot").hover({ position: { x: 200, y: 60 } });
+  await page.locator(".stats-dots--speed .dotchart__col").nth(20).hover();
   await wait(250);
   await shoot(page, "stats-speed-hover");
   await small("stats-min-960x640");
-  await open("stats", "?big=1", ".chart", 1500);
+  await open("stats", "?big=1", ".dotchart", 1500);
   await small("stats-big-960x640");
-  await open("stats", "?mock=empty", ".chart", 1500);
+  await open("stats", "?mock=empty", ".dotchart", 1500);
   await full("stats-empty");
   await open("history", "?fail=1", ".empty--error");
   await shoot(page, "history-load-error");
@@ -298,7 +298,7 @@ if (!only || only === "pages") {
   const rctx = await browser.newContext({ viewport: { width: 1200, height: 800 }, reducedMotion: "reduce" });
   const rp = await rctx.newPage();
   await rp.goto(`${base}/index.html#stats`);
-  await rp.waitForSelector(".chart");
+  await rp.waitForSelector(".dotchart");
   await wait(150);
   await shoot(rp, "stats-reduced-motion");
   await rctx.close();

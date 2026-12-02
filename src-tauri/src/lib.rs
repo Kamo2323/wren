@@ -81,6 +81,20 @@ fn sweep_store(store: &Store, paths: &Paths) {
     }
 }
 
+/// The Windows title bar's (caption, border, text) colours as COLORREF (0x00BBGGRR), from the C2
+/// colour list in `src/styles/tokens.css`: the caption is the app background (`--bg`), the border is
+/// the window hairline (`--edge` over `--bg`) and the text is `--text-1`. A test keeps them in step.
+#[cfg_attr(not(windows), allow(dead_code))]
+pub(crate) fn caption_colours(dark: bool) -> (u32, u32, u32) {
+    if dark {
+        // #08070a, #1b1920, #edecf1
+        (0x000A_0708, 0x0020_191B, 0x00F1_ECED)
+    } else {
+        // #edecf1, #d8d6df, #151419
+        (0x00F1_ECED, 0x00DF_D6D8, 0x0019_1415)
+    }
+}
+
 /// Colour the main window's chrome/caption to match the active Light or Dark theme (`None` /
 /// `"system"` follows the OS). Windows 11 uses DWM attributes; macOS uses `NSWindow` appearance.
 pub fn apply_window_theme(win: &tauri::WebviewWindow, theme: Option<&str>) {
@@ -128,13 +142,7 @@ pub fn apply_window_theme(win: &tauri::WebviewWindow, theme: Option<&str>) {
             )
         };
 
-        // COLORREF is 0x00BBGGRR. Dark matches --ground (#1c232d) / --line (#323e4b) / --ink (#f2f4f7);
-        // Light matches --ground (#fbfcff) / --line (#e1e6ee) / --ink (#1b2738).
-        let (caption, border, text) = if dark {
-            (0x002D_231C, 0x004B_3E32, 0x00F7_F4F2)
-        } else {
-            (0x00FF_FCFB, 0x00EE_E6E1, 0x0038_271B)
-        };
+        let (caption, border, text) = caption_colours(dark);
         let results = [
             set_color(DWMWA_CAPTION_COLOR, caption),
             set_color(DWMWA_BORDER_COLOR, border),
@@ -394,6 +402,7 @@ pub fn run() {
             notes_export::notes_share,
             notes_export::notes_email_draft,
             commands::history_recent,
+            commands::nav_counts,
             commands::history_search,
             commands::history_delete,
             commands::history_delete_all,
@@ -493,6 +502,85 @@ pub fn run() {
                 tracing::info!("Wren stopped");
             }
         });
+}
+
+#[cfg(test)]
+mod caption_tests {
+    /// `--name: #rrggbb` or `--name: rgba(r, g, b, a)` from one theme's block of tokens.css, as (r, g, b, a).
+    fn token(theme: &str, name: &str) -> (f64, f64, f64, f64) {
+        let css = include_str!("../../src/styles/tokens.css");
+        let start = match theme {
+            "dark" => css.find(":root[data-theme=\"dark\"]").unwrap(),
+            _ => css.find(":root[data-theme=\"light\"]").unwrap(),
+        };
+        let block = &css[start..start + css[start..].find("\n}").unwrap()];
+        let line = block.lines().find(|l| l.trim_start().starts_with(&format!("{name}:"))).unwrap_or_else(|| panic!("{theme} {name}"));
+        let value = line.split_once(':').unwrap().1.trim().trim_end_matches(';');
+        if let Some(hex) = value.strip_prefix('#') {
+            let byte = |i: usize| u8::from_str_radix(&hex[i..i + 2], 16).unwrap() as f64;
+            return (byte(0), byte(2), byte(4), 1.0);
+        }
+        let inner = value.trim_start_matches("rgba(").trim_end_matches(')');
+        let n: Vec<f64> = inner.split(',').map(|p| p.trim().parse().unwrap()).collect();
+        (n[0], n[1], n[2], n[3])
+    }
+
+    fn colorref((r, g, b, _): (f64, f64, f64, f64)) -> u32 {
+        ((b.round() as u32) << 16) | ((g.round() as u32) << 8) | (r.round() as u32)
+    }
+
+    #[test]
+    fn the_windows_title_bar_matches_the_app_in_both_themes() {
+        for (theme, dark) in [("dark", true), ("light", false)] {
+            let bg = token(theme, "--bg");
+            let (er, eg, eb, ea) = token(theme, "--edge");
+            // The window hairline: --edge painted over the background.
+            let edge = (er * ea + bg.0 * (1.0 - ea), eg * ea + bg.1 * (1.0 - ea), eb * ea + bg.2 * (1.0 - ea), 1.0);
+            let want = (colorref(bg), colorref(edge), colorref(token(theme, "--text-1")));
+            assert_eq!(super::caption_colours(dark), want, "{theme}");
+        }
+    }
+}
+
+#[cfg(test)]
+mod mac_frame_tests {
+    use serde_json::Value;
+
+    fn main_window() -> Value {
+        let conf: Value = serde_json::from_str(include_str!("../tauri.conf.json")).unwrap();
+        conf["app"]["windows"].as_array().unwrap().iter().find(|w| w["label"] == "main").unwrap().clone()
+    }
+
+    /// `--name: 48px;` from the window frame's stylesheet, in px.
+    fn frame_px(name: &str) -> f64 {
+        let css = include_str!("../../src/styles/frame.css");
+        let line = css.lines().find(|l| l.trim_start().starts_with(&format!("{name}:"))).unwrap_or_else(|| panic!("{name}"));
+        line.split_once(':').unwrap().1.trim().trim_end_matches(';').trim_end_matches("px").parse().unwrap()
+    }
+
+    #[test]
+    fn on_the_mac_the_title_bar_is_transparent_with_the_traffic_lights_in_the_sidebar() {
+        let w = main_window();
+        assert_eq!(w["titleBarStyle"], "Overlay", "the page runs up under a transparent title bar");
+        assert_eq!(w["hiddenTitle"], true, "no \"Wren\" title text over the page");
+        assert_ne!(w["decorations"], false, "the traffic lights need the native decorations");
+        let x = w["trafficLightPosition"]["x"].as_f64().expect("trafficLightPosition.x");
+        let y = w["trafficLightPosition"]["y"].as_f64().expect("trafficLightPosition.y");
+        // tao makes the native title bar strip (close button height 16 + y) tall and lays the three buttons
+        // (14 wide, 20 apart) from x. That strip has to end above the sidebar's logo row, and the buttons
+        // have to fit across the narrowest sidebar (960-wide window).
+        let strip = frame_px("--mac-top");
+        assert!(16.0 + y <= strip, "title bar strip {} is taller than the sidebar's top strip {strip}", 16.0 + y);
+        assert!(x + 2.0 * 20.0 + 14.0 <= frame_px("--sidebar-min"), "traffic lights run past the sidebar");
+    }
+
+    #[test]
+    fn the_main_window_can_be_dragged_from_its_top_strip() {
+        // data-tauri-drag-region calls the window plugin's start_dragging (double-click to zoom is in core:default).
+        let cap: Value = serde_json::from_str(include_str!("../capabilities/default.json")).unwrap();
+        let perms: Vec<&str> = cap["permissions"].as_array().unwrap().iter().filter_map(|p| p.as_str()).collect();
+        assert!(perms.contains(&"core:window:allow-start-dragging"), "{perms:?}");
+    }
 }
 
 #[cfg(test)]

@@ -31,6 +31,9 @@ export function QuitConfirm({ onClose }: { onClose: () => void }) {
   return (
     <div className="modal-scrim" role="presentation">
       <div className="modal quit-confirm" role="alertdialog" aria-modal="true" aria-labelledby="quit-title" aria-describedby="quit-desc">
+        <span className="modal__icon" aria-hidden="true">
+          <span className="rec-dot" />
+        </span>
         <h2 className="modal__title" id="quit-title">
           Stop meeting notes and quit?
         </h2>

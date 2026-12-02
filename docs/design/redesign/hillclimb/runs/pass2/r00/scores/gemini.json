@@ -1,0 +1,545 @@
+{
+ "gates": {
+  "G1": {
+   "result": "pass",
+   "where": "All 9 pages in dark 1200x800 and sheet-light.png: dark uses near-black (#08070a) with purple-tinted panels (#0e0d11), and light uses its own palette (#edecf1 canvas, crisp #fcfbfd panels with soft hairlines/shadows, deeper #6d58ec accent, and a dedicated light dither ramp)."
+  },
+  "G2": {
+   "result": "fail",
+   "where": "setup-dark-1200x800.png, sheet-light.png (setup), and sheet-960.png (setup): an amber/yellow status dot (--warn) with a halo appears next to 'Set up speech' in the bottom-left sidebar footer; the other eight pages use only lavender and the green Ready dot."
+  },
+  "G3": {
+   "result": "pass",
+   "where": "All 9 pages across dark, light, and 960x640: Inter is used for headings and body with tabular numerals; no serif fonts and no monospace caps labels appear (monospace is used only for the install file path on setup)."
+  },
+  "G4": {
+   "result": "pass",
+   "where": "stats-dark-1200x800.png, sheet-light.png (stats), and sheet-960.png (stats): Words per day, Time of day, and Speaking speed are round-dot charts, with a thin-bar sparkline in This week and round dots in Today; no solid bar or line charts appear on any page."
+  },
+  "G6": {
+   "result": "pass",
+   "where": "All 9 pages across dark, light, and 960x640: no photo backdrops appear, the dither band is the only decoration (meeting views and setup), and the sidebar starfield is off on every page."
+  },
+  "G7": {
+   "result": "pass",
+   "where": "All 9 pages across dark, light, and 960x640: the Dark / Light switch stays visible top-right, the sidebar shows nav counts (Meetings 4, History 12, Dictionary 38), Settings at the bottom, engine status ('Ready' on 8 pages; 'Set up speech' on first-run setup), and Mac traffic lights inside the sidebar."
+  },
+  "G8": {
+   "result": "pass",
+   "where": "All 9 pages across dark 1200x800, sheet-light.png, and sheet-960.png: no overlapping panels or text, no horizontal scrollbars, and no broken/clipped non-scrolling UI (minor low contrast on disabled '+ Add word' in dictionary and sparkline cropping at 960px in stats are scored under the criteria)."
+  }
+ },
+ "scores": {
+  "meetings": {
+   "C1": {
+    "score": 7.8,
+    "why": "In meetings-dark-1200x800.png, the four single-meeting day groups float loosely inside one tall panel with no row dividers and omit the notes-ready status ('Enhanced notes ready' / 'Transcript only'), while the blank top-left of the 48px top strip leaves extra void above the title."
+   },
+   "C2": {
+    "score": 7.7,
+    "why": "In meetings-dark-1200x800.png, PageHeader's 4px side padding indents 'Meetings' and the 'Start meeting notes' button inward from the panel edges below and the theme switch above; the fixed 64px time column plus 14px gap leaves excess dead space between '09:30' and the meeting title, and day labels sit loosely without dividers."
+   },
+   "C3": {
+    "score": 8.3,
+    "why": "In meetings-dark-1200x800.png, the subtitle wraps onto two lines unlike the concise one-line subtitles on History, Dictionary, Stats, and Settings, and the 12px muted day headers ('Today', 'Yesterday') read quieter than the 12.5px durations inside each row."
+   },
+   "C4": {
+    "score": 8.5,
+    "why": "In meetings-dark-1200x800.png, the dark dot inside the lavender 'Start meeting notes' button has a muddy semi-transparent ring around it, and the large dark panel surface looks slightly bare with no horizontal hairlines separating the day sections."
+   },
+   "C5": {
+    "score": 8.2,
+    "why": "In meetings-dark-1200x800.png, times and durations align cleanly in tabular numerals, but the list omits whether each meeting has Enhanced notes ready or Transcript only, hiding status that Home surfaces for the exact same four meetings."
+   },
+   "C6": {
+    "score": 8.4,
+    "why": "In sheet-light.png (meetings), the crisp white card and purple button read cleanly, but the 4px header inset against the white panel edges and the wide empty white space between short previews and right-aligned avatars stand out more sharply in light mode."
+   },
+   "C7": {
+    "score": 8.4,
+    "why": "In sheet-960.png (meetings), all four meetings and the CTA fit cleanly with no clipping, though the 4px header edge inset, blank top-left strip height, and wide gap after the time column remain."
+   },
+   "C8": {
+    "score": 7.9,
+    "why": "Compared to Home-dark-1200.png, Meetings omits the 'Enhanced notes ready' / 'Transcript only' status and row hairlines shown in Home's Recent meetings card, and uses a 4px-inset PageHeader under a blank top-left frame strip."
+   }
+  },
+  "meeting-notes": {
+   "C1": {
+    "score": 8.2,
+    "why": "In meeting-notes-dark-1200x800.png, the active lavender H2 button in the top-right toolbar draws attention despite no visible text cursor in the editor, and the dither glow behind 'Delete' and the attendee chips adds visual noise to the header."
+   },
+   "C2": {
+    "score": 7.6,
+    "why": "In meeting-notes-dark-1200x800.png, four unrelated left edges stack down the page (14px back chevron, ~56px title/date, 13px tabs track, ~125px centered prose), and the right edges misalign between the 'Delete' pill (20px from panel edge) and the formatting toolbar (12px from panel edge)."
+   },
+   "C3": {
+    "score": 8.4,
+    "why": "In meeting-notes-dark-1200x800.png, the 8.5px initials inside the 18px header attendee avatars ('SL', 'TN', 'MA') are tiny and cramped, and the strikethrough line on the checked to-do item ('Reply to Sarah about the Q3 plan') is barely visible."
+   },
+   "C4": {
+    "score": 7.8,
+    "why": "In meeting-notes-dark-1200x800.png, the header dither band hits the top-right border hard with no top ease and bleeds checkerboard pixels through the translucent attendee pills ('Sarah Lee', 'Tom Ng', 'Maximilian'); the active 'My notes' tab fill (--panel-hi) looks flatter than the lifted 'Dark' pill in the top-right theme switch."
+   },
+   "C5": {
+    "score": 8.6,
+    "why": "In meeting-notes-dark-1200x800.png, date, duration, and participant chips are clear, but dither pixel bleed behind the attendee pills and tiny 8.5px initials slightly muddy the metadata row."
+   },
+   "C6": {
+    "score": 8,
+    "why": "In sheet-light.png (meeting-notes), the light panels and editor prose are crisp, but the purple header dither washes unevenly through the translucent attendee chips ('Tom Ng', 'Maximilian') and crowds the frosted 'Delete' pill in the top-right corner."
+   },
+   "C7": {
+    "score": 8.3,
+    "why": "In sheet-960.png (meeting-notes), the scaled 21px title, single-row toolbar, and full notes body fit cleanly, but at 960px the dither band reaches even further left across all three attendee pills and the header/tab/toolbar horizontal padding mismatch persists."
+   },
+   "C8": {
+    "score": 7.8,
+    "why": "Compared to Home-dark-1200.png, the header dither uses the raw corner glow instead of Home's soft top-eased homeGlow, the editor panel head uses 13px/12px padding instead of Home's 20px (--panel-x), active tab fill is dimmer than the theme switch, and header avatars (18px filled) differ from Home's 24px outlined circles."
+   }
+  },
+  "meeting-transcript": {
+   "C1": {
+    "score": 8.3,
+    "why": "In meeting-transcript-dark-1200x800.png, the conversation flow and lavender self-speaker highlight read calmly, but the harsh dither glare behind 'Delete' and speckled bleed behind the header attendee pills add noise to the top panel."
+   },
+   "C2": {
+    "score": 7.8,
+    "why": "In meeting-transcript-dark-1200x800.png, the panel head uses 13px left / 12px right padding (misaligned with the 20px right edge of 'Delete' above and the header title/back grid), and speaker names and timestamps ('Sarah Lee 09:30') are vertically centered rather than baseline-aligned, lifting the smaller timestamps slightly."
+   },
+   "C3": {
+    "score": 8.5,
+    "why": "In meeting-transcript-dark-1200x800.png, the 15px transcript text and 13.5px speaker names read cleanly, but the 8.5px header chip initials are too small next to the 10.5px transcript avatars, and timestamps sit slightly above speaker-name baselines."
+   },
+   "C4": {
+    "score": 7.9,
+    "why": "In meeting-transcript-dark-1200x800.png, the header dither cuts abruptly at the top-right border and bleeds through the translucent attendee chips, and the active 'Transcript' tab pill (--panel-hi) is visibly flatter than the raised active pill on the top-right theme switch."
+   },
+   "C5": {
+    "score": 8.6,
+    "why": "In meeting-transcript-dark-1200x800.png, speaker attribution, tabular timestamps, and lavender self-highlighting scan easily, held back slightly by dither bleed behind the header participant chips."
+   },
+   "C6": {
+    "score": 8.2,
+    "why": "In sheet-light.png (meeting-transcript), the transcript column and lavender 'Maximilian' markers look crisp on white, but the header dither still bleeds behind the translucent attendee pills and flares tightly behind 'Delete'."
+   },
+   "C7": {
+    "score": 8.4,
+    "why": "In sheet-960.png (meeting-transcript), hiding the right-hand hint keeps the tab bar clean and four turns fit comfortably, though the dither band bleeds behind all three header attendee pills and the 13px tab padding remains off the 20px panel grid."
+   },
+   "C8": {
+    "score": 7.8,
+    "why": "Compared to Home-dark-1200.png, the header dither lacks Home's soft top ease and text-clearing fade, the tabs bar breaks Home's 20px (--panel-x) horizontal rhythm, and the page mixes 18px header avatars and 28px filled transcript avatars, neither matching Home's 24px outlined avatars."
+   }
+  },
+  "meeting-enhanced": {
+   "C1": {
+    "score": 8,
+    "why": "In meeting-enhanced-dark-1200x800.png, the 'In short:' callout and headings lead well, but the dither bleeds behind the header pills, the bottom edge of the scroll box slices a 2px sliver of white letter tops from the next bullet under 'Mac beta' right against the footer divider, and the unboxed 'Short / Medium / Long' buttons compete awkwardly with the pill-tracked tabs on the left."
+   },
+   "C2": {
+    "score": 7.4,
+    "why": "In meeting-enhanced-dark-1200x800.png, horizontal padding drifts across the same view: header 14px/20px, tabs bar 13px/12px, footer bar 20px/10px (so 'Claude Opus 5.5' does not align with the tabs directly above it, and 'Regenerate', 'Long', and 'Delete' end on three different right edges); 'Topics discussed' also sits 22px above its immediate 'Launch date' subheading, and a 2px text sliver clips on the footer border."
+   },
+   "C3": {
+    "score": 8.3,
+    "why": "In meeting-enhanced-dark-1200x800.png, body typography and heading hierarchy are crisp, but the header chip initials (8.5px) are overly small and the footer export icons ('Copy', 'Share', 'PDF', 'Word', 'Regenerate') use heavy 2.2px strokes that look noticeably bolder than the 1.5px-1.75px icons above."
+   },
+   "C4": {
+    "score": 7.7,
+    "why": "In meeting-enhanced-dark-1200x800.png, the header dither has no top ease and bleeds through the attendee chips; in the tabs bar, the active 'Medium' button uses a transparent grey --chip fill with no track while the active 'Enhanced' tab opposite it uses --panel-hi inside a track, and both look flatter than the raised top-right theme switch."
+   },
+   "C5": {
+    "score": 8.4,
+    "why": "In meeting-enhanced-dark-1200x800.png, the 'In short:' callout and tabular model/token/cost footer read cleanly at a glance, held back by header chip dither bleed and the abrupt 2px clipped line sliver above the footer with no fade cue."
+   },
+   "C6": {
+    "score": 7.9,
+    "why": "In sheet-light.png (meeting-enhanced), the white document and soft purple callout look sharp, but in the top bar the active 'Enhanced' tab is crisp white inside a track while the active 'Medium' button right across from it is grey with no track, and the header dither bleeds behind attendee chips."
+   },
+   "C7": {
+    "score": 7.8,
+    "why": "In sheet-960.png (meeting-enhanced), the footer bar packs 'Claude Opus 5.5 · 18.2k tokens · ~$0.11 · 09:30' and all five export buttons nearly edge-to-edge with ~10px to spare before truncation, and the header dither bleeds across all three attendee chips."
+   },
+   "C8": {
+    "score": 7.5,
+    "why": "Compared to Home-dark-1200.png, the header dither lacks Home's homeGlow softening, 'Short / Medium / Long' drops the shared pill-track segmented control pattern used everywhere else, panel internal side paddings drift off Home's 20px (--panel-x) grid, and footer icons use heavier 2.2px strokes."
+   }
+  },
+  "history": {
+   "C1": {
+    "score": 8,
+    "why": "In history-dark-1200x800.png, the search bar, day filter, and day-grouped panels are calm and easy to scan, but the filled rounded pills around every app name ('Claude', 'VS Code', 'Slack', 'Outlook') add repetitive visual boxes that compete with the dictation text and double up next to the 'Hands-free' pill."
+   },
+   "C2": {
+    "score": 8,
+    "why": "In history-dark-1200x800.png, PageHeader's 4px side padding shifts 'History' and the 'Deleted after 3 days' chip inward from the outer edges of the search bar, 'All days' dropdown, and day panels below; inside each row, the app pill's 7px left padding offsets the app icon inward from the dictation body text starting flush at 20px."
+   },
+   "C3": {
+    "score": 8.3,
+    "why": "In history-dark-1200x800.png, the 14px dictation text and tabular counts read comfortably, but the bright white medium-weight app labels inside filled pills outshout the metadata line, and the 22px 'Deleted after 3 days' chip sits slightly small above the 36px 'All days' select."
+   },
+   "C4": {
+    "score": 8.3,
+    "why": "In history-dark-1200x800.png, greyscale app icons and lavender reserved strictly for 'Hands-free' show strong restraint, but the filled --active backgrounds behind every app name introduce unnecessary box clutter inside the day panels."
+   },
+   "C5": {
+    "score": 8.8,
+    "why": "In history-dark-1200x800.png, tabular totals ('12 dictations · 326 words'), per-day counts, timestamps, and word counts are immediately clear, with only minor redundancy between the overall total line and the 'Today' panel subtitle when unfiltered."
+   },
+   "C6": {
+    "score": 8.2,
+    "why": "In sheet-light.png (history), the crisp white day cards and clean pill search tools look polished, but the grey filled app pills look visually heavier on white cards than Home light's borderless app icons, and the 4px header inset is noticeable against the crisp panel edges."
+   },
+   "C7": {
+    "score": 8.5,
+    "why": "In sheet-960.png (history), the search bar, 'All days' dropdown, retention chip, and four dictation rows adapt with zero clipping or crowding; only the 4px header edge inset and filled app pills remain."
+   },
+   "C8": {
+    "score": 7.6,
+    "why": "Direct mismatch with Home-dark-1200.png: Home strips the pill box from dictation app names so the grey icon and muted name sit quietly flush-left above the text, whereas History still renders every app name in a filled bright pill, and leaves the top-left of the 48px frame strip blank above a 4px-inset PageHeader."
+   }
+  },
+  "dictionary": {
+   "C1": {
+    "score": 7.7,
+    "why": "In dictionary-dark-1200x800.png, the single-panel tabbed workspace is calm, but the add-word input and '+ Add word' button stop ~120px short of the right edge leaving dead space, and hidden delete icons reserve ~44px on the right of each word column, making the 3-column index look shifted left inside the panel."
+   },
+   "C2": {
+    "score": 7.1,
+    "why": "In dictionary-dark-1200x800.png, three alignment breaks stand out: column 3's usage counts ('Used 31 times', 'Used 12 times') stop ~58px short of the panel's right edge (misaligned with 'A to Z' at 20px) because invisible 28px delete buttons reserve space; the add-word input + '+ Add word' button leave ~120px of blank space on the right; and PageHeader's 4px padding shifts 'Dictionary' inward from the panel left edge."
+   },
+   "C3": {
+    "score": 7.9,
+    "why": "In dictionary-dark-1200x800.png and sheet-light.png (dictionary), word terms and tabular usage counts read clearly, but the disabled '+ Add word' button text suffers from poor contrast (~2.2:1 dark, ~1.9:1 light) because 0.45 opacity washes out the filled accent button."
+   },
+   "C4": {
+    "score": 7.6,
+    "why": "In dictionary-dark-1200x800.png, the disabled '+ Add word' button renders as dull dark text on muted purple (opacity: 0.45) instead of a clean quiet neutral disabled state, and the active 'Words' tab fill (--panel-hi) looks flatter than the lifted 'Dark' pill in the theme switch."
+   },
+   "C5": {
+    "score": 8.3,
+    "why": "In dictionary-dark-1200x800.png, tab counts (19 + 6 + 13 = 38 matching the sidebar) and tabular usage counts ('Used 14 times', 'New') are clear, though the hidden delete-button space pushes counts away from the right edge and loosens column alignment."
+   },
+   "C6": {
+    "score": 7.2,
+    "why": "In sheet-light.png (dictionary), the disabled '+ Add word' button washes out to pale lilac with faint white text (~1.9:1 contrast), standing out as the weakest control on the light sheet, while the ~120px dead gap right of the button and ~58px right inset on column 3 are amplified on the white card."
+   },
+   "C7": {
+    "score": 7.9,
+    "why": "In sheet-960.png (dictionary), the words list reflows cleanly from three columns to two with no clipping, but '+ Add word' still stops ~110px short of the right edge and column 2's counts still end ~58px left of 'A to Z'."
+   },
+   "C8": {
+    "score": 7.8,
+    "why": "Compared to Home-dark-1200.png, Dictionary keeps the 20px panel head and card finish, but leaves the top-left of the frame strip blank above a 4px-inset PageHeader, uses a flatter active tab pill than the theme switch, and places a washed-out disabled purple button where Home uses accent only for active emphasis."
+   }
+  },
+  "stats": {
+   "C1": {
+    "score": 8.1,
+    "why": "In stats-dark-1200x800.png, the totals panel and three dot charts establish a clear Quarra-style hierarchy, but the blank top-left strip pushes the page down so the bottom edge of the 800px viewport slices right through the top pixels of both lower chart captions, and 'All time' leaves its right half empty unlike its two sparkline/dot-row neighbors."
+   },
+   "C2": {
+    "score": 8,
+    "why": "In stats-dark-1200x800.png, PageHeader's 4px side padding indents 'Stats' inward from the totals panel left edge; in 'Words per day', the lifted '23,820 words' total sits slightly out of baseline with the '7 days / 30 days' tabs next to it; and the 800px viewport bottom slices through the captions under 'Time of day' and 'Speaking speed'."
+   },
+   "C3": {
+    "score": 8.2,
+    "why": "In stats-dark-1200x800.png, the 30px totals ('23,820words', '4,210words', '1,160words') have only a 2px gap before 'words', making the unit look jammed against the digits compared to the comfortable 6px gap in '23,820 words' right below."
+   },
+   "C4": {
+    "score": 8.8,
+    "why": "In stats-dark-1200x800.png, the monochrome near-black surfaces and disciplined lavender highlights on Today, streak dots, and 3 pm match T3 Code and Quarra closely; only the active '30 days' tab pill (--panel-hi) looks slightly dimmer than the raised active pill on the frame's theme switch."
+   },
+   "C5": {
+    "score": 7.6,
+    "why": "In stats-dark-1200x800.png, 'Time of day' renders 2-dot-wide columns while 'Speaking speed' right beside it collapses to skinny 1-dot-wide stalks with no visible scale or typing-speed reference line (52 wpm falls below its floor); in sheet-960.png (stats), the 46px 7-day 'This week' sparkline is clipped to 40px, silently cropping Monday's bar."
+   },
+   "C6": {
+    "score": 8.3,
+    "why": "In sheet-light.png (stats), the crisp white cards and dot matrices hit close to Fulcrum's finish, held back by the cramped 2px 'words' unit spacing in the top tiles, spindly 1-dot-wide stalks in 'Speaking speed' on white, and the bottom-sliced lower captions."
+   },
+   "C7": {
+    "score": 7.1,
+    "why": "In sheet-960.png (stats), the two lower charts ('Time of day' and 'Speaking speed') do not stack into one column like Home's middle row, squeezing both charts into tight ~355px cards whose headers nearly collide; meanwhile 'This week' crops Monday off its 7-day sparkline inside the 40px box."
+   },
+   "C8": {
+    "score": 8,
+    "why": "Compared to Home-dark-1200.png, Stats shares the panel finish and dot-chart language, but fails to stack its 2-column chart row at 960x640 like Home's .home-row, mixes 2-dot-wide and 1-dot-wide chart densities side by side, crowds the 'words' unit to 2px, and uses a 4px-inset PageHeader under a blank top-left strip."
+   }
+  },
+  "settings": {
+   "C1": {
+    "score": 8.2,
+    "why": "In settings-dark-1200x800.png, the sticky section rail and grouped panels stay calm and easy to scan, though the 'Appearance' heading repeats directly beside the active 'Appearance' rail item and 'Colour theme' sits right below the frame's own Dark/Light switch, while the 800px bottom edge slices mid-text through 'Start at login'."
+   },
+   "C2": {
+    "score": 8,
+    "why": "In settings-dark-1200x800.png, PageHeader's 4px padding indents 'Settings' 4px to the right of the vertical section-rail border directly below it; section headings use custom 17px top margins tighter than the shared Panel header rhythm; and 'Start at login' is sliced mid-line at the bottom edge of the 800px viewport."
+   },
+   "C3": {
+    "score": 8.3,
+    "why": "In settings-dark-1200x800.png, label/description/control typography is crisp and scannable, though in sheet-960.png (settings) the nine 12px horizontal index items pack tightly with zero gap and no clear separation between inactive labels, reading like one crowded line of text."
+   },
+   "C4": {
+    "score": 8.3,
+    "why": "In settings-dark-1200x800.png, colour restraint is strong, but the active 'Dark' option inside 'Colour theme' uses flat --panel-hi (#141319) directly beneath the frame's brighter lifted 'Dark' pill (color-mix with white), making the two identical controls look noticeably mismatched."
+   },
+   "C5": {
+    "score": 8.7,
+    "why": "In settings-dark-1200x800.png, the 28-segment microphone meter and tabular '52 wpm' control are clear and unobtrusive, with only slight excess empty space to the left of '52' inside the right-aligned number box."
+   },
+   "C6": {
+    "score": 8.4,
+    "why": "In sheet-light.png (settings), the white panels, crisp white active 'Light' choice pill, and soft grey inputs look clean and balanced, held back slightly by the faint vertical border on the left section rail, the 4px header misalignment, and bottom-clipped 'Start at login'."
+   },
+   "C7": {
+    "score": 7.5,
+    "why": "In sheet-960.png (settings), the horizontal section index packs all nine items edge-to-edge with no gap and loses the lavender active accent (falling back to a dim grey pill on 'Appearance'), and 'Check Wren can hear / you.' in the microphone test box wraps a single orphan word 'you.' onto a second line."
+   },
+   "C8": {
+    "score": 8,
+    "why": "Compared to Home-dark-1200.png, the active 'Dark' pill in Appearance looks flatter than the frame's raised 'Dark' switch right above it, section headings bypass the shared Panel head spacing, and the top-left frame strip sits empty above a 4px-inset PageHeader."
+   }
+  },
+  "setup": {
+   "C1": {
+    "score": 8.2,
+    "why": "In setup-dark-1200x800.png, the hero panel, space-facts strip, and 1.42fr/1fr two-column split echo Home's calm structure cleanly, though the right half of the hero band sits empty behind the dither flare, the top-left of the frame strip is blank above the hero panel, and the amber sidebar dot draws stray attention at the bottom left."
+   },
+   "C2": {
+    "score": 7.6,
+    "why": "In setup-dark-1200x800.png, .setup-hero__band uses 24px horizontal padding while the strip below (.setup-section) and panels below use 20px (--panel-x), visibly shifting 'Set up speech recognition' and its subtitle 4px right of 'Download / 1.3 GB' and 'What setup installs'; the three space facts also huddle on the left leaving a ~340px gap before the CTA instead of aligning to the 1.42fr/1fr column grid below."
+   },
+   "C3": {
+    "score": 8.5,
+    "why": "In setup-dark-1200x800.png, the 30px title, 17px tabular GB metrics, and 13px MB row sizes read cleanly, with monospace limited to the install path, though omitting Home's optical -0.03em heading offset accentuates the 4px left indent and the monospace path looks slightly light next to 'Installs into'."
+   },
+   "C4": {
+    "score": 7.4,
+    "why": "In setup-dark-1200x800.png, the bottom-left sidebar footer displays an amber/yellow dot (--warn) next to 'Set up speech' (breaking the one-accent palette), and the hero dither band uses raw DITHER_GLOW with no top ease so the bright purple flare hits the top-right border bluntly."
+   },
+   "C5": {
+    "score": 8.6,
+    "why": "In setup-dark-1200x800.png, Download (1.3 GB), Needed while installing (2.6 GB), Free now (212.4 GB), and per-component sizes (372 MB, 464 MB, 486 MB) scan immediately in tabular numerals, though spreading the three metrics more evenly across the strip would improve balance."
+   },
+   "C6": {
+    "score": 7.8,
+    "why": "In sheet-light.png (setup), the white cards, grey icon tiles, and purple primary button look clean, but the brown/amber 'Set up speech' dot in the sidebar footer, the 4px hero-band indent against the 20px panels below, and the abrupt top-right dither cutoff carry over into light mode."
+   },
+   "C7": {
+    "score": 8.3,
+    "why": "In sheet-960.png (setup), the lower panels stack cleanly to one column and the hero padding tightens to 20px so left edges actually align at 960px, leaving only the amber sidebar dot and harsh top-right dither cutoff."
+   },
+   "C8": {
+    "score": 7.6,
+    "why": "Compared to Home-dark-1200.png, Setup uses 24px hero padding instead of Home's strict 20px (--panel-x), uses raw corner-clipped DITHER_GLOW instead of Home's soft top-eased homeGlow, hides its page title in the top-left frame strip where Home shows 'Home', and adds an amber sidebar status dot."
+   }
+  }
+ },
+ "fixes": {
+  "meetings": [
+   {
+    "criterion": "C8",
+    "change": "Show the quiet 'Enhanced notes ready' (lavender sparkle) / 'Transcript only' status line on each meeting row, matching Home's Recent meetings card.",
+    "where": "Each .meeting-card row in meetings-dark-1200x800.png (under or beside the preview/avatars)"
+   },
+   {
+    "criterion": "C2",
+    "change": "Remove the 4px horizontal padding on .page-header so 'Meetings' and the 'Start meeting notes' button align flush with the panel edges below and the theme switch above.",
+    "where": "Top PageHeader on meetings-dark-1200x800.png and sheet-light.png (meetings)"
+   },
+   {
+    "criterion": "C2",
+    "change": "Tighten .meeting-card__when from 64px to ~52px and add subtle inset horizontal dividers between day groups inside the single panel so rows feel anchored.",
+    "where": "Day groups and time column inside .meetings-list in meetings-dark-1200x800.png"
+   },
+   {
+    "criterion": "C3",
+    "change": "Shorten the header subtitle to fit on one crisp line at 1200px, matching History, Dictionary, Stats, and Settings.",
+    "where": "Subtitle under 'Meetings' in meetings-dark-1200x800.png"
+   }
+  ],
+  "meeting-notes": [
+   {
+    "criterion": "C4",
+    "change": "Give the meeting header DitherBand a soft top ease and right-shifted fade-in (like Home's homeGlow) and give .mh-person chips an opaque --glass or --panel-hi background so dither pixels never bleed behind attendee names.",
+    "where": "Top .mh header panel in meeting-notes-dark-1200x800.png, sheet-light.png, and sheet-960.png"
+   },
+   {
+    "criterion": "C2",
+    "change": "Set .mdoc__head horizontal padding to var(--panel-x) (20px) so the tabs track and formatting toolbar align with the 20px edges of the header panel above and Home's panels.",
+    "where": ".mdoc__head bar in meeting-notes-dark-1200x800.png"
+   },
+   {
+    "criterion": "C4",
+    "change": "Use the same raised active pill fill as the theme switch (color-mix(in srgb, var(--panel-hi) 92%, #fff) in dark) on .tabs__tab.is-active so the active tab matches the frame's Dark/Light pill.",
+    "where": "'My notes' active tab in meeting-notes-dark-1200x800.png"
+   },
+   {
+    "criterion": "C3",
+    "change": "Increase .mh-avatar initials from 8.5px/18px to at least 9.5px/20px (or match Home's 24px outlined avatars) and increase the checked task strikethrough opacity so completed items read clearly.",
+    "where": "Header attendee chips and 'Reply to Sarah about the Q3 plan' task row in meeting-notes-dark-1200x800.png"
+   }
+  ],
+  "meeting-transcript": [
+   {
+    "criterion": "C4",
+    "change": "Apply a top-eased, right-shifted dither glow matching Home's homeGlow and use an opaque --glass/--panel-hi fill on attendee chips so dither pixels do not speckle behind names.",
+    "where": "Top .mh header panel in meeting-transcript-dark-1200x800.png, sheet-light.png, and sheet-960.png"
+   },
+   {
+    "criterion": "C2",
+    "change": "Change .mdoc__head horizontal padding from 13px/12px to 20px (var(--panel-x)) so the tabs and 'Click a name to fix it' hint align with the 20px edges above.",
+    "where": ".mdoc__head bar in meeting-transcript-dark-1200x800.png"
+   },
+   {
+    "criterion": "C2",
+    "change": "Align .trun__name and .trun__time on their text baseline (align-items: baseline on an inner wrapper) so '09:30' does not float slightly above 'Sarah Lee'.",
+    "where": "Speaker header lines inside the transcript panel in meeting-transcript-dark-1200x800.png"
+   },
+   {
+    "criterion": "C4",
+    "change": "Match .tabs__tab.is-active dark fill to the theme switch's raised pill so 'Transcript' reads with the same contrast as 'Dark' top-right.",
+    "where": "Tabs bar in meeting-transcript-dark-1200x800.png"
+   }
+  ],
+  "meeting-enhanced": [
+   {
+    "criterion": "C8",
+    "change": "Wrap 'Short / Medium / Long' in the shared .tabs pill track with the same active pill treatment as 'My notes / Transcript / Enhanced' (and the theme switch) so both controls in the same bar match in dark and light themes.",
+    "where": "Right side of .mdoc__head in meeting-enhanced-dark-1200x800.png and sheet-light.png (meeting-enhanced)"
+   },
+   {
+    "criterion": "C2",
+    "change": "Unify horizontal padding to 20px (var(--panel-x)) across .mdoc__head and .enh-bar (adjusting ghost button optical edge) so the tabs, footer metadata, 'Long', and 'Regenerate' share clean left and right edges.",
+    "where": ".mdoc__head and .enh-bar in meeting-enhanced-dark-1200x800.png"
+   },
+   {
+    "criterion": "C1",
+    "change": "Add a subtle bottom scroll fade above .enh-bar (or slightly tighten .md h2 top margin from 32px to 24px and h2-to-h3 gap from 22px to 14px) so no 2px sliver of cut-off bullet tops peeks onto the footer border at 1200x800.",
+    "where": "Bottom of .enh-body under 'Mac beta' in meeting-enhanced-dark-1200x800.png"
+   },
+   {
+    "criterion": "C4",
+    "change": "Use Home's soft top-eased dither glow and opaque attendee chips in the header, and lower footer export icon strokeWidth from 2.2 to 1.6 to match the app's icon weight.",
+    "where": "Top .mh header and bottom .enh-actions buttons in meeting-enhanced-dark-1200x800.png"
+   },
+   {
+    "criterion": "C7",
+    "change": "Tighten .enh-actions button padding or shorten the token/time footer format at max-width: 820px so metadata and all five export buttons keep comfortable breathing room at 960x640.",
+    "where": "Bottom .enh-bar in sheet-960.png (meeting-enhanced)"
+   }
+  ],
+  "history": [
+   {
+    "criterion": "C8",
+    "change": "Move Home's quiet unboxed .chip--app style (no background fill, zero horizontal padding, --text-2 label, flush with the dictation text left edge) into shared components.css so History dictation rows match Home-dark-1200.png.",
+    "where": "Every app label ('Claude', 'VS Code', 'Slack', 'Outlook') in history-dark-1200x800.png and sheet-light.png (history)"
+   },
+   {
+    "criterion": "C2",
+    "change": "Remove the 4px horizontal padding on .page-header so 'History' and the 'Deleted after 3 days' chip align flush with the search bar, 'All days' dropdown, and day panels below.",
+    "where": "Top PageHeader in history-dark-1200x800.png, sheet-light.png, and sheet-960.png"
+   },
+   {
+    "criterion": "C3",
+    "change": "Give the 'Deleted after 3 days' chip a clean plain outline (.chip--plain) and match its visual weight to the 'All days' pill below it.",
+    "where": "Top-right action chip in history-dark-1200x800.png"
+   }
+  ],
+  "dictionary": [
+   {
+    "criterion": "C6",
+    "change": "Style the disabled '+ Add word' button with a quiet neutral surface (--panel-hi or --chip with --line-strong border and readable --text-3 text) instead of opacity: 0.45 on the purple fill, so it remains legible in both themes and saves lavender for active submission.",
+    "where": "'+ Add word' button in dictionary-dark-1200x800.png and sheet-light.png (dictionary)"
+   },
+   {
+    "criterion": "C2",
+    "change": "Let the Word add form use a flex row (input flex: 1, button flex: none) across the full inner panel width so '+ Add word' aligns flush with 'A to Z' at the 20px right edge instead of leaving ~120px of dead space.",
+    "where": ".addbar--word form in dictionary-dark-1200x800.png, sheet-light.png, and sheet-960.png"
+   },
+   {
+    "criterion": "C2",
+    "change": "Overlay or collapse the hidden .dict-del trash button until row hover/focus so 'Used 31 times' in the last column aligns cleanly with 'A to Z' at 20px from the panel's right edge.",
+    "where": "Right edge of the 3-column (and 2-column at 960px) .dict-words list in dictionary-dark-1200x800.png and sheet-960.png"
+   },
+   {
+    "criterion": "C2",
+    "change": "Remove the 4px side padding on .page-header and lift .tabs__tab.is-active in dark mode to match the theme switch pill.",
+    "where": "Top PageHeader and 'Words 19' tab in dictionary-dark-1200x800.png"
+   }
+  ],
+  "stats": [
+   {
+    "criterion": "C7",
+    "change": "Stack .stats-lower to a single column inside @container main (max-width: 820px), matching Home's .home-row, so 'Time of day' and 'Speaking speed' stay spacious and legible at 960x640.",
+    "where": "Lower two chart panels in sheet-960.png (stats)"
+   },
+   {
+    "criterion": "C5",
+    "change": "In 'This week' at 960x640, narrow .stats-week bar width/gap (e.g. 3px bars, 2px gap = 33px) instead of cropping the 46px 7-day sparkline inside a 40px overflow-hidden box so Monday is never cut off.",
+    "where": "'This week' stat tile sparkline in sheet-960.png (stats)"
+   },
+   {
+    "criterion": "C5",
+    "change": "Give 'Speaking speed' consistent 2-dot-wide columns (matching 'Time of day' beside it, e.g. by showing 14-day/21-day columns or tuning dot size/gap) and include the typing-speed reference line or an explicit scale floor so speed columns read at a glance.",
+    "where": "'Speaking speed' panel in stats-dark-1200x800.png and sheet-light.png (stats)"
+   },
+   {
+    "criterion": "C3",
+    "change": "Increase .stat-tile__unit left margin from 2px to 5px so '23,820 words', '4,210 words', and '1,160 words' breathe cleanly like the '23,820 words' total below.",
+    "where": "All three tiles in the top Totals panel on stats-dark-1200x800.png and sheet-light.png (stats)"
+   },
+   {
+    "criterion": "C2",
+    "change": "Remove the 4px horizontal padding on .page-header and tighten .stats-plot--daily height slightly (e.g. 178px to 156px) so the captions under 'Time of day' and 'Speaking speed' sit cleanly inside the 1200x800 viewport without getting sliced.",
+    "where": "PageHeader and bottom edge of stats-dark-1200x800.png"
+   }
+  ],
+  "settings": [
+   {
+    "criterion": "C4",
+    "change": "Give .tabs__tab.is-active the same raised dark fill as .theme-switch__btn[aria-pressed='true'] (color-mix(in srgb, var(--panel-hi) 92%, #fff)) so 'Colour theme: Dark' matches the top-right 'Dark' switch directly above it.",
+    "where": "'Colour theme' control inside the Appearance panel in settings-dark-1200x800.png"
+   },
+   {
+    "criterion": "C7",
+    "change": "In @container main (max-width: 820px), add gap: 4px 6px to the horizontal .settings-index, give the active item the lavender accent pill/underline so active state is clear, and shorten or wrap the mic test note cleanly without stranding 'you.' alone on a second line.",
+    "where": "Horizontal section index and Microphone test well in sheet-960.png (settings)"
+   },
+   {
+    "criterion": "C2",
+    "change": "Remove the 4px horizontal padding on .page-header so 'Settings' aligns cleanly with the vertical rail line directly under it, and check spacing so 'Start at login' isn't sliced mid-text at the 800px bottom edge.",
+    "where": "Top PageHeader, left section rail, and bottom of Dictation panel in settings-dark-1200x800.png"
+   },
+   {
+    "criterion": "C6",
+    "change": "Slightly strengthen the vertical .settings-index border in light theme (from --line to --line-strong) so the rail reads as crisply as the panel hairlines beside it.",
+    "where": "Left section index in sheet-light.png (settings)"
+   }
+  ],
+  "setup": [
+   {
+    "criterion": "C4",
+    "change": "Replace the amber (--warn) dot on the 'Set up speech' sidebar footer item with Wren's lavender (--accent or --soft) or neutral --text-3 dot so no stray yellow/brown hue violates the single-accent palette.",
+    "where": "Bottom-left sidebar footer ('Set up speech') in setup-dark-1200x800.png, sheet-light.png (setup), and sheet-960.png (setup)"
+   },
+   {
+    "criterion": "C2",
+    "change": "Change .setup-hero__band horizontal padding from 24px to var(--panel-x) (20px) and add Home's optical -0.03em left margin on the 30px title so the hero heading and subtitle line up cleanly with 'Download / 1.3 GB' and 'What setup installs' below.",
+    "where": "Top hero panel in setup-dark-1200x800.png and sheet-light.png (setup)"
+   },
+   {
+    "criterion": "C8",
+    "change": "Use Home's top-eased, softly leaning dither glow (homeGlow or matching easeTop: 6 and diagonal fadeIn) on Setup's DitherBand so the purple beam does not hit the top-right corner harshly.",
+    "where": "Top-right dither band of .setup-hero in setup-dark-1200x800.png, sheet-light.png (setup), and sheet-960.png (setup)"
+   },
+   {
+    "criterion": "C8",
+    "change": "Show 'Speech setup' in the top-left of .main-head (matching 'Home' on Home-dark-1200.png) and space the Download / Needed / Free metrics to align visually with the 1.42fr / 1fr panel split underneath.",
+    "where": "Top frame strip and .setup-action strip in setup-dark-1200x800.png"
+   }
+  ]
+ }
+}

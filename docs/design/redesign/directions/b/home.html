@@ -1,0 +1,134 @@
+<!doctype html>
+<html lang="en" data-direction="B" data-direction-name="Quiet" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Wren Home, direction B (Quiet)</title>
+<link rel="stylesheet" href="../shared/fonts.css">
+<script src="../shared/data.js"></script>
+<script src="../shared/review-bar.js"></script>
+<link rel="stylesheet" href="home.css">
+</head>
+<body>
+<div class="wren-window">
+
+  <!-- Windows only: native-style title bar, same colour as the app -->
+  <div class="titlebar">
+    <div class="titlebar__title">
+      <svg class="tile" width="16" height="16" viewBox="0 0 1024 1024" aria-hidden="true">
+        <defs>
+          <linearGradient id="tbTile" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#6a5ce0"/><stop offset="1" stop-color="#3b3596"/></linearGradient>
+          <mask id="tbEye"><rect width="64" height="64" fill="#fff"/><circle cx="45.6" cy="24.8" r="2.4" fill="#000"/></mask>
+        </defs>
+        <rect x="32" y="32" width="960" height="960" rx="236" fill="url(#tbTile)"/>
+        <g transform="translate(112 112) scale(12.5)" fill="#fff" color="#fff">
+          <g mask="url(#tbEye)"><circle cx="30" cy="38" r="15.5"/><circle cx="42.5" cy="27" r="9.8"/><path d="M33 26 L42 17.5 L45 37 Z"/><path d="M51.2 23.4 Q 56 24.6 60 27.6 Q 55.6 28.2 51.2 29.4 Z"/><path d="M16.5 36 L7.8 15.2 A 3.9 3.9 0 0 1 14.6 11.8 L 27 29 Z" stroke="currentColor" stroke-width="1" stroke-linejoin="round"/></g>
+          <path d="M26.5 52 L25 57.5 M34.5 52.5 L34.5 57.5" stroke="currentColor" stroke-width="3" stroke-linecap="round"/>
+        </g>
+      </svg>
+      <span>Wren</span>
+    </div>
+    <div class="titlebar__controls">
+      <button type="button" class="tb-btn" aria-label="Minimise" tabindex="-1"><svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true"><path d="M0 5.5h10"/></svg></button>
+      <button type="button" class="tb-btn" aria-label="Maximise" tabindex="-1"><svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true"><rect x=".5" y=".5" width="9" height="9" rx="1"/></svg></button>
+      <button type="button" class="tb-btn tb-btn--close" aria-label="Close" tabindex="-1"><svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true"><path d="M.5.5l9 9M9.5.5l-9 9"/></svg></button>
+    </div>
+  </div>
+
+  <div class="frame">
+    <aside class="sidebar" aria-label="Wren sidebar">
+      <div class="traffic" aria-hidden="true"><span></span><span></span><span></span></div>
+
+      <div class="brand" data-in>
+        <svg class="tile" width="24" height="24" viewBox="0 0 1024 1024" aria-hidden="true">
+          <defs>
+            <linearGradient id="sbTile" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#6a5ce0"/><stop offset="1" stop-color="#3b3596"/></linearGradient>
+            <mask id="sbEye"><rect width="64" height="64" fill="#fff"/><circle cx="45.6" cy="24.8" r="2.4" fill="#000"/></mask>
+          </defs>
+          <rect x="32" y="32" width="960" height="960" rx="236" fill="url(#sbTile)"/>
+          <g transform="translate(112 112) scale(12.5)" fill="#fff" color="#fff">
+            <g mask="url(#sbEye)"><circle cx="30" cy="38" r="15.5"/><circle cx="42.5" cy="27" r="9.8"/><path d="M33 26 L42 17.5 L45 37 Z"/><path d="M51.2 23.4 Q 56 24.6 60 27.6 Q 55.6 28.2 51.2 29.4 Z"/><path d="M16.5 36 L7.8 15.2 A 3.9 3.9 0 0 1 14.6 11.8 L 27 29 Z" stroke="currentColor" stroke-width="1" stroke-linejoin="round"/></g>
+            <path d="M18.5 38.5 Q 27 30.5 40.5 34.5 Q 33.5 46 18.5 38.5 Z" fill="#dedcff"/>
+            <path d="M26.5 52 L25 57.5 M34.5 52.5 L34.5 57.5" stroke="currentColor" stroke-width="3" stroke-linecap="round"/>
+          </g>
+        </svg>
+        <span class="brand__name">Wren</span>
+      </div>
+
+      <nav class="nav" id="nav" aria-label="Pages"></nav>
+
+      <div class="side-foot">
+        <div class="hotkey" data-in>
+          <span class="hotkey__label">Hold to dictate</span>
+          <span class="hotkey__keys os-mac"><kbd>fn</kbd><kbd>Control</kbd></span>
+          <span class="hotkey__keys os-win"><kbd>Ctrl</kbd><kbd>Win</kbd></span>
+        </div>
+        <div id="navFoot"></div>
+        <div class="engine" data-in id="engine">
+          <span class="engine__dot" aria-hidden="true"></span>
+          <span class="engine__text">Ready</span>
+          <span class="engine__ver"></span>
+        </div>
+      </div>
+    </aside>
+
+    <main class="main" id="main">
+      <div class="topbar">
+        <div class="theme-switch" role="group" aria-label="Theme" data-in>
+          <button type="button" data-set-theme="dark" aria-pressed="true"></button>
+          <button type="button" data-set-theme="light" aria-pressed="false"></button>
+        </div>
+      </div>
+
+      <div class="scroller" id="scroller">
+        <div class="page">
+
+          <header class="greet" data-in>
+            <h1 id="greetTitle">Good morning</h1>
+            <p id="greetSub"></p>
+          </header>
+
+          <section class="hero" aria-labelledby="heroLine" data-in>
+            <div class="hero__num num" id="heroNum" aria-hidden="true"></div>
+            <p class="hero__line" id="heroLine"></p>
+          </section>
+
+          <section class="figures" id="figures" aria-label="Your dictation at a glance"></section>
+
+          <section class="block" aria-labelledby="chartTitle" data-in id="chartBlock">
+            <div class="block__head">
+              <h2 id="chartTitle">Words per day</h2>
+              <p class="block__aside" id="chartTotal" aria-live="off"></p>
+            </div>
+            <div class="chart" id="chart">
+              <div class="dots" id="dots" role="img"></div>
+              <div class="axis" id="axis" aria-hidden="true"></div>
+            </div>
+          </section>
+
+          <section class="block" aria-labelledby="meetTitle" data-in id="meetBlock">
+            <div class="block__head">
+              <h2 id="meetTitle">Recent meetings</h2>
+              <button type="button" class="link">All meetings<svg class="i" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg></button>
+            </div>
+            <div class="mlist" id="meetings"></div>
+          </section>
+
+          <section class="block" aria-labelledby="dictTitle" data-in id="dictBlock">
+            <div class="block__head">
+              <h2 id="dictTitle">Recent dictations <span class="block__hint">Click one to copy it</span></h2>
+              <button type="button" class="link">Open history<svg class="i" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg></button>
+            </div>
+            <div class="dlist" id="dictations"></div>
+            <p class="dfoot" id="dfoot"></p>
+          </section>
+
+          <div class="sr-only" aria-live="polite" id="live"></div>
+        </div>
+      </div>
+    </main>
+  </div>
+</div>
+<script src="home.js"></script>
+</body>
+</html>

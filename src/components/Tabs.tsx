@@ -1,4 +1,5 @@
-// Segmented tabs: a soft track with a raised white pill on the chosen tab. Arrow keys move between tabs.
+// Tabs in C2: a pill track with a raised pill on the chosen tab (the theme switch's look). Arrow keys move
+// between tabs and skip disabled ones; Home and End go to the first and last.
 import { useRef, type KeyboardEvent, type ReactNode } from "react";
 
 export interface TabItem<T extends string> {
@@ -6,6 +7,7 @@ export interface TabItem<T extends string> {
   label: string;
   count?: number;
   icon?: ReactNode;
+  disabled?: boolean;
 }
 
 export function Tabs<T extends string>({
@@ -23,13 +25,23 @@ export function Tabs<T extends string>({
 }) {
   const refs = useRef<Array<HTMLButtonElement | null>>([]);
 
+  function move(to: number) {
+    onChange(items[to].id);
+    refs.current[to]?.focus();
+  }
+
   function onKey(e: KeyboardEvent<HTMLButtonElement>, i: number) {
-    const step = e.key === "ArrowRight" ? 1 : e.key === "ArrowLeft" ? -1 : 0;
-    if (!step) return;
+    const enabled = items.map((t, j) => (t.disabled ? -1 : j)).filter((j) => j >= 0);
+    if (!enabled.length) return;
+    const at = enabled.indexOf(i);
+    let to: number | undefined;
+    if (e.key === "ArrowRight") to = enabled[(at + 1) % enabled.length];
+    else if (e.key === "ArrowLeft") to = enabled[(at - 1 + enabled.length) % enabled.length];
+    else if (e.key === "Home") to = enabled[0];
+    else if (e.key === "End") to = enabled[enabled.length - 1];
+    if (to === undefined) return;
     e.preventDefault();
-    const next = (i + step + items.length) % items.length;
-    onChange(items[next].id);
-    refs.current[next]?.focus();
+    move(to);
   }
 
   return (
@@ -48,6 +60,7 @@ export function Tabs<T extends string>({
             aria-selected={active}
             aria-controls={`${idPrefix}-panel-${t.id}`}
             tabIndex={active ? 0 : -1}
+            disabled={t.disabled}
             className={`tabs__tab ${active ? "is-active" : ""}`}
             onClick={() => onChange(t.id)}
             onKeyDown={(e) => onKey(e, i)}

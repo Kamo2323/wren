@@ -1,0 +1,141 @@
+{
+ "gates": {
+  "G1": {
+   "result": "pass",
+   "where": "All four shots. Dark is a near-black page with faintly purple-tinted panels. Light has its own lilac-grey page, near-white panels with a soft shadow, and a deeper purple accent."
+  },
+  "G2": {
+   "result": "fail",
+   "where": "Recent dictations, the 'Claude' app chip at about x=279, y=754 in both 1200x800 shots. Its icon is saturated orange, and the gate says no other hue appears. I did not count the Mac traffic lights, because G7 requires them. The rest of the page is lavender, grey and the green Ready dot."
+  },
+  "G3": {
+   "result": "pass",
+   "where": "Headings, body, numerals and labels in all four shots are Inter. There is no serif and no monospace caps label."
+  },
+  "G4": {
+   "result": "fail",
+   "where": "Words per day, all four shots. The marks are rounded squares, not round dots, and this is plainest at 960x640. src/lib/dots.ts caps the radius at 2 px, so a 7 px dot has a 2 px corner. There are no solid bar or line charts, and the Time saved sparkline is thin and passes."
+  },
+  "G5": {
+   "result": "pass",
+   "where": "1200x800, both themes. In order: top panel with band, date, greeting, summary and hotkey hint; stats row D with Time saved leading; Words per day with header and dots only; Recent meetings; Recent dictations. At 960x640 the visible part keeps that order, and Recent dictations is below the fold."
+  },
+  "G6": {
+   "result": "pass",
+   "where": "All four shots. The dither band in the top panel is the only decoration. There is no photo and no starfield behind the logo."
+  },
+  "G7": {
+   "result": "pass",
+   "where": "Theme switch at top right. The sidebar has the nav with counts for Meetings, History and Dictionary, Settings at the bottom, the Ready status, and the traffic lights inside it, in all four shots."
+  },
+  "G8": {
+   "result": "fail",
+   "where": "Recent meetings, 'Weekly sync with Sarah', avatars at about x=1127, y=359 in both 1200x800 shots. The TN avatar and its ring cover part of the 'L' in 'SL', so the initials read as 'SI'. I found no horizontal scrollbar, no other clipped text inside a panel and no unreadable text. Content cut at the window's bottom edge is normal scrolling and was not counted."
+  }
+ },
+ "scores": {
+  "home": {
+   "C1": {
+    "score": 8,
+    "why": "The top panel has two leads of similar weight: the 30 px greeting and the 38 px '9h 42m' directly below it. In Recent meetings, three identical lavender 'Enhanced notes ready' chips draw the eye before the meeting titles do."
+   },
+   "C2": {
+    "score": 7.9,
+    "why": "Left edges almost line up. At 1200 the greeting block starts at about x=269, while '9h 42m' and the panel titles below start at about x=265. At 960 the greeting is at x=236 and '9h 42m' is at x=233. On the right, the hotkey pill ends at about x=1152 and the meeting chips end at x=1156. In the stats row, the three small pairs are spread thinly across the right half while the Time saved group is packed tight."
+   },
+   "C3": {
+    "score": 8.1,
+    "why": "Panel titles (14.5 px, weight 600) and meeting row titles (13.5 px, weight 500) are both white and nearly the same size, so the header barely outranks its rows. In the stats row, the 'Time saved' label is white and medium weight, while 'Speed', 'Day streak' and 'Busiest hour' are grey and regular. The small stat values, such as '141 wpm', are only slightly larger than body text and read weakly beside the lead."
+   },
+   "C4": {
+    "score": 8.1,
+    "why": "The restraint is close to T3 Code's, but the accent is spent on a routine state: three filled and outlined lavender chips in Recent meetings compete with today's stack in the chart. The orange Claude icon breaks the palette. The brightest part of the dither band sits behind the hotkey pill's top right corner, so the pill's edge looks busy."
+   },
+   "C5": {
+    "score": 7.3,
+    "why": "Today's stack stands out, but the rest of Words per day is hard to read. At 1200 each day is two columns of very small marks, and the unlit grid fills the whole plot and adds texture around the data. Lit grey marks are only moderately stronger than unlit ones, most of all in light. The marks are rounded squares, so the chart lacks the crisp dot look of Quarra's. The Time saved sparkline is small and reads as an ornament beside its large number."
+   },
+   "C6": {
+    "score": 7.9,
+    "why": "Light is a real theme with good panels, but the lit dots in Words per day are a pale grey on near-white, so past days look washed out beside today's purple and beside Fulcrum's chart. The selected Home item in the sidebar is a heavy grey block with an outline, stronger than Fulcrum's quiet fill. The white pixels of the dither band look speckled behind the hotkey pill."
+   },
+   "C7": {
+    "score": 7.7,
+    "why": "The layout rearranges sensibly to one column, but the chart panel takes about 270 px of a 640 px window. Recent meetings therefore shows only its header and a sliced first row ('Weekly sync with Sarah' is cut at the bottom edge). No meeting or dictation is readable without scrolling. The summary line also wraps to two lines, and the stats row's Time saved group is tight against its sparkline and divider."
+   },
+   "C8": {
+    "score": 8,
+    "why": "Panels, headers and the 'All meetings' and 'Open History' links match. The stats row does not: Time saved puts a white label beside its number, and the other three put a grey label above theirs. Meeting rows put the title first with the chip at the right, while dictation rows put the chip first at the left and the text under it. The top panel uses 24 px side padding at 1200, and every other panel uses 20 px."
+   }
+  }
+ },
+ "fixes": {
+  "home": [
+   {
+    "criterion": "C5",
+    "change": "Make every chart mark a true circle by setting the radius to half the dot size at every size.",
+    "where": "Words per day, all sizes and themes. The radius line in dotLayout, src/lib/dots.ts. This also answers G4."
+   },
+   {
+    "criterion": "C5",
+    "change": "Widen the gap between lit and unlit dots. In dark, raise --dot-on from 0.30 to about 0.42 alpha and lower --dot-off from 0.06 to about 0.04. Keep today in the accent.",
+    "where": "Words per day, dark theme, src/styles/tokens.css"
+   },
+   {
+    "criterion": "C6",
+    "change": "Darken the lit dots by raising --dot-on from 0.22 to about 0.38 alpha, and lower --dot-off from 0.06 to about 0.045.",
+    "where": "Words per day, light theme, src/styles/tokens.css"
+   },
+   {
+    "criterion": "C6",
+    "change": "Lighten the selected nav item's fill and remove its outline, so it reads as a quiet tint.",
+    "where": "Sidebar, Home item, light theme"
+   },
+   {
+    "criterion": "C2",
+    "change": "Use one left and right inset for the whole top panel. Set the band's side padding to 20 px to match the stats row and panel heads, and offset the large '9' so its visible edge lands on the same line as the greeting at both sizes.",
+    "where": "Top panel, .home-top__band in src/styles/pages/home.css and the stats row lead"
+   },
+   {
+    "criterion": "C1",
+    "change": "Make 'Enhanced notes ready' a neutral grey chip with only its small icon in lavender, so meeting titles lead and today's stack is the main accent in that row of panels.",
+    "where": "Recent meetings, all rows, both themes"
+   },
+   {
+    "criterion": "C1",
+    "change": "Reduce the greeting from 30 px to about 26 px at 1200, and from 26 px to about 23 px at 960, so '9h 42m' is the single largest item in the top panel.",
+    "where": "Top panel greeting"
+   },
+   {
+    "criterion": "C3",
+    "change": "Set the three small stat values to about 19 px, weight 500, and keep their units small and grey.",
+    "where": "Stats row: Speed, Day streak, Busiest hour"
+   },
+   {
+    "criterion": "C8",
+    "change": "Give the 'Time saved' label the same grey colour and regular weight as 'Speed', 'Day streak' and 'Busiest hour'.",
+    "where": "Stats row lead"
+   },
+   {
+    "criterion": "C8",
+    "change": "Stop stacked avatars covering initials. Change the overlap from -5 px to about -2 px, or place them side by side with a 2 px gap.",
+    "where": "Recent meetings, 'SL' and 'TN' on Weekly sync with Sarah, .avatar + .avatar in src/styles/components.css. This also answers G8."
+   },
+   {
+    "criterion": "C4",
+    "change": "Show app icons in greyscale inside their chips.",
+    "where": "Recent dictations, the Claude chip, both themes. This also answers G2."
+   },
+   {
+    "criterion": "C4",
+    "change": "Move the brightest area of the dither band left or down, away from the hotkey pill's top right corner, or make the pill's glass fill more opaque.",
+    "where": "Top panel, top right, both themes"
+   },
+   {
+    "criterion": "C7",
+    "change": "Cut the chart plot's minimum height from 190 px to about 130 px in the narrow layout, so the first meeting row fits fully above the fold.",
+    "where": "Words per day at 960x640, the narrow container rule in src/styles/pages/home.css"
+   }
+  ]
+ }
+}

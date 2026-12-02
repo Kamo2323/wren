@@ -1,0 +1,236 @@
+/* Stats in C2 (ticket 10): the page header, the totals row, the Words per day dot chart, then the time-of-day
+   and speaking-speed dot charts, side by side or stacked in a small window. The panel, dot chart, sparkline, dot row and tabs are the shared
+   ones in components.css. The totals row is laid out here, in the sizes of Home's stats row D (.statrow). */
+
+.page--stats {
+  display: flex;
+  flex-direction: column;
+  --page-gap: var(--gap);
+  gap: var(--page-gap);
+}
+
+/* ---------- totals: all time as the lead, then three small totals behind a divider ----------
+   The divider is the panel's middle, over the gap between the two lower charts. When one half's text is longer than
+   that, it takes its own width and the divider moves. As in Home's stats row, the lead's label and number are on the
+   small totals' first two baselines. */
+.stats-totals {
+  display: grid;
+  grid-template-columns: minmax(min-content, 1fr) minmax(max-content, 1fr);
+  padding: 16px var(--panel-x);
+  white-space: nowrap;
+}
+.stats-lead {
+  display: flex;
+  align-items: flex-start;
+  gap: 16px;
+  padding-right: 40px;
+}
+.stats-lead__value {
+  margin-left: -0.053em; /* optical, as on Home: the figure's own ink starts on the panel's left edge */
+  margin-top: calc(37px - 0.864em); /* its baseline, 0.864 em down, onto the small numbers' */
+  font-size: 38px;
+  line-height: 1;
+  font-weight: 500;
+  letter-spacing: -0.026em;
+  color: var(--text-1);
+}
+.stats-lead__text,
+.stats-total {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+/* As in Home's stats row: the free space sits between them, so the last one ends on the panel's right edge. */
+.stats-minor {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  min-width: 0;
+  padding-left: 40px;
+  border-left: 1px solid var(--line);
+}
+.stats-total__label {
+  font-size: 12.5px;
+  line-height: 17px;
+  color: var(--text-2);
+}
+.stats-total__since {
+  font-size: 12px;
+  color: var(--text-3);
+}
+.stats-total__value {
+  font-size: 17px;
+  line-height: 20px;
+  font-weight: 550;
+  letter-spacing: -0.01em;
+  color: var(--text-1);
+}
+.stats-total__unit {
+  font-size: 13px;
+  line-height: 1;
+  font-weight: 500;
+  letter-spacing: 0;
+  color: var(--text-3);
+}
+.stats-total__ctx {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 17px;
+  margin-top: 4px; /* the week's bars stand clear of the number */
+  font-size: 12px;
+  line-height: 17px;
+  color: var(--text-3);
+}
+/* The lead's dictations are on the numbers' baseline and its time saved on the third line, level with the others'. */
+.stats-lead__ctx {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-top: 3px;
+  font-size: 12px;
+  line-height: 17px;
+  color: var(--text-3);
+}
+/* Seven of Home's thin bars, Monday to Sunday, standing on the text's baseline. */
+.stats-week {
+  flex: none;
+  align-self: flex-end;
+  height: 17px;
+  margin-bottom: 4px;
+}
+
+/* ---------- a chart panel: the head, then dots filling a fixed-height plot ---------- */
+.stats-chart {
+  display: flex;
+  flex-direction: column;
+}
+.stats-chart__body {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+.stats-plot {
+  display: flex;
+  flex-direction: column;
+  height: 160px; /* 18 rows of Home's 4 px dots, and 54 px of labels: the scale's two ends and the days */
+}
+.stats-plot--daily {
+  height: 172px; /* 20 rows */
+}
+.stats-head-aside {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  min-width: 0;
+}
+/* centred in the head like the total, 1 px down: the tabs' text onto the total's baseline. The margin keeps this head as
+   tall as the others. */
+.stats-head-aside .tabs {
+  position: relative;
+  top: 1px;
+  margin-block: -4px;
+}
+/* the note never comes near the tabs */
+.stats-chart--daily .panel__head {
+  gap: 24px;
+}
+.stats-chart__foot {
+  margin-top: 14px;
+  font-size: 12.5px;
+  line-height: 1.4;
+  text-wrap: balance;
+  color: var(--text-3);
+}
+
+/* ---------- time of day and speaking speed, side by side ---------- */
+.stats-lower {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--gap);
+  align-items: stretch;
+}
+
+/* ---------- how the numbers are counted ---------- */
+.stats-foot {
+  text-wrap: pretty;
+  max-width: 72ch;
+  margin-top: 10px;
+  padding: 0 4px;
+  font-size: 12.5px;
+  line-height: 1.55;
+  color: var(--text-3);
+}
+
+/* Too narrow for "since Monday": it's for screen readers only. */
+@container main (max-width: 959px) {
+  .stats-totals {
+    grid-template-columns: minmax(min-content, 1fr) minmax(min-content, 1fr);
+  }
+  /* from a million words: room for the small totals beside it */
+  .stats-lead.is-long {
+    padding-right: 24px;
+  }
+  .stats-lead.is-long + .stats-minor {
+    padding-left: 24px;
+  }
+  .stats-total__since {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+}
+
+/* The 960 × 640 window (the main area is 764 wide there). */
+@container main (max-width: 820px) {
+  /* the lower charts are stacked, with no gap to line up with: the lead takes its own width, as on Home */
+  .stats-totals {
+    grid-template-columns: minmax(min-content, max-content) minmax(min-content, 1fr);
+  }
+  .stats-lead {
+    gap: 12px;
+    padding-right: 24px;
+  }
+  .stats-lead__value {
+    font-size: 32px;
+  }
+  /* from a million words: still more room */
+  .stats-lead.is-long {
+    padding-right: 18px;
+  }
+  .stats-lead.is-long .stats-lead__value {
+    font-size: 26px;
+  }
+  .stats-lead.is-long + .stats-minor {
+    gap: 12px;
+    padding-left: 18px;
+  }
+  .stats-minor {
+    padding-left: 24px;
+  }
+  /* no words yet today: "Keep it going" takes the dots' place, under the same number of days */
+  .stats-streak--idle {
+    position: absolute;
+    clip-path: inset(50%);
+  }
+  .stats-total__value {
+    font-size: 16px;
+  }
+  /* the two lower charts in one column, like Home's middle row */
+  .stats-lower {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .stats-plot,
+  .stats-plot--daily {
+    height: 157px; /* 15 rows of 5 px dots, then the labels */
+  }
+  .stats-plot .dotchart__plot {
+    min-height: 0;
+  }
+  .stats-head-aside {
+    gap: 12px;
+  }
+}

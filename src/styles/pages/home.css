@@ -1,0 +1,226 @@
+/* Home (C2, stats row D): the top panel with the greeting on the dither band and stats row D, then
+   Words per day beside Recent meetings, then Recent dictations. Sizes follow the locked mock-up
+   (docs/design/redesign/directions/c2/home.css: .hero, .row-2, .chart, .dict-group) with the hill climb's
+   changes. Everything in a panel starts at --panel-x. The parts themselves (panel, stats row, dot chart,
+   rows, dictation rows) are in components.css. */
+
+.page--home {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap);
+}
+
+/* ---------- top panel: date, greeting, today's line and the hotkey over the dither band ---------- */
+.home-top {
+  overflow: hidden;
+  isolation: isolate;
+}
+.home-top__band {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 20px;
+  min-height: 130px;
+  padding: 24px var(--panel-x) 19px;
+}
+.home-top__text {
+  min-width: 0;
+}
+.home-top__date {
+  margin-bottom: 8px;
+  font-size: 12.5px;
+  color: var(--text-2);
+}
+/* The greeting and the summary's first figure are pulled left by their own side bearing, so their ink starts
+   where the date, "9h 42m" and the panel titles below start. */
+.home-top__title {
+  margin-left: -0.03em;
+  font-size: 30px;
+  line-height: 1.12;
+  font-weight: 500;
+  letter-spacing: -0.022em;
+  color: var(--text-1);
+}
+.home-top__sub {
+  min-height: 1.4em;
+  margin-top: 8px;
+  font-size: 14px;
+  color: var(--text-2);
+}
+/* When the line wraps (the 960 window), the time saved moves down whole, never leaving "saved." alone on the
+   second line (ticket 15). */
+.home-top__keep {
+  white-space: nowrap;
+}
+.home-top__sub b {
+  font-weight: 500;
+  color: var(--text-1);
+}
+/* Words with a number in them keep proportional digits, as in the mock-up; only the figures are tabular
+   (the app sets tabular digits everywhere, which made these lines a few pixels wider). */
+.home-top__date,
+.home-top__sub,
+.home-top .statrow__ctx {
+  font-variant-numeric: normal;
+}
+.home-top__sub b {
+  font-variant-numeric: tabular-nums;
+}
+.home-top__sub b:first-child {
+  margin-left: -0.07em;
+}
+
+/* the hotkey hint: a glass pill beside the brightest part of the band (lib/dither.ts homeGlow), centred on the
+   greeting's line, which starts 25.5 px down and is about as tall as the pill */
+.home-hotkey {
+  flex: none;
+  margin-top: 25px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 34px;
+  padding: 0 13px;
+  border-radius: var(--r-full);
+  background: var(--glass);
+  box-shadow: inset 0 0 0 1px var(--glass-line);
+  -webkit-backdrop-filter: blur(6px);
+  backdrop-filter: blur(6px);
+  font-size: 12.5px;
+  color: var(--text-2);
+  white-space: nowrap;
+}
+
+/* Stats row D keeps its height while the first figures load, but shows nothing until they're in. */
+.home-top .statrow.is-loading {
+  visibility: hidden;
+}
+
+/* The sparkline's box: 14 of its bars (3 px, 3 px apart) in the narrow window, and as many as fit, up to 30, in the
+   wide one. Its width never depends on the bars in it, which follow it (FitSparkline). */
+.home-top .statrow__viz {
+  width: 81px;
+}
+
+/* Wide: the divider stands over the gap between the two panels below. The sparkline fills the lead half up to it, the
+   small stats start level with "Recent meetings", and the last one ends on the panel's padding edge. */
+@container main (min-width: 821px) {
+  .home-top .statrow {
+    --split: calc((100% - var(--gap)) * 1.42 / 2.42 + var(--gap) / 2);
+    grid-template-columns: minmax(max-content, var(--split)) minmax(0, 1fr);
+  }
+  .home-top .statrow__lead {
+    padding-right: calc(var(--panel-x) + var(--gap) / 2);
+  }
+  .home-top .statrow__viz {
+    flex: 1 0 81px;
+    contain: inline-size;
+  }
+  .home-top .statrow__minor {
+    padding-left: calc(var(--panel-x) + var(--gap) / 2);
+  }
+}
+
+/* ---------- Words per day beside Recent meetings ---------- */
+.home-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1.42fr) minmax(0, 1fr);
+  gap: var(--gap);
+  align-items: stretch;
+}
+.home-chart,
+.home-meetings {
+  display: flex;
+  flex-direction: column;
+}
+.home-chart__body {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+.home-chart__wait {
+  flex: 1;
+  min-height: 150px;
+}
+/* A long date and duration ("Mon 30 Nov, 07:30 · 1 h 11 min") push the chip onto its own line instead of
+   out of the panel. (The shared list row doesn't wrap; this belongs in components.css's .row__meta.) */
+.home-meetings .row__meta {
+  flex-wrap: wrap;
+  row-gap: 6px;
+}
+/* Tighter rows, so the first dictation below shows whole at 1200 × 800. */
+.home-meetings .row {
+  padding-block: 8px 9px;
+}
+/* The last row's chip ends 20 px above the panel's edge, level with Words per day's last row of dots. */
+.home-meetings .panel__body {
+  padding-bottom: 11px;
+}
+
+/* ---------- Recent dictations, grouped by day ---------- */
+.home-day + .home-day {
+  padding-top: 10px;
+}
+/* Closer to its own rows (which bring 13 px of padding) than to the panel's head. */
+.home-day__label {
+  margin: 0;
+  padding: 8px 12px 0;
+}
+
+/* ---------- narrow window (960 × 640): the mock-up's own sizes, tightened so that three whole meeting rows show ---------- */
+@container main (max-width: 820px) {
+  .page--home {
+    --gap: 12px;
+  }
+  /* The date and the greeting beside the pill, and the summary under both, across the whole panel, so it's one line. */
+  .home-top__band {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-content: start;
+    gap: 0 20px;
+    min-height: 106px; /* its own 105.5 px, rounded up so that everything below sits on whole pixels */
+    padding: 14px var(--panel-x);
+  }
+  .home-top__text {
+    display: contents;
+  }
+  /* centred on the greeting's line here too, so the beam arches over it; its row never grows for the pill */
+  .home-hotkey {
+    grid-area: 1 / 2 / span 2;
+    margin: 21px 0 -10px;
+  }
+  .home-top__date {
+    grid-area: 1 / 1;
+    margin-bottom: 6px;
+  }
+  .home-top__title {
+    grid-area: 2 / 1;
+    font-size: 26px;
+  }
+  .home-top__sub {
+    grid-area: 3 / 1 / auto / -1;
+    margin-top: 6px;
+    font-size: 13.5px;
+  }
+  .home-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  /* 15 rows of 5 px dots, 2 px apart */
+  .home-chart .dotchart__plot,
+  .home-chart__wait {
+    min-height: 103px;
+  }
+  .home-chart .panel__body {
+    padding-bottom: 14px;
+  }
+  .home-row .panel__head {
+    min-height: 47px;
+    padding-block: 11px 8px;
+  }
+  .home-meetings .row {
+    padding-block: 6px;
+  }
+  .home-meetings .chip {
+    height: 18px;
+  }
+}

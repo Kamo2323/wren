@@ -375,3 +375,32 @@ fn interrupted_meetings_with_audio_are_listed_for_repair() {
     s.mark_interrupted().unwrap();
     assert_eq!(s.interrupted_with_audio().unwrap(), vec![m.id]);
 }
+
+#[test]
+fn list_says_which_meetings_have_enhanced_notes() {
+    // Home's "Enhanced notes ready" / "Transcript only" chip reads this, not a full meeting read each.
+    let (_d, s) = open();
+    let with = s.meeting_create("With notes", CaptureMode::TeamsOnly).unwrap();
+    let without = s.meeting_create("Transcript only", CaptureMode::TeamsOnly).unwrap();
+    s.segment_insert(&seg(&without.id, MSource::Them, Some("Sarah"), 0, "Hello")).unwrap();
+    s.note_upsert(&note(&with.id, Length::Short, "- Rollout on Thursday.", 0.1, Utc::now())).unwrap();
+    let list = s.meeting_list().unwrap();
+    let has = |id: &str| list.iter().find(|m| m.id == id).unwrap().has_notes;
+    assert!(has(&with.id));
+    assert!(!has(&without.id));
+    assert!(s.meeting_get(&with.id).unwrap().unwrap().has_notes, "a single read agrees with the list");
+    assert!(!s.meeting_get(&without.id).unwrap().unwrap().has_notes);
+}
+
+#[test]
+fn nav_counts_are_the_lengths_of_the_meetings_and_history_lists() {
+    // The sidebar's counts, without reading every row (code review #15).
+    let (_d, s) = open();
+    assert_eq!(s.nav_counts().unwrap(), NavCounts { meetings: 0, history: 0 });
+    s.meeting_create("A", CaptureMode::TeamsOnly).unwrap();
+    s.meeting_create("B", CaptureMode::MicOnly).unwrap();
+    let counts = s.nav_counts().unwrap();
+    assert_eq!(counts.meetings, s.meeting_list().unwrap().len() as u32);
+    assert_eq!(counts.history, s.recent(5000).unwrap().len() as u32);
+    assert_eq!(counts, NavCounts { meetings: 2, history: 0 });
+}

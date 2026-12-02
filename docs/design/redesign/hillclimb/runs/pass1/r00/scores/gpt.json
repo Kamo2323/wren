@@ -1,0 +1,126 @@
+{
+ "gates": {
+  "G1": {
+   "result": "pass",
+   "where": "All four screenshots. Dark has near-black chrome and purple-tinted panels. Light uses pale panels, a soft gray canvas and subtle shadows."
+  },
+  "G2": {
+   "result": "fail",
+   "where": "Recent dictations at 1200×800 in both themes. The orange Claude icon introduces a second accent inside the page."
+  },
+  "G3": {
+   "result": "pass",
+   "where": "The greeting, panel headings and stats use Inter. The lead value and chart total use tabular numerals."
+  },
+  "G4": {
+   "result": "fail",
+   "where": "Words per day at both sizes. The marks are rounded squares with visible flat sides, especially in the 960×640 chart. The Time saved sparkline uses thin bars."
+  },
+  "G5": {
+   "result": "pass",
+   "where": "The top panel contains the date, greeting, summary and hotkey over the dither band, followed by stats row D. Words per day contains its header and dots, Recent meetings sits alongside it at 1200×800 and below it at 960×640, and Recent dictations follows."
+  },
+  "G6": {
+   "result": "fail",
+   "where": "There is no photo or starfield. The separate purple halo around the sidebar logo is visible in both themes."
+  },
+  "G7": {
+   "result": "pass",
+   "where": "All four screenshots show the Dark / Light switch, sidebar navigation with counts, Settings and Ready at the bottom, and the Mac traffic lights inside the sidebar."
+  },
+  "G8": {
+   "result": "fail",
+   "where": "At 960×640 in both themes, the bottom edge of the vertical scroll viewport cuts through the first Recent meetings title. There is no horizontal scrollbar or visible overlap."
+  }
+ },
+ "scores": {
+  "home": {
+   "C1": {
+    "score": 8.6,
+    "why": "Time saved leads the stats row, but the brightest part of the dither band draws the eye to the hotkey before the greeting, especially at 960×640 in Dark."
+   },
+   "C2": {
+    "score": 8.9,
+    "why": "The wide cards share top and bottom edges. The date and greeting start 4 px to the right of the Time saved numeral and Words per day heading at 1200×800."
+   },
+   "C3": {
+    "score": 8.8,
+    "why": "In the Time saved value, the hour and minute units sit tight against the large digits. The switch in size makes the value slower to scan than the chart total."
+   },
+   "C4": {
+    "score": 8.5,
+    "why": "The dark panel borders are restrained. The orange Claude icon in Recent dictations and the purple halo behind the sidebar logo draw attention away from the lavender used for chart data and selection."
+   },
+   "C5": {
+    "score": 7.8,
+    "why": "Today is easy to spot, but Words per day draws two narrow stacks per day. At 960×640 they can read as separate observations. The pale filled dots in Light also take effort to distinguish from the empty grid."
+   },
+   "C6": {
+    "score": 8.3,
+    "why": "Light preserves the hierarchy, but the three upper panels have more visible lower shadows than Fulcrum's panels. The pale dither also makes the top-right edge of the greeting panel harder to see."
+   },
+   "C7": {
+    "score": 8,
+    "why": "The panels stack cleanly at 960×640, but the full-width Words per day plot leaves room for the Recent meetings heading and only a sliver of its first row. Both recent lists require scrolling before any entry is readable."
+   },
+   "C8": {
+    "score": 8.8,
+    "why": "The recent panels use the same header link style but different wording for the same action. One says 'All meetings' and the other says 'Open History'."
+   }
+  }
+ },
+ "fixes": {
+  "home": [
+   {
+    "criterion": "C1",
+    "change": "Lower the peak brightness of the purple dither behind the hotkey pill.",
+    "where": "Top panel, upper-right corner."
+   },
+   {
+    "criterion": "C2",
+    "change": "Align the date, greeting and summary with the Time saved numeral and Words per day heading at 1200×800.",
+    "where": "Left inset of the top panel."
+   },
+   {
+    "criterion": "C3",
+    "change": "Give each hour and minute unit a consistent small gap after its numeral.",
+    "where": "Time saved value in stats row D."
+   },
+   {
+    "criterion": "C4",
+    "change": "Render the transcript source icon in the same neutral gray as the Transcript only icon.",
+    "where": "Claude chip in Recent dictations."
+   },
+   {
+    "criterion": "C4",
+    "change": "Remove the drop shadow behind the Wren logo tile.",
+    "where": "Sidebar brand in both themes."
+   },
+   {
+    "criterion": "C5",
+    "change": "Use one stack of circular dots per day.",
+    "where": "Words per day plot at both widths."
+   },
+   {
+    "criterion": "C5",
+    "change": "Darken the filled historical dots in Light while keeping the empty grid faint.",
+    "where": "Words per day plot in Light."
+   },
+   {
+    "criterion": "C6",
+    "change": "Reduce the lower panel shadows so the thin borders define the cards.",
+    "where": "Top panel, Words per day and Recent meetings in Light."
+   },
+   {
+    "criterion": "C7",
+    "change": "Shorten the Words per day plot at 960×640 enough to show the first Recent meetings row in full.",
+    "where": "Compact Home layout in both themes."
+   },
+   {
+    "criterion": "C8",
+    "change": "Rename 'Open History' to 'All dictations' so both recent panels use the same link wording.",
+    "where": "Recent dictations header."
+   }
+  ]
+ }
+}

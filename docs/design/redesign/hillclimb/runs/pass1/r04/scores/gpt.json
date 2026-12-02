@@ -1,0 +1,116 @@
+{
+ "gates": {
+  "G1": {
+   "result": "pass",
+   "where": "All four captures. Dark has near-black chrome and subtly purple panels. Light has pale grey chrome, off-white panels, and its own border and shadow treatment."
+  },
+  "G2": {
+   "result": "fail",
+   "where": "The top-left Mac traffic-light stand-ins add red, amber, and green in all four captures. The Wren controls and charts use lavender, with green on the Ready indicator."
+  },
+  "G3": {
+   "result": "pass",
+   "where": "The greeting, panel headings, and body use Inter. The stats and chart total use tabular figures. The hotkey keycaps are the only visible place with monospace text."
+  },
+  "G4": {
+   "result": "pass",
+   "where": "Words per day uses round dots. Time saved uses a thin bar sparkline."
+  },
+  "G5": {
+   "result": "pass",
+   "where": "The top panel contains the date, greeting, summary, and hotkey over the dither band. Stats row D follows. At 1200 × 800, Words per day contains its header and dots, Recent meetings sits to its right, and Recent dictations follows beneath. At 960 × 640 the chart and meeting cards stack in the same order."
+  },
+  "G6": {
+   "result": "pass",
+   "where": "The purple dither band in the greeting is the only backdrop treatment. The sidebar behind the Wren logo is plain in all four captures."
+  },
+  "G7": {
+   "result": "pass",
+   "where": "The Dark / Light switch is at top right. The sidebar has nav counts, Settings and Ready at the bottom, and the Mac traffic lights above the logo."
+  },
+  "G8": {
+   "result": "pass",
+   "where": "Across both sizes and themes, visible rows and controls are legible, with no overlap or horizontal scrollbar. Lower cards continue below the vertical scroll viewport."
+  }
+ },
+ "scores": {
+  "home": {
+   "C1": {
+    "score": 8.9,
+    "why": "The greeting and 9h 42m establish a clear reading order. The brightest part of the dither band above the hotkey pulls attention away from the greeting, especially in dark."
+   },
+   "C2": {
+    "score": 9,
+    "why": "The middle cards align and share a height at 1200 × 800. In Recent dictations, the Today label sits about halfway between the card title and the first row's metadata, so its grouping with the first row is weak."
+   },
+   "C3": {
+    "score": 8.9,
+    "why": "The stats use a clear size scale. The first Recent dictations excerpt runs to about 100 characters on its first line at 1200 × 800, which makes the preview slower to scan."
+   },
+   "C4": {
+    "score": 8.8,
+    "why": "The dark panel borders are thin and consistent. The greeting's dither has a visible vertical start around the middle of the panel at 960 × 640, which interrupts the gradient."
+   },
+   "C5": {
+    "score": 8.5,
+    "why": "Today's purple stack is easy to spot. In Words per day, consecutive dates with the same height can read as one wider stack because each date already uses two adjacent dot columns."
+   },
+   "C6": {
+    "score": 8.8,
+    "why": "The light theme preserves the hierarchy and uses a distinct panel treatment. Around the hotkey, the pale pill and pale dither are close enough in tone that the keycaps are easier to distinguish than the pill itself."
+   },
+   "C7": {
+    "score": 8.5,
+    "why": "The 960 × 640 layout keeps the stats and theme switch usable, but the full-width chart pushes all of Recent dictations and half of Recent meetings below the initial view."
+   },
+   "C8": {
+    "score": 8.9,
+    "why": "Panel headings and borders follow a shared pattern. In Recent meetings, Transcript only has an outlined pill while Enhanced notes ready uses an unboxed icon and label in the same status position."
+   }
+  }
+ },
+ "fixes": {
+  "home": [
+   {
+    "criterion": "C1",
+    "change": "Lower the peak brightness of the purple dither so the greeting remains the strongest element in the top panel.",
+    "where": "The brightest patch above the hotkey in the dark greeting panel."
+   },
+   {
+    "criterion": "C2",
+    "change": "Reduce the gap below the Today label by 6 px.",
+    "where": "Recent dictations at 1200 × 800, between Today and the first row's metadata."
+   },
+   {
+    "criterion": "C3",
+    "change": "Cap the dictation excerpt width at about 76 characters.",
+    "where": "Recent dictations body text at 1200 × 800."
+   },
+   {
+    "criterion": "C4",
+    "change": "Fade the first 32 px of the dither band into the panel fill.",
+    "where": "The dither band's left edge at 960 × 640."
+   },
+   {
+    "criterion": "C5",
+    "change": "Increase the gap between dates by 2 px while keeping the gap within each dot pair unchanged.",
+    "where": "Words per day in both themes and sizes."
+   },
+   {
+    "criterion": "C6",
+    "change": "Increase the contrast of the hotkey pill's outline against the dither behind it.",
+    "where": "The light greeting panel's hotkey hint."
+   },
+   {
+    "criterion": "C7",
+    "change": "Keep Words per day beside Recent meetings at 960 × 640, with the wider column given to meetings.",
+    "where": "The two cards immediately below stats row D."
+   },
+   {
+    "criterion": "C8",
+    "change": "Use the same unboxed icon-and-label treatment for Transcript only and Enhanced notes ready.",
+    "where": "The status column in Recent meetings."
+   }
+  ]
+ }
+}

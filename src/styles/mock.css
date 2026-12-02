@@ -1,0 +1,33 @@
+/* Browser mock mode only (screenshots, `vite` in a browser): stand-ins for things the real window
+   draws natively. Nothing here applies inside Tauri, because the classes are only set outside it. */
+
+/* macOS traffic lights in the sidebar's top strip (frame.css `--mac-top`, the same strip the real Mac
+   window has), where the C2 mock-up puts them (directions/c2/home.css, ".traffic"): 12 px lights, 8 px
+   apart, 18 px from the top and left. tauri.conf.json's trafficLightPosition aims the real ones here. */
+.mock-traffic {
+  position: absolute;
+  top: 18px;
+  left: 18px;
+  display: flex;
+  gap: 8px;
+  pointer-events: none;
+}
+
+.mock-traffic__l {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 0.5px rgba(0, 0, 0, 0.18);
+}
+
+.mock-traffic__l--close {
+  background: #ff5f57;
+}
+
+.mock-traffic__l--min {
+  background: #febc2e;
+}
+
+.mock-traffic__l--zoom {
+  background: #28c840;
+}

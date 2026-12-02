@@ -290,15 +290,37 @@ the original Ollama version is gone.
   Windows "reduce motion" (`prefers-reduced-motion`).
 
 ### Main window (1200×800 default, min 960×640; close hides to tray)
-- Look: Glaido's layout (big numbers, big recent activity, little chrome) + Willow's light theme and finish.
-  Tokens from the two teardowns. Body 16 px, card text 18 px, stat figures ~44 px, generous whitespace.
-- **Sidebar:** Home, History, Dictionary, Stats, Settings. Engine status dot at the bottom (Ready on GPU /
-  Warming up / CPU / Error).
-- **Home:** four big stat tiles (Time saved, Words per minute, Day streak, Busiest hour) + a slim 30-day bar
-  strip; below, recent transcriptions as large cards (newest first). **Clicking a card copies its text**
-  ("Copied" confirmation). Hover icons: Fix a word, Delete.
-- **History:** search box + all transcriptions in the last 72 h grouped by day; same cards; "Deleted after
-  3 days" note.
+- Look: **direction C2** (decided 2026-12-02, `../adr/0001-dark-first-c2-design.md`). The reference is
+  the finished Home in the app (approved 2026-12-02), with stats row D. Where it differs from the C2 mock-up,
+  the app is right. The full decision list is `redesign/DECISIONS.md`, and the words are in `../../GLOSSARY.md`. This replaces the earlier
+  "Glaido layout + Willow light theme" look.
+  - **Themes.** Dark is the default and is near-black with purple-tinted panels. Light is built from the same
+    colour list. Neither is an inversion of the other. A small Dark / Light switch is always on screen.
+  - **Colour.** One accent, Wren lavender/purple. Everything else is black, white or grey. Only the
+    "Ready" status dot is green. Text contrast is at least 4.5:1 in both themes.
+  - **Type.** Inter for headings and body, with tabular numbers. No monospace caps labels.
+  - **Panels.** Rounded, with 1 px borders, in C's layout and spacing. The top panel has a purple
+    pixel-dithered band behind the greeting.
+  - **Charts.** Round dot charts everywhere, in grey with today in the accent. Charts are hand-built.
+  - **Starfield.** A small patch behind the logo. It's a user setting, off by default.
+  - **Motion.** The load-in is under 1 s, on the first window open per launch: panels fade up, numbers
+    count up, dots fill. Page switches are a short fade. Nothing moves with reduced motion on.
+  - **Frame.** On the Mac, the title bar is transparent with the traffic lights in the sidebar. On
+    Windows, the native frame's title bar is coloured to match the app.
+- **Sidebar:** Home, Meetings, History, Dictionary, Stats, with counts, and Settings at the bottom. The
+  engine status dot is at the bottom (Ready on GPU / Warming up / CPU / Error).
+- **Home:**
+  - The top panel has the date, "Good morning, <name>", today's summary line and the hotkey hint, all
+    over the dither band.
+  - **Stats row D** comes next. Time saved is the lead, with a large number, its context line and a
+    sparkline. Speed, day streak and busiest hour sit beside it as small label and value pairs.
+  - Below that are a **Words per day** card and **Recent meetings**. The Words per day card has a header
+    ("Words per day · Last 30 days" and the total) and the dots, nothing else. A hover label shows one
+    day's words.
+  - Then come **Recent dictations**. **Clicking a dictation copies its text** ("Copied" confirmation).
+    Hover icons: Fix a word, Delete.
+- **History:** search box + all transcriptions in the last 72 h grouped by day; same cards; the
+  description says they are kept for 3 days, then deleted.
 - **Dictionary:** add word / add replacement; lists for Words (terms), Replacements, Learned (with source,
   hits, undo/delete).
 - **Stats:** totals (all time, this week, today), 30-day daily chart, hour-of-day chart with busiest hour,

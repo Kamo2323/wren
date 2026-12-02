@@ -1,5 +1,8 @@
 // One meeting: header (title, timer, controls), then My notes / Transcript / Enhanced (spec §6.3).
 // Live updates arrive as `meeting://event` (segments, speaking, status) and `meeting://note` (streaming).
+// C2 look (ticket 07): the view fills the window's height. The header panel stays put; the panel under it has
+// the tabs and the open tab's own tools in its head (formatting, length) and one scrolling area, so long notes
+// and transcripts get every pixel below the header and the controls never scroll away.
 import { useCallback, useEffect, useRef, useState } from "react";
 import { subscribe } from "../../lib/api";
 import { getSettings } from "../../lib/api";
@@ -21,8 +24,10 @@ import {
 } from "../../lib/meetings";
 import { Tabs } from "../../components/Tabs";
 import { useToast } from "../../components/Toast";
-import { NotebookPen, Sparkles, AudioLines } from "../../components/Icon";
-import { MeetingHeader } from "./MeetingHeader";
+import { Button } from "../../components/Button";
+import { EmptyState, LoadError } from "../../components/Empty";
+import { NotebookPen, Sparkles, AudioLines, Search } from "../../components/Icon";
+import { BackButton, MeetingHeader } from "./MeetingHeader";
 import { TranscriptTab } from "./TranscriptTab";
 import { NotesTab } from "./NotesTab";
 import { EnhancedTab, type NoteError } from "./EnhancedTab";
@@ -33,6 +38,10 @@ export default function MeetingView({ id, onBack, onOpenSettings }: { id: string
   const toast = useToast();
   const [detail, setDetail] = useState<MeetingDetail | null>(null);
   const [missing, setMissing] = useState(false);
+  /** The first read failed (not "no such meeting"): offer another go. */
+  const [failed, setFailed] = useState(false);
+  /** The head's slot where the open tab puts its own tools. */
+  const [tools, setTools] = useState<HTMLDivElement | null>(null);
   const [active, setActive] = useState<ActiveMeeting | null>(null);
   const [tab, setTab] = useState<TabId | null>(null);
   const [speaking, setSpeaking] = useState({ me: false, them: false });
@@ -69,8 +78,16 @@ export default function MeetingView({ id, onBack, onOpenSettings }: { id: string
   }, [id, beforeStop]);
 
   const reload = useCallback(async () => {
-    const d = await meetingGet(id).catch(() => null);
+    let d: MeetingDetail | null;
+    try {
+      d = await meetingGet(id);
+    } catch {
+      // Only shown while nothing has loaded yet; a meeting already on screen stays as it is.
+      setFailed(true);
+      return;
+    }
     if (!d) return setMissing(true);
+    setFailed(false);
     setDetail(d);
     return d;
   }, [id]);
@@ -202,15 +219,31 @@ export default function MeetingView({ id, onBack, onOpenSettings }: { id: string
 
   if (missing) {
     return (
-      <div className="page meeting-view">
-        <button type="button" className="back-link" onClick={onBack}>
-          ← Meetings
-        </button>
-        <p className="page__lede">That meeting no longer exists.</p>
+      <div className="page meeting-view meeting-view--gone">
+        <BackButton onBack={onBack} />
+        <EmptyState
+          icon={<Search size={20} strokeWidth={1.75} />}
+          title="That meeting no longer exists"
+          action={
+            <Button variant="secondary" onClick={onBack}>
+              Back to Meetings
+            </Button>
+          }
+        >
+          It may have been deleted. Your other meetings are still in Meetings.
+        </EmptyState>
       </div>
     );
   }
-  if (!detail || !tab) return <div className="page meeting-view" aria-busy="true" />;
+  if (failed && !detail) {
+    return (
+      <div className="page meeting-view meeting-view--gone">
+        <BackButton onBack={onBack} />
+        <LoadError what="this meeting" onRetry={() => void reload()} />
+      </div>
+    );
+  }
+  if (!detail || !tab) return <ViewSkeleton />;
 
   const live = !!active;
   return (
@@ -223,47 +256,77 @@ export default function MeetingView({ id, onBack, onOpenSettings }: { id: string
         onChanged={(m) => setDetail((d) => (d ? { ...d, meeting: m } : d))}
         beforeStop={beforeStop}
       />
-      <div className="meeting-tabs">
-        <Tabs<TabId>
-          label="Meeting views"
-          idPrefix="meeting"
-          value={tab}
-          onChange={setTab}
-          items={[
-            { id: "notes", label: "My notes", icon: <NotebookPen size={14} strokeWidth={2} /> },
-            { id: "transcript", label: "Transcript", icon: <AudioLines size={14} strokeWidth={2} /> },
-            { id: "enhanced", label: "Enhanced", icon: <Sparkles size={14} strokeWidth={2} /> },
-          ]}
-        />
+      <section className="panel mdoc" aria-label="Notes and transcript">
+        <div className="mdoc__head">
+          <Tabs<TabId>
+            label="Meeting views"
+            idPrefix="meeting"
+            value={tab}
+            onChange={setTab}
+            items={[
+              { id: "notes", label: "My notes", icon: <NotebookPen size={14} strokeWidth={1.75} /> },
+              { id: "transcript", label: "Transcript", icon: <AudioLines size={14} strokeWidth={1.75} /> },
+              { id: "enhanced", label: "Enhanced", icon: <Sparkles size={14} strokeWidth={1.75} /> },
+            ]}
+          />
+          <div className="mdoc__tools" ref={setTools} />
+        </div>
+        <div className="mdoc__body meeting-panel" role="tabpanel" id={`meeting-panel-${tab}`} aria-labelledby={`meeting-tab-${tab}`}>
+          {tab === "notes" && (
+            <NotesTab meetingId={id} initial={detail.meeting.myNotes} save={saveNotes} flushRef={flushNotes} tools={tools} />
+          )}
+          {tab === "transcript" && (
+            <TranscriptTab
+              meeting={detail.meeting}
+              segments={detail.segments}
+              meName={meName}
+              live={live}
+              speaking={speaking}
+              onRenamed={() => void reload()}
+              tools={tools}
+            />
+          )}
+          {tab === "enhanced" && (
+            <EnhancedTab
+              notes={detail.notes}
+              streams={streams}
+              writing={writing}
+              errors={errors}
+              live={live}
+              hasKey={hasKey}
+              title={detail.meeting.title}
+              startedAtUtc={detail.meeting.startedAtUtc}
+              onGenerate={generate}
+              onOpenSettings={onOpenSettings}
+              tools={tools}
+            />
+          )}
+        </div>
+      </section>
+    </div>
+  );
+}
+
+/** The view's shape while the meeting loads. It fades in after a short delay, so a quick read never flashes it. */
+function ViewSkeleton() {
+  return (
+    <div className="page meeting-view meeting-view--loading" aria-busy="true" aria-label="Loading the meeting">
+      <div className="panel mh mh--skeleton" aria-hidden="true">
+        <span className="sk sk--round" />
+        <span className="mh-skeleton__lines">
+          <span className="sk sk--heading" />
+          <span className="sk sk--meta" />
+        </span>
       </div>
-      <div className="meeting-panel" role="tabpanel" id={`meeting-panel-${tab}`} aria-labelledby={`meeting-tab-${tab}`}>
-        {tab === "notes" && (
-          <NotesTab meetingId={id} initial={detail.meeting.myNotes} save={saveNotes} flushRef={flushNotes} />
-        )}
-        {tab === "transcript" && (
-          <TranscriptTab
-            meeting={detail.meeting}
-            segments={detail.segments}
-            meName={meName}
-            live={live}
-            speaking={speaking}
-            onRenamed={() => void reload()}
-          />
-        )}
-        {tab === "enhanced" && (
-          <EnhancedTab
-            notes={detail.notes}
-            streams={streams}
-            writing={writing}
-            errors={errors}
-            live={live}
-            hasKey={hasKey}
-            title={detail.meeting.title}
-            startedAtUtc={detail.meeting.startedAtUtc}
-            onGenerate={generate}
-            onOpenSettings={onOpenSettings}
-          />
-        )}
+      <div className="panel mdoc mdoc--skeleton" aria-hidden="true">
+        <div className="mdoc__head">
+          <span className="sk sk--tabs" />
+        </div>
+        <div className="mdoc-skeleton__body">
+          <span className="sk sk--line" />
+          <span className="sk sk--line" />
+          <span className="sk sk--line sk--short" />
+        </div>
       </div>
     </div>
   );

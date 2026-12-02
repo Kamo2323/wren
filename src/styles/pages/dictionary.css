@@ -1,0 +1,422 @@
+/* Dictionary (C2): the page header, then one panel. Its head holds the tabs and the list's order; under it
+   sit a hairline, the tab's add form (Learned: a short note), another hairline, and the list. Words is an
+   A-to-Z index in columns. Replacements and Learned rows share one column grid (`.dict-grid`) with the add form above them,
+   so heard → written lines up from the two fields down the whole list. On every tab the form, the hairlines
+   and the last thing in each row end at the panel's 20 px edge. */
+
+.page--dictionary {
+  display: flex;
+  flex-direction: column;
+  --page-gap: var(--gap);
+  gap: var(--page-gap);
+}
+
+/* ---------- the panel and its head ---------- */
+/* White shows the hairlines less than black does, so light takes them one step up. */
+:root[data-theme="light"] .dict-panel {
+  --row-line: var(--line-strong);
+}
+/* The open meeting's toolbar: the same height, and a hairline from edge to edge (1 px in, so it meets the
+   panel's own edge without crossing it). */
+.dict-panel__head {
+  min-height: 54px;
+  margin-inline: 1px;
+  padding: 10px calc(var(--panel-x) - 1px);
+  border-bottom: 1px solid var(--row-line);
+}
+
+/* A tab switch is a short fade (nothing moves with reduced motion; see components.css). */
+.dict-tabpanel {
+  container: dict / inline-size;
+  animation: page-in 160ms var(--ease-out-far) both;
+}
+
+/* The shared column grid: heard, arrow, written, then the right end (the count and the actions). The end is wide
+   enough for the count to slide left of the delete confirm ("Delete?"), so nothing ever covers anything. */
+.dict-tabpanel {
+  --dict-end: 232px;
+}
+.dict-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 16px minmax(0, 1fr) var(--dict-end);
+  column-gap: 12px;
+}
+
+/* ---------- add form ---------- */
+.addbar,
+.dict-intro {
+  margin: 0 var(--panel-x);
+  padding: 16px 0;
+  border-bottom: 1px solid var(--row-line);
+}
+.addbar {
+  align-items: end;
+}
+.addbar__top {
+  display: flex;
+  align-items: baseline;
+  gap: 4px 10px;
+  margin-bottom: 8px;
+}
+.addbar__top .field__label {
+  flex: none;
+}
+/* The last field and the button: the field fills what's left, so the button ends at the panel's edge. */
+.addbar__line {
+  display: flex;
+  align-items: flex-end;
+  gap: 12px;
+}
+.addbar__line .field {
+  flex: 1;
+}
+.addbar--pair .addbar__line {
+  grid-column: 3 / -1;
+}
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+.field__label {
+  font-size: 12.5px;
+  line-height: 18px; /* whole pixels, so the field and the button's label sit level under it */
+  font-weight: 600;
+  color: var(--text-1);
+}
+.addbar__input {
+  width: 100%;
+}
+.addbar__arrow {
+  grid-column: 2;
+  justify-self: center;
+  margin-bottom: 10px;
+  color: var(--text-3);
+}
+.addbar .addbar__submit {
+  flex: none;
+  height: 34px;
+}
+.addbar__hint {
+  min-width: 0;
+  font-size: 12.5px;
+  line-height: 18px;
+  color: var(--text-3);
+  overflow-wrap: anywhere;
+}
+.addbar--pair .addbar__hint {
+  grid-column: 1 / -1;
+  margin-top: 8px;
+}
+.addbar__hint.is-warn {
+  color: var(--warn);
+}
+/* the duplicate warning: the field's edge and focus ring turn amber with the hint */
+.input[aria-invalid="true"]:not(:placeholder-shown) {
+  border-color: var(--warn);
+}
+.input[aria-invalid="true"]:not(:placeholder-shown):focus {
+  box-shadow: 0 0 0 3px var(--warn-line);
+}
+
+/* Learned's note, where the other tabs have their add form */
+.dict-intro {
+  max-width: none;
+  font-size: 13.5px;
+  line-height: 1.5;
+  color: var(--text-2);
+  text-wrap: pretty;
+}
+.dict-intro b {
+  font-weight: 500;
+  color: var(--text-1);
+}
+
+/* ---------- Words: an A-to-Z index, two columns in the small window, three when there's room ---------- */
+/* Each word's own spot comes from the page (lib/wordColumns.ts): down a column, then the next. */
+.dict-words {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  column-gap: 24px; /* 48 px from a count to the next column's word, with the rows' own padding */
+  margin: 0;
+  padding: 8px;
+  clip-path: inset(8px 0 0);
+  list-style: none;
+}
+.wordchip {
+  position: relative;
+  grid-area: var(--r2) / var(--c2);
+  display: flex;
+  align-items: center;
+  min-height: 33px; /* 19 words, the panel's edge and the page's own margin fit in 640 px */
+  padding: 4px 12px;
+  border-radius: var(--r-row);
+  transition: background-color 150ms ease;
+}
+/* Home's hairline between rows. The first row's sits just above the list's rows, where the list clips it away. */
+.wordchip::before {
+  content: "";
+  position: absolute;
+  top: -1px;
+  left: 12px;
+  right: 12px;
+  height: 1px;
+  background: var(--row-line);
+  pointer-events: none;
+}
+@container dict (min-width: 832px) {
+  .dict-words {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .wordchip {
+    grid-area: var(--r3) / var(--c3);
+    min-height: 40px;
+  }
+}
+@container dict (max-width: 831.98px) {
+  .addbar,
+  .dict-intro {
+    padding-block: 12px;
+  }
+  .dict-words {
+    padding-block: 6px;
+    clip-path: inset(6px 0 0);
+  }
+}
+.wordchip__text {
+  flex: 1;
+  min-width: 0;
+  margin-right: 44px; /* a gap, plus the room the count slides into when delete shows */
+  font-size: 13.5px;
+  font-weight: 500;
+  line-height: 19px; /* the count's too, so both sit on one baseline at either row height */
+  color: var(--text-1);
+  overflow-wrap: anywhere;
+}
+.wordchip :is(.dict-uses, .dict-new) {
+  line-height: 19px;
+}
+.wordchip.is-muted .wordchip__text {
+  color: var(--text-3);
+}
+
+/* ---------- the use count, the same on all three tabs ---------- */
+.dict-count {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  transition: transform 160ms var(--ease-out-far);
+}
+.dict-uses {
+  font-size: 12.5px;
+  color: var(--text-3);
+  white-space: nowrap;
+}
+/* "New" in the accent, until the first use */
+.dict-new {
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--accent-text);
+  white-space: nowrap;
+}
+.dict-uses__n {
+  font-size: 13.5px;
+  font-weight: 500;
+  color: var(--text-1);
+}
+:root[data-theme="light"] .dict-uses {
+  color: var(--text-2);
+}
+:root[data-theme="light"] .is-muted .dict-uses,
+.is-muted .dict-new,
+.is-muted .dict-uses__n {
+  color: var(--text-3);
+}
+
+/* ---------- Replacements and Learned rows ---------- */
+.dict-rows {
+  padding: 8px;
+}
+.drow {
+  align-items: center;
+  min-height: 48px;
+  padding: 9px 12px;
+  border-radius: var(--r-row);
+  font-size: 13.5px;
+  line-height: 1.4;
+  transition: background-color 150ms ease;
+}
+.drow--sub {
+  grid-template-rows: auto auto;
+  padding: 11px 12px 12px;
+}
+.drow__from {
+  grid-column: 1;
+  grid-row: 1;
+  min-width: 0;
+  color: var(--text-2);
+  overflow-wrap: anywhere;
+}
+.drow__arrow {
+  grid-column: 2;
+  grid-row: 1;
+  justify-self: center;
+  color: var(--text-3);
+}
+.drow__to {
+  grid-column: 3;
+  grid-row: 1;
+  min-width: 0;
+  font-weight: 500;
+  color: var(--text-1);
+  overflow-wrap: anywhere;
+}
+.drow__to--word {
+  grid-column: 1 / 4;
+}
+.drow__sub {
+  grid-column: 1 / 4;
+  grid-row: 2;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 0;
+  margin-top: 5px;
+  font-size: 12.5px;
+  color: var(--text-3);
+}
+.drow__part {
+  white-space: nowrap;
+}
+.drow__sep {
+  margin: 0 6px;
+}
+.drow__sub .chip {
+  margin-left: 10px;
+}
+.drow__end {
+  grid-column: 4;
+  grid-row: 1 / -1;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 14px;
+}
+.drow__actions {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+/* Delete hangs off the actions' left side, so it takes no room until it shows. */
+.drow__del {
+  position: absolute;
+  right: calc(100% + 6px);
+  display: flex;
+}
+/* A quiet button has no edge of its own, so its label (not its padding) ends at the panel's edge. */
+.drow__actions > .btn--quiet:last-child {
+  margin-right: -11px;
+}
+.drow.is-muted :is(.drow__from, .drow__to) {
+  color: var(--text-3);
+}
+
+/* ---------- row states: hover, keyboard focus, the duplicate's match ---------- */
+.wordchip:hover,
+.wordchip:has(:focus-visible),
+.drow:hover,
+.drow:has(:focus-visible) {
+  background: var(--hover);
+}
+.wordchip:hover::before,
+.wordchip:hover + .wordchip::before,
+.wordchip:has(:focus-visible)::before,
+.wordchip:has(:focus-visible) + .wordchip::before,
+.wordchip.is-match::before,
+.wordchip.is-match + .wordchip::before {
+  opacity: 0;
+}
+/* The row the add form's text already matches: the accent marks "this one" */
+.wordchip.is-match,
+.drow.is-match {
+  background: var(--accent-soft);
+  box-shadow: inset 0 0 0 1px var(--accent-line);
+}
+.dict-rows .rows__item:has(.is-match) + .rows__item::before,
+.dict-rows .rows__item + .rows__item:has(.is-match)::before {
+  opacity: 0;
+}
+
+.wordchip .icon-btn,
+.drow .icon-btn {
+  width: 28px;
+  height: 28px;
+}
+/* Delete shows on the row under the pointer or holding keyboard focus, like the dictation rows' actions. It takes
+   no room at rest: the count ends at the edge and slides left of it, so the count is never covered.
+   Its confirm ("Delete?") always shows. */
+.dict-del {
+  opacity: 0;
+  transition:
+    opacity 120ms ease,
+    background-color 150ms ease,
+    color 150ms ease,
+    transform 110ms ease;
+}
+.wordchip .dict-del {
+  position: absolute;
+  top: calc(50% - 14px);
+  right: 6px;
+}
+.dict-tabpanel .dict-confirm {
+  width: 64px;
+  margin: 0;
+  padding: 0;
+}
+:is(.wordchip, .drow):is(:hover, :has(:focus-visible)) .dict-del {
+  opacity: 1;
+}
+:is(.wordchip, .drow):is(:hover, :has(:focus-visible)) .dict-count {
+  transform: translateX(-32px);
+}
+.drow:has(.dict-confirm) .dict-count {
+  transform: translateX(-66px);
+}
+@media (hover: none) {
+  .dict-del {
+    opacity: 1;
+  }
+  .dict-count {
+    transform: translateX(-32px);
+  }
+}
+
+/* ---------- empty states (inside the panel, under the add form) ---------- */
+.dict-tabpanel .empty--plain {
+  padding: 34px 20px 40px;
+}
+/* "pie test → pytest" in the Replacements empty state */
+.dict-example {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 22px;
+  padding: 0 9px;
+  border-radius: var(--r-full);
+  background: var(--chip);
+  box-shadow: inset 0 0 0 1px var(--chip-line);
+  font-size: 12.5px;
+  line-height: 1;
+  color: var(--text-2);
+  vertical-align: 1px;
+  white-space: nowrap;
+}
+.dict-example svg {
+  color: var(--text-3);
+}
+.dict-example b {
+  font-weight: 500;
+  color: var(--text-1);
+}

@@ -1,0 +1,299 @@
+/* The shared-parts gallery's own layout (mock mode only; loaded with the gallery, never by the app).
+   The rail is as wide as the C2 mock-up's sidebar, so the page column (and every part in it) is as wide as
+   on a real page: about 930 px in a 1200 px window, 720 px in a 960 px one. Home's greeting text and
+   hotkey pill here are stand-ins copied from the mock-up for scale; they belong to the Home page. */
+
+.gallery {
+  display: grid;
+  grid-template-columns: clamp(196px, 18.4%, 222px) minmax(0, 1fr);
+  height: 100vh;
+  background: var(--bg);
+  color: var(--text-1);
+  font-size: 13.5px;
+  line-height: 1.4;
+  user-select: text;
+}
+
+.gallery__rail {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 22px 12px;
+  border-right: 1px solid var(--line);
+  overflow-y: auto;
+}
+.gallery__brand {
+  padding: 0 10px;
+  font-size: 14px;
+  font-weight: 600;
+}
+.gallery__note {
+  padding: 2px 10px 16px;
+  font-size: 12px;
+  color: var(--text-3);
+}
+.gallery__link {
+  display: flex;
+  align-items: center;
+  min-height: 32px;
+  padding: 0 10px;
+  border-radius: 10px;
+  font-size: 13px;
+  color: var(--text-2);
+  text-decoration: none;
+}
+.gallery__link:hover {
+  background: var(--hover);
+  color: var(--text-1);
+}
+.gallery__link[aria-current="page"] {
+  background: var(--active);
+  color: var(--text-1);
+}
+
+.gallery__main {
+  container: gmain / inline-size;
+  min-width: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+}
+.gallery__page {
+  display: flex;
+  flex-direction: column;
+  gap: 32px;
+  padding: 20px 24px 28px;
+}
+.gallery__section,
+.gal-stack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap);
+}
+.gallery__section-title {
+  margin-top: 4px;
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--text-3);
+}
+
+/* ---------- layout helpers ---------- */
+.gal-row2 {
+  display: grid;
+  grid-template-columns: minmax(0, 1.42fr) minmax(0, 1fr);
+  gap: var(--gap);
+  align-items: stretch;
+}
+.gal-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--gap);
+}
+.gal-caption {
+  margin: -6px 4px 0;
+  font-size: 12px;
+  color: var(--text-3);
+}
+.panel > .gal-caption {
+  margin: -10px 20px 16px;
+}
+.gal-caption--inline {
+  margin: 0;
+}
+.gal-inline {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.gal-inline--wrap {
+  display: flex;
+  flex-wrap: wrap;
+}
+.gal-inline--spaced {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-top: 18px;
+}
+.gal-force {
+  display: contents;
+}
+.gal-field {
+  width: 100%;
+  min-width: 0;
+}
+.gal-wide {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  margin: 20px 0 14px;
+}
+
+/* a state grid: one row per part, one column per state */
+.gal-states {
+  display: grid;
+  grid-template-columns: 64px repeat(5, minmax(0, 1fr));
+  align-items: center;
+  gap: 12px 14px;
+}
+.gal-states__row {
+  display: contents;
+}
+.gal-states__head,
+.gal-states__label {
+  font-size: 12px;
+  color: var(--text-3);
+}
+.gal-states__cell {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+
+/* ---------- Home stand-ins (greeting on the band, the hotkey pill) ---------- */
+.gal-hero {
+  overflow: hidden;
+  isolation: isolate;
+}
+.gal-hero__band {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 20px;
+  min-height: 140px;
+  padding: 24px 24px 26px;
+}
+.gal-hero__text {
+  min-width: 0;
+}
+.gal-hero__date {
+  margin-bottom: 8px;
+  font-size: 12.5px;
+  color: var(--text-2);
+}
+.gal-hero__title {
+  font-size: 30px;
+  line-height: 1.12;
+  font-weight: 500;
+  letter-spacing: -0.022em;
+}
+.gal-hero__sub {
+  margin-top: 8px;
+  font-size: 14px;
+  color: var(--text-2);
+}
+.gal-hero__sub b {
+  font-weight: 500;
+  color: var(--text-1);
+}
+.gal-hotkey {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 34px;
+  padding: 0 7px 0 13px;
+  border-radius: var(--r-full);
+  background: var(--glass);
+  box-shadow: inset 0 0 0 1px var(--glass-line);
+  -webkit-backdrop-filter: blur(6px);
+  backdrop-filter: blur(6px);
+  font-size: 12.5px;
+  color: var(--text-2);
+  white-space: nowrap;
+}
+.gal-chart {
+  display: flex;
+  flex-direction: column;
+}
+.gal-chart__body {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+.gal-chart__plot {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+}
+.gal-day {
+  margin: 0;
+  padding: 4px 12px 6px;
+}
+.gal-plot {
+  display: flex;
+  flex-direction: column;
+  height: 150px;
+}
+.gal-plot--short {
+  height: 110px;
+}
+.gal-plot--short .dotchart__plot {
+  min-height: 0;
+}
+
+/* sparklines */
+.gal-sparks {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 18px 16px;
+}
+.gal-sparks figure {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 0;
+}
+.gal-sparks figcaption {
+  font-size: 12px;
+  color: var(--text-3);
+}
+.gal-crop {
+  display: flex;
+  justify-content: flex-end;
+  width: 40px;
+}
+
+/* toasts drawn in place */
+.gal-toasts {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+  margin-bottom: 14px;
+}
+.gal-toasts .toast {
+  animation: none;
+}
+
+@container gmain (max-width: 820px) {
+  .gallery__page {
+    padding-left: 20px;
+    padding-right: 20px;
+  }
+  .gal-row2,
+  .gal-grid,
+  .gal-wide {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .gal-hero__band {
+    min-height: 124px;
+    padding: 20px 20px 22px;
+  }
+  .gal-hero__title {
+    font-size: 26px;
+  }
+  .gal-hero__sub {
+    font-size: 13.5px;
+  }
+  .gal-chart .dotchart__plot {
+    min-height: 190px;
+  }
+  .gal-sparks {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .gal-states {
+    gap: 12px 10px;
+  }
+}

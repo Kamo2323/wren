@@ -43,22 +43,23 @@ function macBrowserCandidates() {
   ].filter(existsSync);
 }
 
-export async function launchEdge() {
+/** `options` go to `chromium.launch` (for example `{ args: [...] }`). */
+export async function launchEdge(options = {}) {
   if (process.platform === "darwin") {
     for (const exe of macBrowserCandidates()) {
       try {
-        return await chromium.launch({ executablePath: exe });
+        return await chromium.launch({ ...options, executablePath: exe });
       } catch {
         /* try next */
       }
     }
   }
   try {
-    return await chromium.launch({ channel: "msedge" });
+    return await chromium.launch({ ...options, channel: "msedge" });
   } catch (err) {
     for (const exe of [...edgeCoreCandidates(), ...cachedChromium()]) {
       try {
-        const b = await chromium.launch({ executablePath: exe });
+        const b = await chromium.launch({ ...options, executablePath: exe });
         console.warn(`(channel msedge unavailable; using ${exe})`);
         return b;
       } catch {

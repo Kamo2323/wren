@@ -705,3 +705,15 @@ fn the_sweep_and_single_deletes_truncate_the_wal_too() {
     assert_eq!(wal_len(&d), 0);
     assert!(!file_contains(&d.0.join("db").join("wren.db"), b"single secret"));
 }
+
+#[test]
+fn nav_counts_count_every_dictation_history_lists() {
+    let (_d, store) = open();
+    store.insert_transcription_in(&tx("a", utc("2026-11-02T09:30:00Z"), "one", 1_000), &utc_tz()).unwrap();
+    store.insert_transcription_in(&tx("b", utc("2026-11-02T09:45:00Z"), "two", 1_000), &utc_tz()).unwrap();
+    store.insert_transcription_in(&tx("c", utc("2026-11-02T10:00:00Z"), "three", 1_000), &utc_tz()).unwrap();
+    store.delete_transcription("b").unwrap();
+    let counts = store.nav_counts().unwrap();
+    assert_eq!(counts.history, 2);
+    assert_eq!(counts.history, store.recent(5000).unwrap().len() as u32);
+}

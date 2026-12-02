@@ -153,6 +153,57 @@ need an installed speech runtime), `node scripts/unit-tests.mjs`, `npm run build
 scripts/check-pages.mjs` (UI checks in a browser), `cd sidecar; uv run pytest` (speech sidecar),
 `npm run dev` / `npx tauri dev` (run from source).
 
+## Screenshots of every page
+
+```powershell
+npm run shots                                         # build, then shoot every page into .screens\mac\
+npm run shots -- --pages home,stats                   # only some pages
+npm run shots -- --out docs\design\redesign\before    # choose the output folder
+npm run shots -- --windows                            # Windows layout, into .screens\windows\
+npm run shots -- --starfield                          # Starfield switched on, into .screens\mac-starfield\
+npm run shots -- --no-build --compare .screens\last   # shoot again and compare pixel by pixel
+```
+
+One command builds the app and photographs every main-window page of the real front end in a browser
+(Microsoft Edge, no Tauri), in dark and light at 1200×800 and 960×640. It takes about 40 seconds.
+
+- **Same pixels every run.** The data is the C2 mock-up's (`docs/design/redesign/directions/shared/data.js`):
+  Maximilian, 23,820 words in 30 days, 9h 42m saved, 141 wpm, a 9-day streak, busiest at 3 pm, the same
+  four meetings and six recent dictations. It comes from `src/lib/mockC2.ts`, switched on by `?mock=c2`
+  in the URL. The page clock is fixed at Wednesday 2 December 2026, 09:30 in London. Every animation has
+  finished before a shot.
+- **Mac layout by default.** A browser can't draw the macOS window buttons, so mock mode draws stand-in
+  traffic lights at the top left of the sidebar (`src/styles/mock.css`). The real app never shows them.
+  `--windows` shoots the Windows layout (Windows wording, no traffic lights).
+- **Starfield off by default**, as on a new install. `--starfield` shoots with Settings → Appearance →
+  Starfield switched on (`?starfield=on` in mock mode), into `.screens\mac-starfield\` (or
+  `.screens\windows-starfield\` with `--windows`), so it never mixes with the default shots.
+- **Pages** (ids for `--pages`): `home`, `meetings`, `meeting-notes`, `meeting-transcript`,
+  `meeting-enhanced` (the open meeting "Weekly sync with Sarah" on each tab), `history`, `dictionary`,
+  `stats`, `settings`, `setup` (first-run speech setup), and the shared-parts gallery: `gallery-home`,
+  `gallery-charts`, `gallery-tiles`, `gallery-controls`, `gallery-inputs`, `gallery-lists`.
+- **Shared-parts gallery.** Every C2 part (panel, stats row D, stat tiles, dot chart, sparkline, dot row,
+  dither band, page header, list rows, buttons, tabs, toggles, chips, inputs, search box, empty states,
+  toasts) in its states, with the mock-up's data. Open it in a browser with `npm run dev` and
+  `http://localhost:1420/?mock=c2&gallery` (or `&gallery=charts` and so on). It exists in browser mock
+  mode only, never in the app. The tool shoots each gallery section at its full height and forces the
+  hover, focus and pressed cells through Edge's DevTools protocol, so those shots show the real states.
+- **Output**, in `.screens\mac\` (git-ignored) unless `--out` says otherwise:
+  - `<page>-<theme>-<size>.png` for every shot, for example `home-dark-1200x800.png`
+  - `contact-sheet.png`: every shot, labelled by page, theme and size
+  - `sheet-dark.png`, `sheet-light.png`: one theme, both sizes
+  - `sheet-1200.png`, `sheet-960.png`: one size, both themes
+  - `shots.json`: the list of shots, the layout, the starfield switch, the clock and the commit
+- **Other flags:** `--themes dark`, `--sizes 1200x800`, `--full` (also `<name>-full.png` at the page's
+  full scroll height), `--scale 2` (device pixel ratio), `--compare <folder>` (writes `diff\<name>.png`
+  for any shot that changed), `--no-build`, `--list`, `--help`.
+- **Exit code** 1 if any page logs an error, a request fails, a page never settles, or (with
+  `--compare`) a shot differs. Each problem is printed by name.
+
+The C2 redesign's "before" set (today's look, Mac layout) is kept in `docs/design/redesign/before/`.
+The older `npm run screens` (`scripts/screens.mjs`) still shoots the interaction states (hover, copied,
+fix a word, empty, errors, every popup state) into `docs/screenshots/` with the everyday mock data.
+
 ## Uninstalling
 
 Settings > Apps > Installed apps > **Wren** > Uninstall (or run

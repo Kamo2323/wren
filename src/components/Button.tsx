@@ -1,6 +1,9 @@
+// C2 buttons: pills. primary (the accent, one per view), secondary, quiet (no fill until hovered) and danger.
+// "ghost" is quiet's old name and still works. Every kind has hover, focus-visible, pressed and disabled.
 import type { ButtonHTMLAttributes, ReactNode, Ref } from "react";
+import { ChevronRight } from "./Icon";
 
-type Variant = "primary" | "secondary" | "ghost" | "danger";
+type Variant = "primary" | "secondary" | "quiet" | "danger" | "ghost";
 type Size = "sm" | "md";
 
 export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
@@ -11,15 +14,16 @@ export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
 }
 
 export function Button({ variant = "secondary", size = "md", icon, className = "", children, type = "button", ...rest }: ButtonProps) {
+  const kind = variant === "ghost" ? "quiet" : variant;
   return (
-    <button type={type} className={`btn btn--${variant} btn--${size} ${className}`} {...rest}>
+    <button type={type} className={`btn btn--${kind} btn--${size} ${className}`} {...rest}>
       {icon && <span className="btn__icon">{icon}</span>}
       {children}
     </button>
   );
 }
 
-/** Square icon-only button. `label` is required: it becomes the tooltip and the accessible name. */
+/** Round icon-only button. `label` is required: it becomes the tooltip and the accessible name. */
 export function IconButton({
   label,
   children,
@@ -31,6 +35,16 @@ export function IconButton({
   return (
     <button type={type} className={`icon-btn icon-btn--${tone} ${className}`} aria-label={label} title={label} {...rest}>
       {children}
+    </button>
+  );
+}
+
+/** A panel head's link to the full page, with a chevron: "All meetings ›". */
+export function LinkButton({ children, className = "", type = "button", ...rest }: ButtonHTMLAttributes<HTMLButtonElement>) {
+  return (
+    <button type={type} className={`link-btn ${className}`} {...rest}>
+      {children}
+      <ChevronRight size={14} strokeWidth={1.5} aria-hidden="true" />
     </button>
   );
 }

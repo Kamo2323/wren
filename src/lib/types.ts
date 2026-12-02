@@ -1,4 +1,5 @@
 // Shapes shared with the Rust side. Rust structs use serde camelCase; these mirror them.
+import type { ResolvedTheme } from "./theme";
 
 /** What the session (Task 8) emits on "popup://state". Rust: enum with serde tag = "kind", camelCase. */
 export type PopupState =
@@ -64,8 +65,11 @@ export interface Settings {
   aiCleanup: AiCleanupSettings;
   watcherEnabled: boolean | null;
   willowSeedImported: boolean;
-  /** Colour theme preference: `null` / omitted follows Windows, or `"dark"` / `"light"`. */
-  theme?: "dark" | "light" | null;
+  /** Colour theme preference: `null` / omitted follows the OS, or `"dark"` / `"light"`. New installs start on `"dark"`. */
+  theme?: ResolvedTheme | null;
+  /** Settings → Appearance → Starfield: the patch of stars behind the sidebar's logo. Off by default
+   *  (src-tauri/src/settings.rs). */
+  starfield: boolean;
   /** Name on the user's own meeting lines. */
   meetingName: string;
   /** "claude-opus-5-5" | "claude-sonnet-5-5" */
@@ -107,6 +111,8 @@ export interface Stats {
   wordsWeek: number;
   wordsAll: number;
   dictationsAll: number;
+  /** Dictations so far today (local), deleted ones included: Home's summary line. */
+  dictationsToday: number;
   daily: DayPoint[]; // 30 entries, oldest first
   hourly: number[]; // 24 entries
 }

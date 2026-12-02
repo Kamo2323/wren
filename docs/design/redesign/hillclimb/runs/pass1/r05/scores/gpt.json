@@ -1,0 +1,116 @@
+{
+ "gates": {
+  "G1": {
+   "result": "pass",
+   "where": "All four screenshots. Dark has a near-black frame and subtly purple panels. Light has pale panels, readable dark text and a dither band tuned for the lighter background."
+  },
+  "G2": {
+   "result": "pass",
+   "where": "The logo, selected nav icon, charts, dither band and meeting status icons use purple. Ready is the only green app status. The three coloured circles at the top left represent macOS window controls."
+  },
+  "G3": {
+   "result": "pass",
+   "where": "The greeting, navigation, stats and panel headings match the shared Inter styling. The base stylesheet applies tabular numerals."
+  },
+  "G4": {
+   "result": "pass",
+   "where": "Words per day uses round dots, and Time saved uses a thin bar sparkline."
+  },
+  "G5": {
+   "result": "pass",
+   "where": "The dithered greeting has the date, summary and hotkey hint. Time saved leads stats row D. Words per day contains its header and dots, with Recent meetings beside it at 1200 and below it at 960. Recent dictations follows in the page."
+  },
+  "G6": {
+   "result": "pass",
+   "where": "The greeting contains the only decorative band. The background and sidebar logo area are plain in both themes."
+  },
+  "G7": {
+   "result": "pass",
+   "where": "The Dark / Light switch is at the top right. The sidebar has nav counts, Settings and Ready, with macOS traffic lights above the logo."
+  },
+  "G8": {
+   "result": "pass",
+   "where": "The greeting, stats, chart headers and visible list text are readable in both sizes. The main pane scrolls vertically, with more list content below the viewport."
+  }
+ },
+ "scores": {
+  "home": {
+   "C1": {
+    "score": 8.9,
+    "why": "The greeting and 9h 42m establish the reading order. In Dark, the brightest part of the dither band sits near the middle of the top panel and competes with the greeting."
+   },
+   "C2": {
+    "score": 9,
+    "why": "The chart and meeting cards share top and bottom edges at 1200. In stats row D, the wide blank space after the Time saved sparkline interrupts the spacing rhythm before Speed."
+   },
+   "C3": {
+    "score": 8.8,
+    "why": "The lead numerals read quickly. In the compact stats row, the labels and units occupy nearly the same visual tier as the small values, especially in 141 wpm and 3 pm."
+   },
+   "C4": {
+    "score": 9,
+    "why": "Dark keeps the purple accents restrained and the borders thin. The outline at the join between the chart and meeting cards is faint enough that the two panels take a moment to distinguish from the canvas."
+   },
+   "C5": {
+    "score": 8.3,
+    "why": "The last purple stack is easy to spot. At 1200, the two dot tracks for each day run together with adjacent days, especially through the tall stacks on the right, which makes the daily peaks harder to isolate."
+   },
+   "C6": {
+    "score": 8.9,
+    "why": "Light keeps the same hierarchy with crisp text and borders. The broad sidebar and the card faces share a cool tint, so the cards have less separation from the canvas than Fulcrum's white panels."
+   },
+   "C7": {
+    "score": 8.3,
+    "why": "At 960, the chart and meetings stack without crowding horizontally. Both captures end after two complete meeting rows, with the third row's title visible and its details below the fold. Recent dictations starts farther down."
+   },
+   "C8": {
+    "score": 9.1,
+    "why": "The three lower panels share a header, border and inset pattern. Their matching header links use different capitalization, visible in All meetings and Open History."
+   }
+  }
+ },
+ "fixes": {
+  "home": [
+   {
+    "criterion": "C1",
+    "change": "Move the brightest part of the dither band toward the upper-right corner.",
+    "where": "Greeting panel in Dark, both window sizes."
+   },
+   {
+    "criterion": "C2",
+    "change": "Widen the Time saved sparkline so it fills more of the lead area while preserving the divider's alignment with the card gap below.",
+    "where": "Stats row D at 1200×800."
+   },
+   {
+    "criterion": "C3",
+    "change": "Increase the font weight of the three small stat values by one step.",
+    "where": "Speed, Day streak and Busiest hour in stats row D."
+   },
+   {
+    "criterion": "C4",
+    "change": "Raise the contrast of the 1 px panel border by one step in Dark.",
+    "where": "Words per day and Recent meetings."
+   },
+   {
+    "criterion": "C5",
+    "change": "Make the gap between days wider than the gap between the two dot tracks within a day.",
+    "where": "Words per day chart at 1200×800."
+   },
+   {
+    "criterion": "C6",
+    "change": "Use a neutral off-white for the Light panel fill.",
+    "where": "Greeting, chart, meetings and dictation panels in Light."
+   },
+   {
+    "criterion": "C7",
+    "change": "Let the summary use the full interior width below the greeting and hotkey hint so it can fit on one line at 960.",
+    "where": "Greeting panel at 960×640."
+   },
+   {
+    "criterion": "C8",
+    "change": "Change the dictations header link to sentence case.",
+    "where": "Open History at the right of Recent dictations."
+   }
+  ]
+ }
+}

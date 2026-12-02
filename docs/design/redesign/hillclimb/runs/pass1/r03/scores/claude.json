@@ -1,0 +1,126 @@
+{
+ "gates": {
+  "G1": {
+   "result": "pass",
+   "where": "Dark shots: page about #08070a, panels #0e0d11 with a slight purple tint. Light shots: grey-lilac page, near-white panels, their own borders, dots and band colours, so it is not an inversion."
+  },
+  "G2": {
+   "result": "pass",
+   "where": "All four shots: lavender/purple is the only accent (logo, Home icon, band, today's dots and bar, sparkles). Green is only on the Ready dot. The macOS traffic lights are system controls and were not counted."
+  },
+  "G3": {
+   "result": "pass",
+   "where": "All four shots: Inter in headings, body, numerals and keycaps. No serif and no monospace caps labels."
+  },
+  "G4": {
+   "result": "pass",
+   "where": "Words per day is made of round dots. Time saved uses a thin bar sparkline. There are no solid bar charts or line charts."
+  },
+  "G5": {
+   "result": "pass",
+   "where": "1200x800 shows the band panel (date, greeting, summary, hotkey), stats row D, Words per day with header and dots only, Recent meetings, then Recent dictations. At 960x640 the order holds as far as Recent meetings. Recent dictations is below the fold there, and Home.css and the 1200 shots were used for its place in the order."
+  },
+  "G6": {
+   "result": "pass",
+   "where": "All four shots: the dither band is the only decoration. There is no photo and no starfield behind the logo."
+  },
+  "G7": {
+   "result": "pass",
+   "where": "Dark / Light switch at top right. Sidebar has nav with counts on Meetings, History and Dictionary, Settings at the bottom and Ready status. Traffic lights are inside the sidebar."
+  },
+  "G8": {
+   "result": "pass",
+   "where": "All four shots: no clipped or overlapping text inside a panel and no horizontal scrollbar. Content cut at the bottom edge is normal page scroll. The summary line crosses faint band dots at 1200 but stays readable."
+  }
+ },
+ "scores": {
+  "home": {
+   "C1": {
+    "score": 8.7,
+    "why": "The order is clear: greeting, 9h 42m, chart, meetings. Two things compete with it. At 1200 the chart's tall block of mid-grey double dots (about 500 x 250 px) is the heaviest area on the page and outweighs its own 23,820 total. In Recent meetings, three of the four rows repeat the same outlined 'Enhanced notes ready' chip, so the normal state gets as much ink as the exception, 'Transcript only'."
+   },
+   "C2": {
+    "score": 8.9,
+    "why": "Left edges (264 to 265 px), right edges (1155 px), the stats baseline and the bottoms of the two middle panels (last dots and last chip both end at y=590) line up. In the top panel at 1200, the gap from the summary's ink to the divider is about 32 px, but the divider to the stat labels is about 19 px, so the greeting floats high. The hotkey pill (y=74 to 108) is centred near y=91, between the date and the greeting, and lines up with neither."
+   },
+   "C3": {
+    "score": 8.8,
+    "why": "The size scale is clear and the units are quiet. The numerals use two weights: 9h 42m and 23,820 are 500, while 141, 9 and 3 are 600, so the small stats look bolder than the lead. The clock format is also mixed: 'Busiest hour 3 pm' sits above meetings at '09:30', '16:00' and '19:15'. Secondary text is packed into 12 to 12.5 px, so 'Time saved' and '2h 18m this week' look nearly the same size."
+   },
+   "C4": {
+    "score": 8.9,
+    "why": "Restraint is close to T3 Code: thin borders, one accent, consistent panel radii. In dark, the panel fill is only about 1.04:1 against the page, so panels rely almost wholly on a very faint border and look flatter than Quarra's. The band also starts at a visible near-vertical edge at about x=640 (1200) and x=528 (960) instead of dissolving, unlike Nightshift's gradients. The opaque hotkey pill cuts a flat dark hole in the streaks."
+   },
+   "C5": {
+    "score": 8.4,
+    "why": "Today stands out in lavender and the dots are now an even grid. Lit dots are modest against the panel (about 3.1:1 in dark, 2.3:1 in light), so past days read as a grey mass, weaker than Quarra's and Fulcrum's. The data contradicts itself: the chart shows 10 lit days in a row up to today, but Day streak says 9. The sparkline has no visible period, and its '2h 18m this week' text describes a different span from its 14 bars. At 960 the 12 rows round nearby days to the same height."
+   },
+   "C6": {
+    "score": 8.8,
+    "why": "Light is a finished theme with white panels on lilac grey, a deeper accent and the same hierarchy. It falls short of Fulcrum in the chart: the lit dots are a washed grey (about #aca6b6, 2.3:1), and the unlit grid is nearly invisible at 1.1:1. The band's lower half turns into pale blotches with a visible left edge at about x=640, and it looks less crisp than in dark."
+   },
+   "C7": {
+    "score": 8.7,
+    "why": "The page restacks sensibly, stats row D stays on one line and two whole meeting rows show. The second row's chip ends at y=633, 7 px from the window edge, so the fold looks tight. The greeting and summary end at x=534 and x=542, against the band's left edge at about x=528, with no clear space. In the meeting rows the chip sits left while the avatars sit alone about 300 px or more to the right, leaving an empty middle."
+   },
+   "C8": {
+    "score": 8.8,
+    "why": "Panel heads, links and dividers follow one pattern. Chips do not: meeting chips are outlined with no fill, while the 'Claude' chip in Recent dictations is filled with no outline. The head links use two wordings for the same action, 'All meetings' and 'Open History'. Meeting chips are right-aligned at 1200 but inline after the duration at 960. Time formats also differ between the stats row and the meeting rows."
+   }
+  }
+ },
+ "fixes": {
+  "home": [
+   {
+    "criterion": "C5",
+    "change": "Make the sample data agree: set the mock's streakDays to 10, or set the tenth day back to 0 words, so the Day streak matches the run of lit columns.",
+    "where": "src/lib/mockC2.ts (WORDS_30 and streakDays), seen in stats row D and Words per day"
+   },
+   {
+    "criterion": "C5",
+    "change": "Raise lit-dot contrast: --dot-on to about 0.5 alpha in dark and about 0.46 in light, keeping today in the accent. Check that today still leads.",
+    "where": "Words per day dots, src/styles/tokens.css"
+   },
+   {
+    "criterion": "C1",
+    "change": "Drop the outline from the 'Enhanced notes ready' status so it is a lavender sparkle plus quiet text. Keep the outlined chip only for 'Transcript only'.",
+    "where": "Recent meetings rows, both sizes"
+   },
+   {
+    "criterion": "C3",
+    "change": "Use one numeral weight for all figures on the page: set the small stats (141, 9, 3) to 500, matching 9h 42m and 23,820.",
+    "where": "Stats row D, .statrow__item dd"
+   },
+   {
+    "criterion": "C3",
+    "change": "Show the busiest hour in the same 24-hour format as the meetings, for example '15:00'.",
+    "where": "Stats row D, Busiest hour (src/lib/home.ts hourParts)"
+   },
+   {
+    "criterion": "C2",
+    "change": "Even out the top panel at 1200 by cutting the space under the summary from about 32 px to about 22 px, and centre the hotkey pill on the greeting's line.",
+    "where": "Top panel, .home-top__band and .home-hotkey, 1200x800"
+   },
+   {
+    "criterion": "C4",
+    "change": "Widen the band's left fade so the dots thin out over about 150 px or more instead of starting at a near-vertical edge, while keeping the peak strength.",
+    "where": "Dither band left edge, about x=640 at 1200 and x=528 at 960, HOME_GLOW.fadeIn in src/lib/dither.ts"
+   },
+   {
+    "criterion": "C6",
+    "change": "Darken the unlit dots slightly (--dot-off from 0.05 to about 0.075) so the grid reads as a deliberate field, as in Fulcrum.",
+    "where": "Words per day, light theme, both sizes"
+   },
+   {
+    "criterion": "C7",
+    "change": "Start the band about 24 px further right at 960, so the greeting and summary have clear space, and trim about 8 px above the meetings so the second row has room above the window edge.",
+    "where": "Top panel and Recent meetings, 960x640"
+   },
+   {
+    "criterion": "C8",
+    "change": "Give the app chip the same outline-only style as the meeting chips, and use one link wording, for example 'All dictations' beside 'All meetings'.",
+    "where": "Recent dictations panel: 'Claude' chip and 'Open History' link"
+   }
+  ]
+ }
+}

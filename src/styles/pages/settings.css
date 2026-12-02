@@ -1,0 +1,615 @@
+/* Settings in C2 (ticket 11): the section index, one panel per section, setting rows and the controls only
+   Settings uses. Built from the shared parts (panel, buttons, toggle, select, input, chips, the tabs' pill
+   track) so it reads as the same app as Home. Narrow-window rules are container queries on the frame's
+   `main` container, like the shared parts': wide at 1200 × 800, narrow at the 960 × 640 minimum. */
+
+/* ---------- layout: the index beside the panels ---------- */
+.settings {
+  /* The right-hand controls come in two widths, plus the toggle: fields and the theme choice, then buttons and
+     short choices. */
+  --set-wide: 280px;
+  --set-short: 152px;
+  display: grid;
+  grid-template-columns: 148px minmax(0, 800px);
+  gap: 28px;
+  align-items: start;
+}
+
+/* ---------- section index: a column at full width, two rows above the panels when narrow. The current section
+   is the sidebar's filled pill (frame.css). ---------- */
+.settings-index,
+.settings-index__row {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.settings-index {
+  position: sticky;
+  top: 16px;
+  min-width: 0;
+  /* the first item's words are on one line with the first panel's title */
+  padding-top: 15px;
+}
+.settings-index__item {
+  flex: none;
+  display: flex;
+  align-items: center;
+  height: 32px;
+  padding: 0 10px;
+  border-radius: 10px;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--text-2);
+  text-align: left;
+  white-space: nowrap;
+  transition:
+    background-color 150ms ease,
+    color 150ms ease,
+    box-shadow 150ms ease;
+}
+.settings-index__item:hover {
+  background: var(--hover);
+  color: var(--text-1);
+}
+.settings-index__item:active {
+  background: var(--active);
+}
+.settings-index__item.is-current {
+  background: var(--active);
+  color: var(--text-1);
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+:root[data-theme="light"] .settings-index__item.is-current {
+  background: #fff;
+  box-shadow:
+    inset 0 0 0 1px var(--line-strong),
+    var(--shadow-raised);
+}
+.settings-index__item:focus-visible {
+  outline-offset: -2px;
+}
+
+/* ---------- sections: a panel each, the title in the panel's head ---------- */
+.setgroups {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap);
+  min-width: 0;
+}
+.setgroup__title {
+  width: fit-content;
+  /* 18 px from the title to the first row's words (its own 14 px padding makes up the rest), as on Home's panels */
+  margin: 20px var(--panel-x) 4px;
+  border-radius: 4px;
+  /* the panel's top edge lands 16 px under the top of the page area */
+  scroll-margin-top: 36px;
+}
+.setgroup__title:focus {
+  outline: none;
+}
+.setgroup__title:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 3px;
+}
+.setcard {
+  padding-bottom: 4px;
+}
+
+/* ---------- a setting row: title and help on the left, its control on the right ---------- */
+.setrow {
+  position: relative;
+  padding: 14px 20px 15px;
+}
+/* a hairline between rows, inset to the text like the list rows' */
+.setrow + .setrow::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 20px;
+  right: 20px;
+  height: 1px;
+  background: var(--line);
+}
+.setrow__main {
+  display: flex;
+  align-items: center;
+  gap: 24px;
+}
+.setrow__text {
+  flex: 1;
+  min-width: 0;
+}
+.setrow__title {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  font-size: 13.5px;
+  font-weight: 500;
+  line-height: 1.4;
+  color: var(--text-1);
+}
+.setrow__desc {
+  margin-top: 3px;
+  font-size: 12.5px;
+  line-height: 1.5;
+  text-wrap: pretty;
+  color: var(--text-2);
+}
+/* With no control beside it, the text still stops where a toggle row's does (36 px toggle, 24 px gap). */
+.setrow__text:only-child {
+  padding-right: 60px;
+}
+.setrow__desc b {
+  font-weight: 600;
+  color: var(--text-1);
+}
+.setrow__control {
+  flex: none;
+  display: flex;
+  align-items: center;
+}
+.setrow__control :is(.select, .setrow__field, .choice--wide) {
+  width: var(--set-wide);
+}
+.setrow__control .choice,
+.setrow__control > .btn,
+.setrow__buttons > .btn:only-child {
+  min-width: var(--set-short);
+}
+.setrow__foot {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  margin-top: 10px;
+}
+.setrow__foot-actions {
+  display: flex;
+  gap: 8px;
+  margin-left: auto;
+}
+.setrow__aside {
+  font-size: 12px;
+  color: var(--text-3);
+}
+.setrow__note {
+  margin-top: 8px;
+  font-size: 12.5px;
+  color: var(--text-2);
+}
+.setrow__buttons,
+.set-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+}
+.setrow code {
+  padding: 1px 5px;
+  border-radius: 5px;
+  background: var(--chip);
+  box-shadow: inset 0 0 0 1px var(--chip-line);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  color: var(--text-1);
+}
+
+/* A choice of two or three (theme, coding style): the tabs' pill track, sized for a row. */
+.choice {
+  flex: none;
+}
+.choice .tabs__tab {
+  flex: 1 1 auto;
+  justify-content: center;
+}
+
+/* ---------- status: a quiet line for good news and facts, a soft box for problems ---------- */
+.status {
+  display: inline-flex;
+  align-items: flex-start;
+  gap: 7px;
+  max-width: 100%;
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: var(--text-2);
+}
+.status__icon {
+  display: inline-flex;
+  flex: none;
+  margin-top: 2px;
+}
+.status--ok .status__icon {
+  color: var(--accent-text);
+}
+.status--info .status__icon {
+  color: var(--text-3);
+}
+.status--warn,
+.status--bad {
+  padding: 7px 12px 7px 10px;
+  border-radius: 10px;
+}
+.status--warn {
+  color: var(--warn);
+  background: var(--warn-soft);
+  box-shadow: inset 0 0 0 1px var(--warn-line);
+}
+.status--bad {
+  color: var(--danger);
+  background: var(--danger-soft);
+  box-shadow: inset 0 0 0 1px var(--danger-line);
+}
+
+/* ---------- status dots: lavender for good news, soft lavender while busy, amber and red for problems ---------- */
+.dot {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--text-3);
+}
+.dot--ok,
+.dot--accent {
+  background: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+.dot--busy {
+  background: var(--soft);
+  animation: pulse-dot 1.4s ease-in-out infinite;
+}
+.dot--warn {
+  background: var(--warn);
+  box-shadow: 0 0 0 3px var(--warn-soft);
+}
+.dot--bad {
+  background: var(--danger);
+  box-shadow: 0 0 0 3px var(--danger-soft);
+}
+/* The speech engine's dot is the sidebar footer's (frame.css), so "Ready" is green in both places. */
+.setdot {
+  display: inline-flex;
+  flex: none;
+}
+.setdot .engine__dot {
+  margin: 0;
+}
+
+/* ---------- microphone test: the button, the level as a row of round dots and a note, straight in the row ---------- */
+.mictest {
+  /* the button's height: the dots and a one-line note are on its middle line */
+  --mictest-line: 28px;
+  display: flex;
+  align-items: flex-start;
+  flex-wrap: wrap;
+  gap: 10px 16px;
+  margin-top: 10px;
+}
+/* "Test microphone" and "Stop test" are one width, so the dots stay put */
+.mictest > .btn {
+  min-width: var(--set-short);
+}
+/* The dots' two ends are named underneath like a chart's scale, so the row reads as a meter and not a divider.
+   The labels end where a two-line note does, so starting the test doesn't move the rows below. */
+.mictest__scale {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  row-gap: 5px;
+  padding-top: calc((var(--mictest-line) - 6px) / 2);
+}
+.mictest__end {
+  grid-row: 2;
+  font-size: 11.5px;
+  line-height: 14px;
+  color: var(--text-3);
+}
+.mictest__meter {
+  grid-area: 1 / 1 / 2 / -1;
+  display: flex;
+  align-items: center;
+  gap: 3px;
+}
+.mictest__dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--text-3) 48%, transparent);
+  transition: background-color 70ms linear;
+}
+.mictest__dot.is-lit {
+  background: var(--accent-graph);
+}
+/* the top four: too loud */
+.mictest__dot.is-lit.is-hot {
+  background: var(--warn);
+}
+.mictest__note {
+  display: flex;
+  align-items: center;
+  flex: 1;
+  min-width: 190px;
+  min-height: var(--mictest-line);
+  font-size: 12.5px;
+  line-height: 18px;
+  text-wrap: pretty;
+  color: var(--text-2);
+}
+.mictest__device {
+  font-weight: 500;
+  color: var(--text-1);
+}
+
+/* ---------- typing speed: a small number field in the inputs' style, the number right beside its unit ---------- */
+.wpm {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.wpm__box {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  /* three digits and the unit; the left padding is the smaller, as two digits leave a digit's room there */
+  width: 82px;
+  height: 34px;
+  padding: 0 11px 0 9px;
+  border-radius: var(--r-full);
+  border: 1px solid var(--line-strong);
+  background: var(--chip);
+  cursor: text;
+  transition:
+    border-color 150ms ease,
+    box-shadow 150ms ease;
+}
+.wpm__box:hover:not(:focus-within) {
+  border-color: color-mix(in srgb, var(--text-3) 55%, transparent);
+}
+.wpm__box:focus-within {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-line);
+}
+.wpm__box.is-invalid {
+  border-color: var(--danger);
+}
+.wpm__box.is-invalid:focus-within {
+  box-shadow: 0 0 0 3px var(--danger-line);
+}
+.wpm__input {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  outline: none;
+  background: transparent;
+  font-size: 13px;
+  font-weight: 500;
+  text-align: right;
+  color: var(--text-1);
+}
+.wpm__unit {
+  font-size: 12.5px;
+  color: var(--text-3);
+}
+.wpm__error {
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--danger);
+}
+
+/* ---------- speech engine facts: small label / value pairs, as in stats row D ---------- */
+.specs {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  margin: 14px 0 0;
+  padding-top: 13px;
+  border-top: 1px solid var(--line);
+}
+.spec {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+  padding: 0 18px;
+}
+.spec:first-child {
+  padding-left: 0;
+}
+.spec + .spec {
+  box-shadow: inset 1px 0 0 var(--line);
+}
+.spec dt {
+  font-size: 12.5px;
+  color: var(--text-2);
+  white-space: nowrap;
+}
+.spec dd {
+  margin: 0;
+  font-size: 15px;
+  line-height: 1.3;
+  font-weight: 500;
+  letter-spacing: -0.01em;
+  color: var(--text-1);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* ---------- updates ---------- */
+.update-notes {
+  margin-top: 12px;
+  padding: 11px 14px 12px;
+  border-radius: 14px;
+  background: var(--chip);
+  box-shadow: inset 0 0 0 1px var(--chip-line);
+}
+.update-notes__label {
+  margin-bottom: 5px;
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--text-1);
+}
+.update-notes__body {
+  margin: 0;
+  font-family: inherit;
+  font-size: 12.5px;
+  line-height: 1.55;
+  color: var(--text-2);
+  white-space: pre-wrap;
+}
+.update-progress {
+  margin-top: 12px;
+}
+.update-progress__track {
+  height: 6px;
+  border-radius: var(--r-full);
+  background: var(--track);
+  overflow: hidden;
+}
+.update-progress__fill {
+  height: 100%;
+  border-radius: var(--r-full);
+  background: var(--accent);
+  transition: width 160ms var(--ease-out);
+}
+.update-progress__fill.is-indeterminate {
+  width: 35%;
+  animation: update-slide 1.2s ease-in-out infinite;
+}
+.update-progress__meta {
+  margin-top: 7px;
+  font-size: 12.5px;
+  color: var(--text-2);
+}
+
+/* A button that shows work in progress (checking, downloading, restarting) can't be pressed, but its words
+   stay readable: it's a status, not a dead control. */
+.setrow .btn.is-busy:disabled {
+  opacity: 1;
+}
+
+/* ---------- history: the destructive button and its confirmation ---------- */
+.btn--secondary.btn--danger-outline {
+  color: var(--danger);
+  box-shadow: inset 0 0 0 1px var(--danger-line);
+}
+.btn--secondary.btn--danger-outline:hover:not(:disabled) {
+  background: var(--danger-soft);
+}
+.btn--secondary.btn--danger-outline:active:not(:disabled) {
+  background: color-mix(in srgb, var(--danger) 18%, transparent);
+}
+.confirm {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 10px 14px;
+  margin-top: 12px;
+  padding: 8px 8px 8px 14px;
+  border-radius: 14px;
+  background: var(--danger-soft);
+  box-shadow: inset 0 0 0 1px var(--danger-line);
+  animation: rise-in 220ms var(--ease-out-far) both;
+}
+.confirm__text {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--danger);
+}
+.confirm__text svg {
+  flex: none;
+}
+.confirm__actions {
+  display: flex;
+  gap: 6px;
+}
+
+/* ---------- Claude API key ---------- */
+.key-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  width: 100%;
+}
+.key-input {
+  flex: 1 1 260px;
+  min-width: 0;
+  max-width: 420px;
+  font-family: var(--font-mono);
+}
+.key-saved {
+  display: inline-flex;
+}
+
+/* ---------- the app and its version, under the last panel ---------- */
+.about {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 4px 0;
+}
+.about__name {
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--text-1);
+}
+.about__version {
+  margin-left: 4px;
+  font-size: 12.5px;
+  font-weight: 400;
+  color: var(--text-3);
+}
+.about__line {
+  margin-top: 1px;
+  font-size: 12.5px;
+  color: var(--text-2);
+}
+
+/* Between the two layouts the panel is at its narrowest, and the microphone note goes under the button: plain
+   text there, with the rows' usual room below. */
+@container main (min-width: 821px) and (max-width: 887px) {
+  .mictest__note {
+    flex-basis: 100%;
+    min-height: 0;
+  }
+}
+
+/* ---------- the 960 × 640 window: the index becomes two compact rows above the panels, every section in view.
+   A row whose labels outgrow the width wraps, so nothing is ever cut off. ---------- */
+@container main (max-width: 820px) {
+  .settings {
+    --set-wide: 240px;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 14px;
+  }
+  .settings-index {
+    position: static;
+    gap: 4px;
+    padding-top: 0;
+  }
+  .settings-index__row {
+    flex-flow: row wrap;
+    gap: 4px;
+  }
+  .settings-index__item {
+    height: 28px;
+  }
+  .choice .tabs__tab {
+    padding: 0 8px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .update-progress__fill.is-indeterminate {
+    animation: none;
+    width: 100%;
+    opacity: 0.45;
+  }
+  .dot--busy {
+    animation: none;
+  }
+}

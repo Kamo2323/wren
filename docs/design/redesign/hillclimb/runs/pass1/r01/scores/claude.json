@@ -1,0 +1,141 @@
+{
+ "gates": {
+  "G1": {
+   "result": "pass",
+   "where": "Both 1200x800 shots. Dark is near-black with faintly purple panels. Light has a lilac-grey page, off-white panels, its own dither strength and a deeper accent."
+  },
+  "G2": {
+   "result": "pass",
+   "where": "All four Home shots. Lavender/purple is on the logo, Home icon, dither, sparkline, today's stack and sparkle icons. Green is only on the Ready dot. The macOS traffic lights are system controls."
+  },
+  "G3": {
+   "result": "pass",
+   "where": "All text in the four Home shots, plus tokens.css. Inter is used throughout, with no serif and no monospace caps labels. Figures are tabular."
+  },
+  "G4": {
+   "result": "pass",
+   "where": "Words per day uses round dots, and Time saved uses a thin bar sparkline. At 1200x800 the dots are small and close together but still round."
+  },
+  "G5": {
+   "result": "pass",
+   "where": "The 1200x800 shots show the top panel, stats row D, Words per day with only header and dots, Recent meetings, then Recent dictations. At 960x640 Recent dictations is below the fold, and Home.tsx confirms the order."
+  },
+  "G6": {
+   "result": "pass",
+   "where": "The top panel's dither band is the only decoration. There is no photo backdrop and no starfield at the top left."
+  },
+  "G7": {
+   "result": "pass",
+   "where": "The Dark / Light switch is at the top right. The sidebar has the traffic lights, nav with counts on Meetings, History and Dictionary, Settings at the bottom and Ready."
+  },
+  "G8": {
+   "result": "pass",
+   "where": "All four Home shots. No text or panel overlaps or is clipped inside its container, and there is no horizontal scrollbar. Content cut at the window's bottom edge is normal vertical scrolling."
+  }
+ },
+ "scores": {
+  "home": {
+   "C1": {
+    "score": 8.5,
+    "why": "The top panel has two leads: the 30px greeting and the slightly larger '9h 42m' sit one above the other with similar weight. In Recent meetings, the full 'Enhanced notes ready' chip repeats on three of four rows and competes with the titles. At 1200x800 the tall, dense dot field is the heaviest block on the page."
+   },
+   "C2": {
+    "score": 8.6,
+    "why": "The main left edges and panel gaps line up. In the 1200x800 stats row, the 'Time saved' label sits about 2px lower than 'Speed', 'Day streak' and 'Busiest hour'. The lead sparkline floats about 100px from its text but only about 26px from the divider. The 'All meetings' and 'Open History' chevrons stop about 4px short of the right content edge used by the chips. 'Fri 27 Nov, 11:00 · 24 min' ends only about 11px from its chip."
+   },
+   "C3": {
+    "score": 8.6,
+    "why": "In the stats row, 'Time saved' and '2h 18m this week' have nearly the same size, weight and grey, so label and context do not separate. The three small stat values are only modestly larger than their labels. The avatar initials mix two capitals (SL, TN, PS) with mixed case (La, Lo, Be) at a very small size."
+   },
+   "C4": {
+    "score": 8.8,
+    "why": "The dark palette is restrained and the borders are thin. The brightest lavender in the dither sits directly behind and around the hotkey pill at the top right, so the pill's dark slab cuts a hard shape out of the band. Outlined avatars and outlined chips put up to four bordered shapes at the right of one meeting row."
+   },
+   "C5": {
+    "score": 8.2,
+    "why": "Today is clear in the accent. At 1200x800 the Words per day stacks use about 34 rows of roughly 7px dots with about 1px between them, so they read as knobbly solid bars and lack the open dots of the 960x640 version. The unlit grid is very faint in dark, which weakens the sense of scale. The Time saved sparkline is small, and its grey bars are dim in dark."
+   },
+   "C6": {
+    "score": 8.6,
+    "why": "Light is a finished theme with the same hierarchy as dark. The lit dots are a flat mid mauve-grey, so the 1200x800 chart looks heavy and slightly muddy beside Fulcrum's crisp chart. The panels have a very faint edge and shadow, so they look softer than Fulcrum's. The grey chips and avatars are close to the panel colour."
+   },
+   "C7": {
+    "score": 8.7,
+    "why": "The layout rearranges well: the chart goes full width with larger dots, and the meetings move below it. In the stats row, the sparkline is squeezed between '2h 18m this week' and the divider, with about 20px to the divider. The summary wraps after 'so far today,' and leaves a short second line. Only one meeting is visible above the fold, and no dictations are."
+   },
+   "C8": {
+    "score": 8.6,
+    "why": "Panel heads, radii and links follow one pattern. Meeting rows put the title first with the metadata and chip below, while the dictation row puts its app chip and metadata first with the text below. The dot chart's density changes a lot between window sizes, from about 34 rows to 15. The avatar initials follow two letter-case patterns."
+   }
+  }
+ },
+ "fixes": {
+  "home": [
+   {
+    "criterion": "C5",
+    "change": "Cap the Words per day chart at about 20 to 24 rows at 1200x800, with at least 2px between dots, so each dot is distinct as it is at 960x640.",
+    "where": "Words per day card, 1200x800, both themes (dot size and rows come from dotLayout in src/lib/dots.ts)"
+   },
+   {
+    "criterion": "C5",
+    "change": "Raise the unlit dots slightly in dark, for example --dot-off from 0.05 to about 0.07 alpha, and raise --spark from 0.26 to about 0.34.",
+    "where": "Words per day grid and Time saved sparkline, dark theme"
+   },
+   {
+    "criterion": "C1",
+    "change": "Make '9h 42m' the clear lead by increasing it to about 46px at 1200x800 and reducing the greeting to about 26 to 28px.",
+    "where": "Top panel, greeting and stats row lead"
+   },
+   {
+    "criterion": "C1",
+    "change": "Shorten the repeated chip to 'Notes ready', or drop its fill and border so it reads as quiet metadata with the small lavender sparkle.",
+    "where": "Recent meetings, right side of each row's second line"
+   },
+   {
+    "criterion": "C2",
+    "change": "Put the 'Time saved' label on the same baseline as 'Speed', 'Day streak' and 'Busiest hour', and keep the context line on the baseline of their values.",
+    "where": "Stats row, 1200x800 (about 2px off) and 960x640 (about 1px off)"
+   },
+   {
+    "criterion": "C2",
+    "change": "Give the lead sparkline equal space on both sides by widening it or moving it closer to the '2h 18m this week' text.",
+    "where": "Stats row between the Time saved text and the divider, 1200x800"
+   },
+   {
+    "criterion": "C2",
+    "change": "Move the link chevrons right by about 4px so their ink ends on the same edge as the chips and avatars below.",
+    "where": "'All meetings' and 'Open History' in the panel heads"
+   },
+   {
+    "criterion": "C3",
+    "change": "Separate the lead's label from its context: set 'Time saved' in --text-1 at weight 500 and '2h 18m this week' in --text-3.",
+    "where": "Stats row, text beside '9h 42m'"
+   },
+   {
+    "criterion": "C3",
+    "change": "Use one letter-case rule for initials: one capital for a single name (L, L, B) and two capitals for a full name.",
+    "where": "Recent meetings, avatars on 'Call with the Mac beta testers'"
+   },
+   {
+    "criterion": "C4",
+    "change": "Shift the dither's brightest area away from the hotkey pill, or lower its peak brightness directly behind the pill.",
+    "where": "Top right of the top panel, most visible in dark"
+   },
+   {
+    "criterion": "C6",
+    "change": "Make the lit grey dots crisper with a cooler, slightly darker tone and wider gaps, and strengthen --edge a little so the panels have Fulcrum's defined outline.",
+    "where": "Words per day card and all panels, light theme"
+   },
+   {
+    "criterion": "C7",
+    "change": "Tighten the gap between '9h 42m' and its text, and give the sparkline the space this frees before the divider.",
+    "where": "Stats row, 960x640"
+   },
+   {
+    "criterion": "C8",
+    "change": "Use the same row order in both lists: main text first, then the metadata line with its chip.",
+    "where": "Recent dictations rows compared with Recent meetings rows"
+   }
+  ]
+ }
+}

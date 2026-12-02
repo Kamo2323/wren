@@ -242,6 +242,12 @@ pub fn history_recent(state: State<'_, AppState>, limit: u32) -> Result<Vec<Tran
     state.store.recent(limit).map_err(|e| e.to_string())
 }
 
+/// The sidebar's Meetings and History counts (`useNavCounts`), without sending the lists over IPC.
+#[tauri::command(async)]
+pub fn nav_counts(state: State<'_, AppState>) -> Result<crate::store::NavCounts, String> {
+    state.store.nav_counts().map_err(|e| e.to_string())
+}
+
 #[tauri::command(async)]
 pub fn history_search(state: State<'_, AppState>, query: String) -> Result<Vec<TranscriptionRow>, String> {
     state.store.search(&query).map_err(|e| e.to_string())
@@ -401,10 +407,12 @@ pub fn popup_hit_rect(x: f64, y: f64, w: f64, h: f64) {
     crate::popup::set_hit_rect(crate::popup::HitRect { x, y, w, h });
 }
 
-/// The main window's page has painted its first screen: show the window now (once).
+/// The main window's page has painted its first screen: show the window now (once). Answers whether
+/// the window is on screen, so the page knows to play its load-in (not yet when Wren started hidden).
 #[tauri::command]
-pub fn main_ready(app: AppHandle) {
+pub fn main_ready(app: AppHandle) -> bool {
     crate::tray::first_show(&app);
+    crate::tray::main_visible(&app)
 }
 
 /// Error popup click: open Wren.

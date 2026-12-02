@@ -1,0 +1,25 @@
+# Glossary
+
+Shared words for Wren's design. One name per thing.
+
+## Redesign
+
+- **Design direction**: one complete visual approach to Wren's main window (colours, type, layout,
+  charts, motion), shown first as a Home page mock-up. Directions are lettered A, B, C, D.
+- **Main design direction A**: the direction built from Maximilian's answers in the 2026-12-02
+  grilling session. The other directions vary from it on purpose.
+- **Direction C2**: direction C (Dither) with A's purple, A's dot style and A's starfield. Picked
+  by Maximilian on 2026-12-02 as the base for the redesign.
+- **Starfield**: the small patch of stars behind the logo at the top left of the sidebar.
+- **Dither band**: the pixel-dithered gradient band across the top panel of the page.
+- **Stats row**: the four stat tiles under the greeting (time saved, speed, day streak, busiest
+  hour). Its versions are called stats row A, B, C, D. They are not the same thing as design directions.
+- **Theme**: Dark or Light. Dark is the default. "System" follows the OS.
+- **Theme switch**: the small Dark / Light control always on screen in the main window.
+- **Panel**: a rounded, bordered container on a page. Everything on a page sits in a panel.
+- **Stat tile**: a panel (or part of one) that shows one big number with a label and a short
+  context line, for example "141 wpm, 2.7× typing speed".
+- **Dot chart**: a chart drawn from a grid of dots instead of solid bars or lines.
+- **Load-in**: the short animation when the main window first opens after Wren starts: panels
+  fade up in sequence, numbers count up, dots fill.
+- **Accent**: the single colour used for emphasis. Everything else is black, white or grey.

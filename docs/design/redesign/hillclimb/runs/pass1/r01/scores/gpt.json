@@ -1,0 +1,116 @@
+{
+ "gates": {
+  "G1": {
+   "result": "pass",
+   "where": "All four screenshots. Dark has near-black chrome and subtly purple panels. Light has pale grey chrome, near-white panels and its own control fills."
+  },
+  "G2": {
+   "result": "pass",
+   "where": "All four screenshots. Wren uses lavender as its only accent and reserves green for Ready. The traffic lights use standard macOS window-control colours."
+  },
+  "G3": {
+   "result": "pass",
+   "where": "The greeting, panel headers and body use Inter. The stats and chart total use tabular figures, and the hotkey hint uses sans-serif labels."
+  },
+  "G4": {
+   "result": "pass",
+   "where": "Words per day uses round dot stacks. Time saved uses a compact sparkline with thin bars."
+  },
+  "G5": {
+   "result": "pass",
+   "where": "The top panel contains the date, greeting, summary and hotkey hint over the purple dither. Stats row D follows, with Time saved and its sparkline leading Speed, Day streak and Busiest hour. Words per day contains its header and dots, Recent meetings sits beside or below it, and Recent dictations follows."
+  },
+  "G6": {
+   "result": "pass",
+   "where": "The greeting has a purple dither band. The logo area has no starfield and neither theme uses a photo backdrop."
+  },
+  "G7": {
+   "result": "pass",
+   "where": "The Dark / Light switch is at top right. The sidebar has navigation counts, Settings and Ready, with the macOS traffic lights inside its top strip."
+  },
+  "G8": {
+   "result": "fail",
+   "where": "At 1200×800 in both themes, the viewport slices through the second line of the first Recent dictations preview. The other visible labels are readable and there is no horizontal scrollbar."
+  }
+ },
+ "scores": {
+  "home": {
+   "C1": {
+    "score": 8.4,
+    "why": "The greeting and 9 h 42 m establish a clear order. At 1200×800, the tall chart and four meeting rows leave only the start of one dictation visible, so the two recent-activity panels carry very different weight."
+   },
+   "C2": {
+    "score": 8.7,
+    "why": "The two middle panels share edges and height. In stats row D at 1200×800, the sparkline sits much closer to the divider than to its Time saved label and weekly context, which leaves an uneven gap inside the lead stat."
+   },
+   "C3": {
+    "score": 8.6,
+    "why": "The greeting and main digits read clearly. In the Time saved figure, the muted h and m sit only 2 px from the large digits and look crowded at 960×640."
+   },
+   "C4": {
+    "score": 8.7,
+    "why": "The chrome and borders are restrained. The bright lavender patch above and behind the hotkey hint is the highest-contrast area in the dark top panel and draws the eye ahead of the greeting."
+   },
+   "C5": {
+    "score": 8,
+    "why": "Today's purple stack is obvious, but adjacent grey day stacks nearly merge at 1200×800 because their gap is close to the gap between the two dot columns that form one day."
+   },
+   "C6": {
+    "score": 8.5,
+    "why": "The light theme has clear panel edges and readable text. Its Time saved sparkline is pale enough that the purple final bar is much easier to see than the preceding bars, weakening the trend."
+   },
+   "C7": {
+    "score": 7.8,
+    "why": "The 960×640 layout stacks cleanly, but the full-width Words per day card takes about 215 px of height. Only one meeting is visible and Recent dictations starts below the fold."
+   },
+   "C8": {
+    "score": 8.8,
+    "why": "Panel headers and right-aligned links follow a shared pattern. The Claude source chip in Recent dictations uses a filled square icon, which reads heavier than the similarly sized outline icons in the Recent meetings chips."
+   }
+  }
+ },
+ "fixes": {
+  "home": [
+   {
+    "criterion": "C1",
+    "change": "Reduce vertical padding in each of the four meeting rows so the paired panels end higher and the first dictation preview fits in the default window.",
+    "where": "Recent meetings at 1200×800"
+   },
+   {
+    "criterion": "C2",
+    "change": "Move the sparkline left toward the weekly context so the figure, context and trend read as one group.",
+    "where": "Time saved in stats row D"
+   },
+   {
+    "criterion": "C3",
+    "change": "Increase the gap before h and m from 2 px to 4 px.",
+    "where": "The lead Time saved figure"
+   },
+   {
+    "criterion": "C4",
+    "change": "Lower the peak brightness of the lavender dither directly behind the hotkey hint.",
+    "where": "Upper-right corner of the dark greeting panel"
+   },
+   {
+    "criterion": "C5",
+    "change": "Increase the gap between days while keeping the two dot columns within each day close together.",
+    "where": "Words per day at 1200×800"
+   },
+   {
+    "criterion": "C6",
+    "change": "Darken the inactive sparkline bars to a medium grey in Light.",
+    "where": "Time saved sparkline in Light"
+   },
+   {
+    "criterion": "C7",
+    "change": "Use a shallower dot plot at 960×640 to bring Recent meetings higher in the viewport.",
+    "where": "Words per day at 960×640"
+   },
+   {
+    "criterion": "C8",
+    "change": "Give the app icon a smaller footprint inside the dictation chip so its visual weight matches the meeting status icons.",
+    "where": "Claude chip in the first Recent dictations row"
+   }
+  ]
+ }
+}

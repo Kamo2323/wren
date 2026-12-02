@@ -1,5 +1,180 @@
 # Wren — handoff and decision log
 
+## Hill climb finished: pass 2 stopped after round 5 (2026-12-02, evening)
+
+- **Branch:** `redesign/c2-build`, pushed to GitHub at `c0a0be0` with Maximilian's yes (2026-12-02). No PR, merge or release. The installed Wren is untouched.
+- **Done:** Home approved as finished. Pass 2 rounds 0 to 5: 8.4412, 8.7486, 9.0231, 9.0769, 9.2653, 9.1519. Round 5 is kept. After it, the
+  "In short" box was made as wide as the text (`d0cd990`). That fix wasn't scored.
+- **Decided:** see "Maximilian's decisions" at the top of `docs/design/redesign/hillclimb/MORNING.md`.
+- **Not done:** the 9.5 target, a Teams call in the real app, and the Mac half of ticket 15.
+- **Uncertain:** GPT Sol's open flags 1 and 3 in MORNING.md (how judges read the gates, very long meeting titles).
+- **Costly to rediscover:**
+  - `check-pages` fails its load-in and recording-timer checks while builders run. Run it on a quiet PC.
+  - T3 returns judge answers through `task_status`. `collect.mjs` reads them from the session transcript.
+  - Judges reverse earlier requests, and can score identical pixels 0.12 apart.
+- **Design questions:** none open. The "Hands-free" pill, the behaviour changes and the 1320 px cap all stay (Maximilian, 2026-12-02).
+- **Real-app test on Windows:** passed, both halves. Results: `docs/design/redesign/after-hillclimb/REAL-APP-TEST.md`. The Rust failure didn't come back
+  in 37 runs, and its cause is unknown. Microphone overrun warnings are older than the redesign, and 15 in a 14 second meeting is unexplained.
+- **Mac half of ticket 15:** the subagent's part is done, see the top comment in `.scratch/wren-c2-redesign/issues/15-live-check.md`. Five display
+  problems are fixed in `6f6bd69`, pushed.
+- **Maximilian's Mac dictations (2026-12-02, 22:19) went through the installed 0.1.15,** so the redesign is untested by him there.
+- **Permissions cleanup:** Maximilian ran the `tccutil` command, and his installed Mac Wren still pastes (he confirmed both, 2026-12-02).
+- **Wren Test is ready on the Mac** (`.live-test/mac-real/`, never launched by an agent). Maximilian has the steps for his dictations and a Teams call.
+- **Not pushed:** the second round of Mac fixes (top comment in ticket 15). Not looked at on a Mac yet, except the bold spacing and `y` 26.
+- **Next step:** Maximilian's result from Wren Test, then the clean-up. Then, each with his yes: push, a PR into main with PR #10 brought in, a release.
+
+## C2 build done, hill climb paused after pass 1 round 6 (2026-12-02, afternoon)
+
+- **Branch:** `redesign/c2-build`. Nothing pushed, merged or released. The installed Wren is untouched.
+- **Done:** tickets 01 to 14 and the Windows half of 15, the code review and its fixes, and hill climb pass 1
+  rounds 0 to 6. Home went from 8.1167 to 8.9458. Round 4 was reverted.
+- **Read first:** `docs/design/redesign/hillclimb/MORNING.md` (scores, open questions, what is below standard), then
+  `hillclimb/decisions.tsv` and `HILLCLIMB.md`.
+- **His rules now:** don't revert a lower round unless he says so, and builders run at high effort. Council unchanged.
+- **Not done:** pass 2, the Mac half of ticket 15, and the SPEC/DECISIONS update for where Home left the mock-up.
+- **Costly to rediscover:** `hillclimb/collect.mjs` copies judge answers from the session transcript. Pass the exact
+  average to `score.mjs`, because two decimals can flip keep and revert. Merging two branches that both append to
+  `scripts/unit-tests.mjs` can drop a closing line.
+- **Next step:** Maximilian answers the open questions and says: more pass 1 rounds, or pass 2.
+
+## Redesign: hill climb set up, not run (2026-12-02, late)
+
+- **Written.**
+  - `docs/design/redesign/SCORING.md`: 8 gates (pass or fail, from DECISIONS.md), 8 criteria scored 1 to 10,
+    and the four references with Maximilian's notes.
+  - `docs/design/redesign/HILLCLIMB.md`: the overnight rules.
+- **His correction.** The C2 mock-up does NOT outrank the references. Judges never see it. Home is judged
+  against the references and SCORING.md like every other page.
+- **Council seats.** All three answered a test task on 2026-12-02: Claude Opus 5.5, GPT 6.2 Sol and
+  Gemini 4 Neon at xhigh.
+- **My additions.** Maximilian removed all of them except one: after a revert, rounds compare with the
+  last kept round. Gone are the round caps, the plateau stop, the 06:00 cut-off, the per-round change limits,
+  Home frozen in pass 2, and "a failed gate reverts the round". The only stop rule left is every criterion
+  at 9.5.
+- **Council check.** HILLCLIMB.md was lined up with the tstack council skill:
+  - known issues on ticket 15's Windows list get fixed before the baseline
+  - models are resolved with `orchestrator_capabilities` at the start of each run
+  - the judges' brief makes the review read-only
+  - nothing in the repo is edited while a judge runs, and answers are checked as they arrive
+  - `summary.md` records findings, disagreements and the next changes
+  - a failed seat just runs without it, and an unreadable answer counts as "no score"
+  - the council review table goes in MORNING.md and the final reply
+- **Not done.** The build (tickets 01 to 15) and the hill climb itself.
+- **Next step.** Maximilian reviews SCORING.md and HILLCLIMB.md. Then start the build at ticket 01.
+
+## Redesign: 15 build tickets published (2026-12-02, night)
+
+- **Setup.** The Matt Pocock skills are set up for Wren. `CLAUDE.md` is new and has an "Agent skills" section.
+  `docs/agents/` holds the issue tracker (local markdown in `.scratch/`), the default triage labels and the
+  single-context domain docs.
+- **Tickets.** `.scratch/wren-c2-redesign/`: `spec.md` has the sources and rules, including the rules for the
+  parallel page tickets. The tickets are in `issues/01` to `issues/15`:
+  - 01 screenshot tool
+  - 02 split page styles
+  - 03 colours, fonts and themes
+  - 04 window frame
+  - 05 shared parts
+  - 06 to 12 pages (Home, Meetings, History, Dictionary, Stats, Settings, Setup), built in parallel with one
+    subagent each
+  - 13 load-in
+  - 14 Starfield setting
+  - 15 live check
+- **Ticket 04** is done after a Windows run. All Mac checks moved to ticket 15's Mac half, which waits for
+  Maximilian and doesn't gate the council hill climb. Maximilian asked for this.
+- **Not started.** No app code has changed.
+- **Next step.** Ticket 01. The frontier after it is 02 and 03, then 04 and 05, then 06 to 12 in parallel.
+
+## Redesign: design fully locked in, C2 with stats row D (2026-12-02, night)
+
+- **The pick.** Maximilian picked **stats row D, lead stat**. Everything is now locked in, and the
+  review bar's stats default is D.
+- **Docs.**
+  - SPEC §11 "Look" and "Home" are rewritten as the C2 design rules. The old Willow light-theme rule is replaced.
+  - New decision record: `docs/adr/0001-dark-first-c2-design.md`.
+  - DECISIONS.md says "Everything is locked in".
+- **The design reference** is `docs/design/redesign/directions/c2/home.html`, with these defaults: dark,
+  Inter for both fonts, A's dotted tiles, dither band on, starfield off, stats row D.
+- **Not started.** Building C2 into the app. No app source has changed on this branch.
+- **Next step.** Plan and build every main-window page in C2: Home, Meetings and the open-meeting view,
+  History, Dictionary, Stats, Settings, Setup. The popup gets the new accent, and the starfield becomes a
+  real setting. After that, run Maximilian's council hill climb on the result.
+  - The scope is DECISIONS §7. The title bar decision is §8.
+  - SPEC §11 says what the pages hold.
+  - The C2 mock-up's `home.css` has the colour values to copy into `src/styles/tokens.css`.
+
+## Redesign: C2 options locked in, four stats-row versions built (2026-12-02, evening)
+
+- **Locked in** (DECISIONS.md, "Locked in after reviewing C2"):
+  - Direction C2, dark theme.
+  - Inter for headings and body. The font question is closed.
+  - A's dotted tiles, and the dither band on.
+  - The starfield is off in the mock-up. It becomes a real Wren setting, off by default.
+- **Stats row.** Maximilian found the four stat tiles too bloated. C2 now has four stats-row versions on the review
+  bar's "Stats row" switch, or with `?stats=a|b|c|d`:
+  - **A.** Today's version.
+  - **B.** Trimmed tiles: label, number and context line only.
+  - **C.** One line, 56 px tall. Hovering a stat shows its details.
+  - **D.** Time saved as a large lead number, with the other three small beside it.
+
+  The comparison image is `directions/compare/stats-row-all.png`, and the full set of shots is in
+  `c2/shots/stats-row/`. The Tiles switch only affects stats row A.
+- **Next step.** Maximilian picks a stats-row version. Then build every main-window page in C2 and run the
+  council hill climb.
+
+## Redesign: C picked, C2 mock-up built (2026-12-02, later)
+
+- **The pick.** Maximilian picked direction C for its layout, spacing, font sizes and look. He wants three
+  things taken from A: the purple colour, the round-dot charts and the starfield. A second grilling round
+  settled the details, which are in DECISIONS.md under "Pick". C2 is in `docs/design/redesign/directions/c2/`.
+  C is unchanged.
+- **Review bar.** `shared/review-bar.js` has a C2 button and opt-in switches. A page opts in with
+  `data-review-switches`. The C2 page uses Starfield (on/off), Dither band (on/off) and Tiles (A dots or C strips).
+  URL parameters: `?starfield=off&dither=off&tiles=c`.
+- **Screenshots.** `directions/compare/c2-*.png`, plus the builder's own in `c2/shots/`.
+- **Choices the builder made.** The dot scale fits the card height. The streak uses two rows of 7 round dots,
+  because one row of 14 doesn't fit at 960. On the tallest days the hover label sits beside the dots.
+- **Open.**
+  - Tiles: A style or C style. He wants to decide this himself with the review bar switch.
+  - Whether the starfield becomes a real setting in the app.
+  - The font question is still open.
+- **Next step.** Maximilian reviews C2, possibly over more grilling rounds. Then build every main-window page in
+  C2 and run the council hill climb he asked for.
+
+## Redesign: Home mock-ups A to D built, waiting for Maximilian's pick (2026-12-02)
+
+Branch `design/home-directions`. Maximilian isn't happy with Wren's UI. We ran a grill-with-docs
+session using five references from his vault and T3 Code. Everything decided is in
+`docs/design/redesign/DECISIONS.md`. The words are in `GLOSSARY.md` (new, repo root).
+
+- **Done**
+  - Four Home page mock-ups, each a standalone HTML page in `docs/design/redesign/directions/{a,b,c,d}/home.html`.
+    Four parallel Opus 5.5 subagents built them at extra-high effort from `directions/BRIEF.md`.
+  - Every page shares `directions/shared/`: the same fake data (`data.js`), all candidate fonts (`fonts.css`),
+    and a review bar (`review-bar.js`). The bar switches direction, Mac or Windows frame, 1200×800 or 960×640,
+    heading and body font, and replays the load-in. URL parameters `?noanim=1&bar=0&theme=light&os=windows&size=960`
+    are there for screenshots.
+  - Comparison screenshots and the script that made them are in `directions/compare/` (`node docs/design/redesign/directions/compare/screenshot-all.mjs`).
+  - All 8 pages (4 directions × 2 themes) render with no console errors.
+  - Reference images are in `docs/design/redesign/references/`. That folder is git-ignored because the images are
+    third-party.
+- **Directions**
+  - **A, Main.** Inter, lavender, Quarra-style dense grid.
+  - **B, Quiet.** Geist Serif with Geist, lavender, mostly empty black, one huge number.
+  - **C, Dither.** Instrument Sans, lime, a Nightshift-style dithered band. The logo is recoloured lime.
+  - **D, Warm frame.** Hedvig Letters Serif with Sans, orange, warm charcoal, page inset in a rounded frame.
+    The logo is recoloured orange.
+- **Not done (on purpose)**
+  - No self-scoring loop. Maximilian said to pick a direction first, then build it out fully, then run a
+    council hill climb on it.
+  - The app source is untouched. SPEC §11 is not rewritten yet. That happens after the pick.
+- **Open**
+  - The font. He disliked Fulcrum's large-text font, which may be close to Inter. The review bar lets him try
+    any font on any direction.
+  - The logo colour in C and D.
+- **Next step.** Maximilian picks a direction, possibly mixing parts from several. Then build out every
+  main-window page in that direction (scope in DECISIONS §7), rewrite SPEC §11, and write a decision record
+  for the switch from Willow's light theme to dark.
+
 ## Released: v0.1.14 (2026-11-26, afternoon)
 
 Maximilian approved PR #9 ("merge it and release the update"). PR #9 (`plan/mac-claude-key-file`) merged into

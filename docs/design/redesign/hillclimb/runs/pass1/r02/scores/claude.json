@@ -1,0 +1,131 @@
+{
+ "gates": {
+  "G1": {
+   "result": "pass",
+   "where": "All four shots. Dark is bg #08070a with panels #0e0d11, near-black with a slight purple tint. Light has its own lilac-grey ground, near-white panels, soft edges and a deeper accent."
+  },
+  "G2": {
+   "result": "pass",
+   "where": "Dither band, logo tile, Home icon, chip sparkles, today's dots and the last sparkline bar are all purple. Green appears only on the Ready dot. The Claude chip icon is grey. The traffic lights are macOS controls. The faint warm and blue edges on small text are subpixel antialiasing, not a colour in the design."
+  },
+  "G3": {
+   "result": "pass",
+   "where": "Greeting, stats row, panel heads, rows and keycaps are all Inter. There is no serif and there are no monospace caps labels."
+  },
+  "G4": {
+   "result": "pass",
+   "where": "Words per day is a round-dot chart in all four shots. Time saved uses the thin bar sparkline that DECISIONS.md locked in."
+  },
+  "G5": {
+   "result": "pass",
+   "where": "At 1200x800: top panel with date, greeting, summary and hotkey hint on the band, then stats row D, Words per day with header and dots only, Recent meetings, Recent dictations. At 960x640 the visible part keeps the same order. Recent dictations is below the fold there, and src/pages/Home.tsx and home.css stack it last."
+  },
+  "G6": {
+   "result": "pass",
+   "where": "The dither band in the top panel is the only decoration. There is no starfield behind the logo and no photo."
+  },
+  "G7": {
+   "result": "pass",
+   "where": "Dark / Light switch at top right, nav counts 4, 12 and 38, Settings and Ready at the bottom of the sidebar, traffic lights inside the sidebar at top left, in all four shots."
+  },
+  "G8": {
+   "result": "pass",
+   "where": "No clipped or overlapping text and no horizontal scrollbar in any shot. The lower panels run past the window edge because the page scrolls. The quietest text, such as 'Last 30 days' and '2h 18m this week', is readable in both themes."
+  }
+ },
+ "scores": {
+  "home": {
+   "C1": {
+    "score": 8.6,
+    "why": "The greeting and 9h 42m lead clearly. Recent meetings at 1200x800 is the busy spot: each of the four rows carries a title, avatars, date, duration and a filled chip, and 'Enhanced notes ready' repeats three times, so the right column competes with the chart. The 23,820 total is also small for the only number in a 538 px wide card."
+   },
+   "C2": {
+    "score": 8.4,
+    "why": "Left edges line up well: the date, greeting, 9h 42m, panel titles and dots all start at x=264 or 265. At 1200x800 the Words per day card has about 57 px of empty space between the header (ends y=318) and the top row of dots (y=374), against about 25 px at 960x640. The dots end 20 px above the panel bottom, while the last meeting chip ends about 16 px above it. In the stats row, the space after Speed, Day streak and Busiest hour differs because the last column is pushed to the right edge."
+   },
+   "C3": {
+    "score": 8.6,
+    "why": "The size scale is clear and the numerals read well. Most secondary text sits close together at about 12 to 13 px: 'Last 30 days', 'Click one to copy it', '2h 18m this week', the meeting meta lines and the 'Today' label. Speed, Day streak and Busiest hour values are only slightly larger than their labels. The 'h' and 'm' units sit in wide gaps, so 9 h 42 m reads as four pieces."
+   },
+   "C4": {
+    "score": 8.8,
+    "why": "The dark theme is restrained, with thin borders and consistent radii. At 1200x800 the dither band's brightest area sits at the top centre-right, close to the hotkey pill, and the pill's near-opaque black shape cuts a hard hole in the band. The filled grey chips in Recent meetings add four more shapes to a panel that already has hairlines and ringed avatars."
+   },
+   "C5": {
+    "score": 8,
+    "why": "Today stands out in the accent and the dots are round. At 1200x800 the dots are 5 px with a 2 px gap sideways and a 5 px gap vertically, so each pair reads as a short horizontal dash and the stacks look like ladders. At 960x640 the dots are 7 px with 2 px gaps both ways, so the same chart has a different texture. Unlit dots in dark are about #18161d on #0e0d11, so the grid that shows the scale almost disappears. The sparkline's shortest bars are 1 to 2 px specks."
+   },
+   "C6": {
+    "score": 8.5,
+    "why": "Light is a finished theme with the same hierarchy and a correct deeper accent. Panel edges are weak: the border measures about #e9e7ec on a #edecf1 ground, so panels are separated only by their fill and lack Fulcrum's crisp outline. Lit dots are a mid grey-mauve that looks soft beside the black type, and the lower part of the dither band fades to a pale wash behind the end of the summary line."
+   },
+   "C7": {
+    "score": 8.6,
+    "why": "The panels stack sensibly and nothing is lost. At 960x640 the stats row is tight: the 9h 42m figure, its label, the sparkline and the divider sit within about 330 px, while the three small stats have wide gaps. The fold cuts Recent meetings just after the second title, so a row is left half visible. The Words per day plot is only about 108 px tall, so differences between mid-height days flatten."
+   },
+   "C8": {
+    "score": 8.7,
+    "why": "Panel heads, links and chips follow one pattern. Meeting rows put the title first and the meta line second, while dictation rows put the chip and meta first and the text second. The meeting chip moves from the right edge at 1200x800 to beside the duration at 960x640. Header notes serve two jobs: 'Last 30 days' is a range and 'Click one to copy it' is an instruction."
+   }
+  }
+ },
+ "fixes": {
+  "home": [
+   {
+    "criterion": "C5",
+    "change": "Make the dot pitch equal both ways at 1200x800. Use a 5 px dot with a 3 px gap sideways and vertically, and add rows to fill the height, so stacks read as columns of dots and not as ladders of dashes.",
+    "where": "Words per day plot, 1200x800, both themes (src/lib/dots.ts dotLayout)"
+   },
+   {
+    "criterion": "C2",
+    "change": "Let the dot grid fill the plot so the gap between the header and the first row of dots is about 24 px, the same as at 960x640.",
+    "where": "Words per day card, 1200x800, the empty strip from y=318 to y=374"
+   },
+   {
+    "criterion": "C5",
+    "change": "Raise the unlit dots in dark from 5% to about 8% lavender so the full grid height is visible as the scale. Keep today's unlit track slightly stronger than the rest.",
+    "where": "Words per day plot, dark theme, --dot-off in src/styles/tokens.css"
+   },
+   {
+    "criterion": "C1",
+    "change": "Drop the filled background on the meeting status chips and show a small icon with muted text, so the meeting titles lead and the repeated 'Enhanced notes ready' recedes.",
+    "where": "Recent meetings rows, all four shots"
+   },
+   {
+    "criterion": "C6",
+    "change": "Strengthen the light panel border to about 14% of the dark ink colour and keep the shadow soft, so panels have a crisp Fulcrum-style outline against the lilac-grey ground.",
+    "where": "All panels, light theme, --edge in src/styles/tokens.css"
+   },
+   {
+    "criterion": "C3",
+    "change": "Increase the Speed, Day streak and Busiest hour values to about 20 px and keep their labels at the current size, so the values read at a glance while staying well below 9h 42m.",
+    "where": "Stats row D, right side, both sizes"
+   },
+   {
+    "criterion": "C3",
+    "change": "Tighten the space before 'h' and 'm' to about 2 px and keep a wider space between the hours and the minutes, so the figure reads as one value.",
+    "where": "Time saved figure in stats row D, both sizes"
+   },
+   {
+    "criterion": "C4",
+    "change": "Move the brightest part of the dither band further left of the hotkey pill and let it fade before it reaches the pill, so the pill sits on quiet dither and no longer cuts into the glow.",
+    "where": "Top panel, upper right, both themes (HOME_GLOW in src/lib/dither.ts)"
+   },
+   {
+    "criterion": "C2",
+    "change": "Match the bottom inset of the two side-by-side cards, so the last row of dots and the last meeting chip both end 20 px above the panel edge.",
+    "where": "Words per day and Recent meetings, 1200x800, y=588 to y=608"
+   },
+   {
+    "criterion": "C7",
+    "change": "Give the Time saved group more width and reduce the spread of the three small stats, so the gaps on both sides of the divider match.",
+    "where": "Stats row D, 960x640"
+   },
+   {
+    "criterion": "C8",
+    "change": "Give meeting rows and dictation rows the same reading order, for example the main text first and the meta line with its chip second.",
+    "where": "Recent meetings and Recent dictations, 1200x800"
+   }
+  ]
+ }
+}

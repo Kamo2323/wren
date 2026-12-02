@@ -1,0 +1,257 @@
+{
+  "layout": "macos",
+  "clock": "2026-12-02T09:30:00.000Z",
+  "timezone": "Europe/London",
+  "data": "?mock=c2 (src/lib/mockC2.ts, from docs/design/redesign/directions/shared/data.js)",
+  "scale": 1,
+  "commit": "d3ac040",
+  "shots": [
+    {
+      "page": "home",
+      "theme": "dark",
+      "size": "1200x800",
+      "file": "home-dark-1200x800.png"
+    },
+    {
+      "page": "home",
+      "theme": "dark",
+      "size": "960x640",
+      "file": "home-dark-960x640.png"
+    },
+    {
+      "page": "home",
+      "theme": "light",
+      "size": "1200x800",
+      "file": "home-light-1200x800.png"
+    },
+    {
+      "page": "home",
+      "theme": "light",
+      "size": "960x640",
+      "file": "home-light-960x640.png"
+    },
+    {
+      "page": "meetings",
+      "theme": "dark",
+      "size": "1200x800",
+      "file": "meetings-dark-1200x800.png"
+    },
+    {
+      "page": "meetings",
+      "theme": "dark",
+      "size": "960x640",
+      "file": "meetings-dark-960x640.png"
+    },
+    {
+      "page": "meetings",
+      "theme": "light",
+      "size": "1200x800",
+      "file": "meetings-light-1200x800.png"
+    },
+    {
+      "page": "meetings",
+      "theme": "light",
+      "size": "960x640",
+      "file": "meetings-light-960x640.png"
+    },
+    {
+      "page": "meeting-notes",
+      "theme": "dark",
+      "size": "1200x800",
+      "file": "meeting-notes-dark-1200x800.png"
+    },
+    {
+      "page": "meeting-notes",
+      "theme": "dark",
+      "size": "960x640",
+      "file": "meeting-notes-dark-960x640.png"
+    },
+    {
+      "page": "meeting-notes",
+      "theme": "light",
+      "size": "1200x800",
+      "file": "meeting-notes-light-1200x800.png"
+    },
+    {
+      "page": "meeting-notes",
+      "theme": "light",
+      "size": "960x640",
+      "file": "meeting-notes-light-960x640.png"
+    },
+    {
+      "page": "meeting-transcript",
+      "theme": "dark",
+      "size": "1200x800",
+      "file": "meeting-transcript-dark-1200x800.png"
+    },
+    {
+      "page": "meeting-transcript",
+      "theme": "dark",
+      "size": "960x640",
+      "file": "meeting-transcript-dark-960x640.png"
+    },
+    {
+      "page": "meeting-transcript",
+      "theme": "light",
+      "size": "1200x800",
+      "file": "meeting-transcript-light-1200x800.png"
+    },
+    {
+      "page": "meeting-transcript",
+      "theme": "light",
+      "size": "960x640",
+      "file": "meeting-transcript-light-960x640.png"
+    },
+    {
+      "page": "meeting-enhanced",
+      "theme": "dark",
+      "size": "1200x800",
+      "file": "meeting-enhanced-dark-1200x800.png"
+    },
+    {
+      "page": "meeting-enhanced",
+      "theme": "dark",
+      "size": "960x640",
+      "file": "meeting-enhanced-dark-960x640.png"
+    },
+    {
+      "page": "meeting-enhanced",
+      "theme": "light",
+      "size": "1200x800",
+      "file": "meeting-enhanced-light-1200x800.png"
+    },
+    {
+      "page": "meeting-enhanced",
+      "theme": "light",
+      "size": "960x640",
+      "file": "meeting-enhanced-light-960x640.png"
+    },
+    {
+      "page": "history",
+      "theme": "dark",
+      "size": "1200x800",
+      "file": "history-dark-1200x800.png"
+    },
+    {
+      "page": "history",
+      "theme": "dark",
+      "size": "960x640",
+      "file": "history-dark-960x640.png"
+    },
+    {
+      "page": "history",
+      "theme": "light",
+      "size": "1200x800",
+      "file": "history-light-1200x800.png"
+    },
+    {
+      "page": "history",
+      "theme": "light",
+      "size": "960x640",
+      "file": "history-light-960x640.png"
+    },
+    {
+      "page": "dictionary",
+      "theme": "dark",
+      "size": "1200x800",
+      "file": "dictionary-dark-1200x800.png"
+    },
+    {
+      "page": "dictionary",
+      "theme": "dark",
+      "size": "960x640",
+      "file": "dictionary-dark-960x640.png"
+    },
+    {
+      "page": "dictionary",
+      "theme": "light",
+      "size": "1200x800",
+      "file": "dictionary-light-1200x800.png"
+    },
+    {
+      "page": "dictionary",
+      "theme": "light",
+      "size": "960x640",
+      "file": "dictionary-light-960x640.png"
+    },
+    {
+      "page": "stats",
+      "theme": "dark",
+      "size": "1200x800",
+      "file": "stats-dark-1200x800.png"
+    },
+    {
+      "page": "stats",
+      "theme": "dark",
+      "size": "960x640",
+      "file": "stats-dark-960x640.png"
+    },
+    {
+      "page": "stats",
+      "theme": "light",
+      "size": "1200x800",
+      "file": "stats-light-1200x800.png"
+    },
+    {
+      "page": "stats",
+      "theme": "light",
+      "size": "960x640",
+      "file": "stats-light-960x640.png"
+    },
+    {
+      "page": "settings",
+      "theme": "dark",
+      "size": "1200x800",
+      "file": "settings-dark-1200x800.png"
+    },
+    {
+      "page": "settings",
+      "theme": "dark",
+      "size": "960x640",
+      "file": "settings-dark-960x640.png"
+    },
+    {
+      "page": "settings",
+      "theme": "light",
+      "size": "1200x800",
+      "file": "settings-light-1200x800.png"
+    },
+    {
+      "page": "settings",
+      "theme": "light",
+      "size": "960x640",
+      "file": "settings-light-960x640.png"
+    },
+    {
+      "page": "setup",
+      "theme": "dark",
+      "size": "1200x800",
+      "file": "setup-dark-1200x800.png"
+    },
+    {
+      "page": "setup",
+      "theme": "dark",
+      "size": "960x640",
+      "file": "setup-dark-960x640.png"
+    },
+    {
+      "page": "setup",
+      "theme": "light",
+      "size": "1200x800",
+      "file": "setup-light-1200x800.png"
+    },
+    {
+      "page": "setup",
+      "theme": "light",
+      "size": "960x640",
+      "file": "setup-light-960x640.png"
+    }
+  ],
+  "sheets": [
+    "contact-sheet.png",
+    "sheet-dark.png",
+    "sheet-light.png",
+    "sheet-1200.png",
+    "sheet-960.png"
+  ]
+}

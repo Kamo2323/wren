@@ -1,6 +1,8 @@
-// Settings: quick section index, Appearance (Dark / Light / System), Microphone + live VU test,
-// Dictation, Learning watcher, AI clean-up, Speech engine, History, Other dictation apps, Updates.
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+// Settings in C2 (ticket 11): a page header, a section index (sticky beside the panels at full width, two
+// compact rows above them in the 960 window) and one panel per section: Appearance (Dark / Light / System, and the
+// Starfield switch from ticket 14), Microphone + live level test, Dictation, Learning, AI clean-up, Meeting
+// notes, Speech engine, History, Other dictation apps, Updates, then the app version.
+import { useCallback, useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import type { EngineStatus, Settings as SettingsData, UpdateStatus, WatcherStatus } from "../lib/types";
 import { toSettingsTheme, type ThemeChoice } from "../lib/theme";
 import {
@@ -25,38 +27,18 @@ import {
 } from "../lib/meetings";
 import { formatBytes, formatNumber, joinNames, retentionLabel, whenLabel } from "../lib/format";
 import { spendLine, type ClaudeSpend } from "../lib/meetingText";
+import { currentSection, engineSpecs } from "../lib/settingsPage";
 import { useConstants } from "../lib/useConstants";
 import { useMicLevel } from "../lib/useMicLevel";
 import { LoadError } from "../components/Empty";
 import { engineWords } from "../components/Sidebar";
 import { Toggle } from "../components/Toggle";
 import { Button } from "../components/Button";
+import { Chip } from "../components/Chip";
+import { PageHeader } from "../components/PageHeader";
 import { useToast } from "../components/Toast";
 import { FIX_PERMISSIONS_HINT, FixPermissionsButton } from "../components/FixPermissions";
-import {
-  Check,
-  CircleAlert,
-  Cpu,
-  Download,
-  Eye,
-  History,
-  Info,
-  Keyboard,
-  Mic,
-  Monitor,
-  Moon,
-  RotateCw,
-  Wrench,
-  ShieldCheck,
-  Sun,
-  Trash2,
-  TriangleAlert,
-  Users,
-  WandSparkles,
-  WrenTile,
-} from "../components/Icon";
-
-type Tone = "violet" | "teal" | "amber";
+import { Check, CircleAlert, Download, Info, Mic, Monitor, Moon, RotateCw, Sun, Trash2, TriangleAlert, Wrench, WrenTile } from "../components/Icon";
 
 const SECTIONS: Array<{ id: string; label: string }> = [
   { id: "appearance", label: "Appearance" },
@@ -70,15 +52,18 @@ const SECTIONS: Array<{ id: string; label: string }> = [
   { id: "updates", label: "Updates" },
 ];
 
+/** Where the index's "you are here" line sits, in px below the top of the page area. */
+const READING_LINE = 96;
+/** Keys that scroll the page by hand, which hands the index back to the scroll position. */
+const SCROLL_KEYS = new Set(["ArrowUp", "ArrowDown", "PageUp", "PageDown", "Home", "End", " "]);
+
 // ---------------------------------------------------------------- layout pieces
 
-function Group({ id, title, icon, tone, children }: { id: string; title: string; icon: ReactNode; tone: Tone; children: ReactNode }) {
+/** One section: a C2 panel whose heading is the section's jump target (`#set-<id>`). */
+function Group({ id, title, children }: { id: string; title: string; children: ReactNode }) {
   return (
-    <section className="setgroup" data-tone={tone} aria-labelledby={`set-${id}`}>
-      <h2 className="setgroup__title" id={`set-${id}`} tabIndex={-1}>
-        <span className="tinted-icon" aria-hidden="true">
-          {icon}
-        </span>
+    <section className="panel setgroup" aria-labelledby={`set-${id}`}>
+      <h2 className="panel__title setgroup__title" id={`set-${id}`} tabIndex={-1}>
         {title}
       </h2>
       <div className="setcard">{children}</div>
@@ -92,14 +77,15 @@ function SetRow({
   control,
   children,
   htmlFor,
-  dot,
+  lead,
 }: {
   title: string;
   desc?: ReactNode;
   control?: ReactNode;
   children?: ReactNode;
   htmlFor?: string;
-  dot?: string;
+  /** A status dot before the title. */
+  lead?: ReactNode;
 }) {
   return (
     <div className="setrow">
@@ -111,7 +97,7 @@ function SetRow({
             </label>
           ) : (
             <div className="setrow__title">
-              {dot && <span className={`dot dot--${dot}`} aria-hidden="true" />}
+              {lead}
               {title}
             </div>
           )}
@@ -124,14 +110,144 @@ function SetRow({
   );
 }
 
+/** A line of status under a row: quiet for good news and facts, a soft box for problems. */
 function Status({ tone, children }: { tone: "ok" | "warn" | "bad" | "info"; children: ReactNode }) {
   const icon =
-    tone === "ok" ? <Check size={14} strokeWidth={2.5} /> : tone === "info" ? <Info size={14} strokeWidth={2.1} /> : <CircleAlert size={14} strokeWidth={2.1} />;
+    tone === "ok" ? <Check size={14} strokeWidth={2.2} /> : tone === "info" ? <Info size={14} strokeWidth={1.8} /> : <CircleAlert size={14} strokeWidth={1.8} />;
   return (
     <div className={`status status--${tone}`}>
-      <span className="status__icon">{icon}</span>
+      <span className="status__icon" aria-hidden="true">
+        {icon}
+      </span>
       <span>{children}</span>
     </div>
+  );
+}
+
+/** A small dot before a row title. Lavender for good news, amber and red for problems. */
+function Dot({ tone }: { tone: string }) {
+  return <span className={`dot dot--${tone}`} aria-hidden="true" />;
+}
+
+/** Two or three choices in the pill track the theme switch and tabs use. Buttons with aria-pressed, not
+ *  tabs: picking one changes a setting, it doesn't show a panel. */
+function Choice<T extends string>({
+  label,
+  value,
+  options,
+  onChange,
+  attr,
+}: {
+  label: string;
+  value: T;
+  options: Array<{ id: T; label: string; icon?: ReactNode }>;
+  onChange: (id: T) => void;
+  /** Name of the data attribute each button carries with its id (kept for the page checks). */
+  attr: "data-theme-opt" | "data-style-opt";
+}) {
+  return (
+    <div className={`tabs choice ${options.length > 2 ? "choice--wide" : ""}`} role="group" aria-label={label}>
+      {options.map((o) => (
+        <button
+          key={o.id}
+          type="button"
+          className={`tabs__tab ${value === o.id ? "is-active" : ""}`}
+          aria-pressed={value === o.id}
+          onClick={() => onChange(o.id)}
+          {...{ [attr]: o.id }}
+        >
+          {o.icon && <span className="tabs__icon">{o.icon}</span>}
+          {o.label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------- section index
+
+/** The section being read, for the index. A section picked in the index stays marked until the page is
+ *  scrolled by hand (wheel, touch, scroll keys or the scroll bar). */
+function useCurrentSection(rootRef: RefObject<HTMLElement | null>, ready: boolean) {
+  const [current, setCurrent] = useState<string>(SECTIONS[0].id);
+  const picked = useRef<string | null>(null);
+  const measureRef = useRef<() => void>(() => {});
+
+  useEffect(() => {
+    const scroller = rootRef.current?.closest<HTMLElement>(".main-scroll");
+    if (!ready || !scroller) return;
+    let frame = 0;
+    const measure = () => {
+      frame = 0;
+      const top = scroller.getBoundingClientRect().top;
+      const sections = SECTIONS.map((s) => ({
+        id: s.id,
+        top: (document.getElementById(`set-${s.id}`)?.closest("section")?.getBoundingClientRect().top ?? Infinity) - top,
+      }));
+      // Scrolled to the bottom; a page that fits without scrolling is read from the top.
+      const atEnd = scroller.scrollTop > 0 && scroller.scrollTop >= scroller.scrollHeight - scroller.clientHeight - 2;
+      setCurrent(currentSection(sections, { line: READING_LINE, atEnd, picked: picked.current }) ?? SECTIONS[0].id);
+    };
+    const schedule = () => {
+      if (!frame) frame = requestAnimationFrame(measure);
+    };
+    const release = () => {
+      if (!picked.current) return;
+      picked.current = null;
+      schedule();
+    };
+    const onKey = (e: KeyboardEvent) => SCROLL_KEYS.has(e.key) && release();
+    const onDown = (e: MouseEvent) => e.target === scroller && release(); // the scroll bar
+    measureRef.current = schedule;
+    scroller.addEventListener("scroll", schedule, { passive: true });
+    scroller.addEventListener("wheel", release, { passive: true });
+    scroller.addEventListener("touchmove", release, { passive: true });
+    scroller.addEventListener("keydown", onKey);
+    scroller.addEventListener("mousedown", onDown);
+    window.addEventListener("resize", schedule);
+    schedule();
+    return () => {
+      cancelAnimationFrame(frame);
+      scroller.removeEventListener("scroll", schedule);
+      scroller.removeEventListener("wheel", release);
+      scroller.removeEventListener("touchmove", release);
+      scroller.removeEventListener("keydown", onKey);
+      scroller.removeEventListener("mousedown", onDown);
+      window.removeEventListener("resize", schedule);
+    };
+  }, [rootRef, ready]);
+
+  const pick = useCallback((id: string) => {
+    picked.current = SECTIONS.some((s) => s.id === id) ? id : null;
+    measureRef.current();
+  }, []);
+
+  return { current, pick };
+}
+
+/** The index's two rows in a narrow window, five sections and four. At full width they read as one column. */
+const INDEX_ROWS = [SECTIONS.slice(0, 5), SECTIONS.slice(5)];
+
+/** The section index: a column beside the panels, or two rows above them in a narrow window. */
+function SectionIndex({ current, onPick }: { current: string; onPick: (id: string) => void }) {
+  return (
+    <nav className="settings-index" aria-label="Settings sections">
+      {INDEX_ROWS.map((row) => (
+        <div key={row[0].id} className="settings-index__row">
+          {row.map((s) => (
+            <button
+              key={s.id}
+              type="button"
+              className={`settings-index__item ${current === s.id ? "is-current" : ""}`}
+              aria-current={current === s.id ? "location" : undefined}
+              onClick={() => onPick(s.id)}
+            >
+              {s.label}
+            </button>
+          ))}
+        </div>
+      ))}
+    </nav>
   );
 }
 
@@ -141,50 +257,39 @@ function AppearanceSection({
   choice,
   onSelect,
   isMac,
+  starfield,
+  onStarfield,
 }: {
   choice: ThemeChoice;
   onSelect: (next: ThemeChoice) => void;
   isMac: boolean;
+  starfield: boolean;
+  onStarfield: (on: boolean) => void;
 }) {
+  const icon = { size: 14, strokeWidth: 1.5, "aria-hidden": true } as const;
   return (
-    <Group id="appearance" title="Appearance" icon={<Sun size={15} strokeWidth={2} />} tone="amber">
+    <Group id="appearance" title="Appearance">
       <SetRow
         title="Colour theme"
         desc={`Choose Dark, Light, or follow your ${isMac ? "macOS" : "Windows"} theme automatically.`}
         control={
-          <div className="segments theme-switch" role="group" aria-label="Colour theme">
-            <button
-              type="button"
-              className="segments__btn"
-              data-theme-opt="dark"
-              aria-pressed={choice === "dark"}
-              onClick={() => onSelect("dark")}
-            >
-              <Moon size={13} strokeWidth={2} aria-hidden="true" />
-              Dark
-            </button>
-            <button
-              type="button"
-              className="segments__btn"
-              data-theme-opt="light"
-              aria-pressed={choice === "light"}
-              onClick={() => onSelect("light")}
-            >
-              <Sun size={13} strokeWidth={2} aria-hidden="true" />
-              Light
-            </button>
-            <button
-              type="button"
-              className="segments__btn"
-              data-theme-opt="system"
-              aria-pressed={choice === "system"}
-              onClick={() => onSelect("system")}
-            >
-              <Monitor size={13} strokeWidth={2} aria-hidden="true" />
-              System
-            </button>
-          </div>
+          <Choice<ThemeChoice>
+            label="Colour theme"
+            value={choice}
+            attr="data-theme-opt"
+            onChange={onSelect}
+            options={[
+              { id: "dark", label: "Dark", icon: <Moon {...icon} /> },
+              { id: "light", label: "Light", icon: <Sun {...icon} /> },
+              { id: "system", label: "System", icon: <Monitor {...icon} /> },
+            ]}
+          />
         }
+      />
+      <SetRow
+        title="Starfield"
+        desc="A small patch of stars behind the Wren logo, at the top of the sidebar."
+        control={<Toggle checked={starfield} onChange={onStarfield} label="Starfield" />}
       />
     </Group>
   );
@@ -192,7 +297,7 @@ function AppearanceSection({
 
 // ---------------------------------------------------------------- microphone
 
-const METER_SEGMENTS = 28;
+const METER_DOTS = 28;
 const TEST_MS = 15_000;
 
 function MicSection({
@@ -234,10 +339,10 @@ function MicSection({
 
   const list = devices ?? [];
   const missing = settings.micDevice != null && devices != null && !list.includes(settings.micDevice);
-  const lit = mic.state === "on" ? Math.round(mic.level * METER_SEGMENTS) : 0;
+  const lit = mic.state === "on" ? Math.round(mic.level * METER_DOTS) : 0;
 
   return (
-    <Group id="mic" title="Microphone" icon={<Mic size={15} strokeWidth={2} />} tone="teal">
+    <Group id="mic" title="Microphone">
       <SetRow
         title="Which microphone"
         htmlFor="mic-select"
@@ -255,28 +360,53 @@ function MicSection({
         }
       >
         <div className="mictest">
-          <Button size="sm" variant={testing ? "primary" : "secondary"} icon={<Mic size={14} strokeWidth={2.2} />} onClick={() => setTesting((t) => !t)} aria-pressed={testing}>
+          <Button
+            size="sm"
+            variant={testing ? "primary" : "secondary"}
+            icon={<Mic size={14} strokeWidth={1.8} />}
+            onClick={() => setTesting((t) => !t)}
+            aria-pressed={testing}
+          >
             {testing ? "Stop test" : "Test microphone"}
           </Button>
-          <div className={`meter ${testing ? "is-on" : ""}`} role="meter" aria-label="Microphone level" aria-valuemin={0} aria-valuemax={100} aria-valuenow={mic.state === "on" ? Math.round(mic.level * 100) : 0}>
-            {Array.from({ length: METER_SEGMENTS }, (_, i) => (
-              <span key={i} className={`meter__seg ${i < lit ? "is-lit" : ""} ${i >= METER_SEGMENTS - 4 ? "is-hot" : ""}`} />
-            ))}
+          <div className="mictest__scale">
+            <span className="mictest__end" aria-hidden="true">
+              Quiet
+            </span>
+            <div
+              className="mictest__meter"
+              role="meter"
+              aria-label="Microphone level"
+              aria-valuemin={0}
+              aria-valuemax={100}
+              aria-valuenow={mic.state === "on" ? Math.round(mic.level * 100) : 0}
+            >
+              {Array.from({ length: METER_DOTS }, (_, i) => (
+                <span key={i} className={`mictest__dot ${i < lit ? "is-lit" : ""} ${i >= METER_DOTS - 4 ? "is-hot" : ""}`} />
+              ))}
+            </div>
+            <span className="mictest__end" aria-hidden="true">
+              Loud
+            </span>
           </div>
           <span className="mictest__note">
-            {mic.state === "error" ? (
-              <span className="is-bad">{mic.message}</span>
-            ) : mic.state === "on" && mic.fellBack ? (
-              <span className="is-bad">
-                Couldn't open “{settings.micDevice}”. Testing “{mic.device ?? `the ${osName} default`}” instead.
-              </span>
-            ) : mic.state === "on" ? (
-              <>
-                Listening to <strong className="mictest__device">{mic.device ?? `the ${osName} default`}</strong>. Say something; the bar should move.
-              </>
-            ) : (
-              "Check Wren can hear you."
-            )}
+            <span>
+              {mic.state === "error" ? (
+                <span className="is-bad">{mic.message}</span>
+              ) : mic.state === "on" && mic.fellBack ? (
+                <span className="is-bad">
+                  Couldn't open “{settings.micDevice}”. Testing “{mic.device ?? `the ${osName} default`}” instead.
+                </span>
+              ) : mic.state === "on" ? (
+                <>
+                  Listening to <strong className="mictest__device">{mic.device ?? `the ${osName} default`}</strong>. Say something; the dots should fill.
+                </>
+              ) : testing ? (
+                "Opening the microphone…"
+              ) : (
+                "Ready to test how loud you are."
+              )}
+            </span>
           </span>
         </div>
       </SetRow>
@@ -297,6 +427,7 @@ const WPM_MAX = 200;
 function TypingSpeed({ value, fallback, onSave }: { value: number; fallback: number; onSave: (wpm: number) => Promise<void> }) {
   const [text, setText] = useState(String(value));
   const [rejected, setRejected] = useState(false);
+  const inputRef = useRef<HTMLInputElement>(null);
   useEffect(() => setText(String(value)), [value]);
 
   function commit() {
@@ -317,8 +448,22 @@ function TypingSpeed({ value, fallback, onSave }: { value: number; fallback: num
           Use {WPM_MIN} to {WPM_MAX}
         </span>
       )}
-      <div className={`wpm__box ${rejected ? "is-invalid" : ""}`}>
+      {value !== fallback && (
+        <button type="button" className="bare" onClick={() => void onSave(fallback)}>
+          Reset to {fallback}
+        </button>
+      )}
+      <div
+        className={`wpm__box ${rejected ? "is-invalid" : ""}`}
+        // The whole pill is the target: a press on the unit or the padding goes to the number too.
+        onMouseDown={(e) => {
+          if (e.target === inputRef.current) return;
+          e.preventDefault();
+          inputRef.current?.focus();
+        }}
+      >
         <input
+          ref={inputRef}
           id="typing-wpm"
           className="wpm__input num"
           inputMode="numeric"
@@ -341,11 +486,6 @@ function TypingSpeed({ value, fallback, onSave }: { value: number; fallback: num
         />
         <span className="wpm__unit">wpm</span>
       </div>
-      {value !== fallback && (
-        <button type="button" className="linkbtn" onClick={() => void onSave(fallback)}>
-          Reset to {fallback}
-        </button>
-      )}
     </div>
   );
 }
@@ -369,7 +509,7 @@ function WatcherSection({ settings, update }: { settings: SettingsData; update: 
   const on = settings.watcherEnabled ?? status?.enabled ?? false;
 
   return (
-    <Group id="learning" title="Learning" icon={<Eye size={15} strokeWidth={2} />} tone="teal">
+    <Group id="learning" title="Learning">
       <SetRow
         title="Learn from my corrections"
         desc="After Wren pastes, it reads the text box for a little while. If you change a word it got wrong, Wren learns it. It never reads terminals."
@@ -386,7 +526,7 @@ function WatcherSection({ settings, update }: { settings: SettingsData; update: 
           {automatic ? (
             <span className="setrow__aside">Wren chose this from the check</span>
           ) : (
-            <button type="button" className="linkbtn" onClick={() => void update({ watcherEnabled: null })}>
+            <button type="button" className="bare" onClick={() => void update({ watcherEnabled: null })}>
               Go back to automatic
             </button>
           )}
@@ -454,7 +594,7 @@ function MeetingNotesSection({
 
   const model = settings.claudeModel === "claude-sonnet-5-5" ? "claude-sonnet-5-5" : "claude-opus-5-5";
   return (
-    <Group id="meetings" title="Meeting notes" icon={<Users size={15} strokeWidth={2} />} tone="teal">
+    <Group id="meetings" title="Meeting notes">
       <SetRow
         title="Your name"
         desc="Used to greet you on Home, shown on your own lines in meeting transcripts and used in the notes. Left empty, your lines say “Me”."
@@ -462,7 +602,7 @@ function MeetingNotesSection({
         control={
           <input
             id="meeting-name"
-            className="input"
+            className="input setrow__field"
             value={name}
             maxLength={60}
             placeholder="Me"
@@ -490,9 +630,11 @@ function MeetingNotesSection({
           {keySaved ? (
             <div className="key-row">
               <span className="key-saved">
-                <Status tone="ok">Key saved</Status>
+                <Chip tone="accent" icon={<Check size={13} strokeWidth={2.2} aria-hidden="true" />}>
+                  Key saved
+                </Chip>
               </span>
-              <Button size="sm" variant="ghost" icon={<Trash2 size={13} strokeWidth={2.2} />} onClick={() => void forgetKey()}>
+              <Button size="sm" variant="quiet" icon={<Trash2 size={14} strokeWidth={1.8} />} onClick={() => void forgetKey()}>
                 Forget key
               </Button>
             </div>
@@ -534,19 +676,12 @@ function MeetingNotesSection({
           </select>
         }
       />
-      <SetRow
-        title="This month"
-        desc={spend ? spendLine(spend) : "Checking…"}
-      />
+      <SetRow title="This month" desc={spend ? spendLine(spend) : "Checking…"} />
       <SetRow
         title="Save call diagnostics"
         desc="For testing who said what. During each call, Wren saves what Teams shows (who is speaking, everyone in the call by name, whether you’re muted) and the transcript lines to a file next to the meeting’s audio. It stays on this computer and is deleted with the audio after 24 hours, or when you delete the meeting. Starts with the next meeting."
         control={
-          <Toggle
-            checked={settings.saveCallDiagnostics ?? false}
-            onChange={(v) => void update({ saveCallDiagnostics: v })}
-            label="Save call diagnostics"
-          />
+          <Toggle checked={settings.saveCallDiagnostics ?? false} onChange={(v) => void update({ saveCallDiagnostics: v })} label="Save call diagnostics" />
         }
       />
       {isMac && (
@@ -559,7 +694,9 @@ function MeetingNotesSection({
           }
           control={
             perm === "granted" ? (
-              <Status tone="ok">Allowed</Status>
+              <Chip tone="accent" icon={<Check size={13} strokeWidth={2.2} aria-hidden="true" />}>
+                Allowed
+              </Chip>
             ) : (
               <span className="set-actions">
                 <Button size="sm" variant="primary" onClick={() => void openSystemAudioSettings()}>
@@ -584,10 +721,13 @@ function AiSection({
   settings,
   update,
   isMac,
+  onGoToKey,
 }: {
   settings: SettingsData;
   update: (patch: Partial<SettingsData>) => Promise<void>;
   isMac: boolean;
+  /** Scrolls to Meeting notes and puts the cursor in the key field. */
+  onGoToKey: () => void;
 }) {
   const [keySaved, setKeySaved] = useState<boolean | null>(null);
 
@@ -611,14 +751,8 @@ function AiSection({
   const style = ai.codingStyle === "tidy" ? "tidy" : "rewrite";
   const noKey = keySaved === false;
 
-  function goToKey() {
-    const title = document.getElementById("set-meetings");
-    title?.scrollIntoView({ behavior: "smooth", block: "start" });
-    window.setTimeout(() => (document.getElementById("claude-key") ?? title)?.focus({ preventScroll: true }), 350);
-  }
-
   return (
-    <Group id="ai" title="AI clean-up" icon={<WandSparkles size={15} strokeWidth={2} />} tone="violet">
+    <Group id="ai" title="AI clean-up">
       <SetRow
         title="Tidy text with Claude"
         desc={
@@ -634,7 +768,7 @@ function AiSection({
           <div className="setrow__foot">
             <Status tone={ai.enabled ? "bad" : "warn"}>Add your Claude key under Meeting notes to turn this on.</Status>
             <div className="setrow__foot-actions">
-              <Button size="sm" variant="ghost" onClick={goToKey}>
+              <Button size="sm" variant="secondary" onClick={onGoToKey}>
                 Go to Meeting notes
               </Button>
             </div>
@@ -665,26 +799,16 @@ function AiSection({
           </>
         }
         control={
-          <div className="segments" role="group" aria-label="Clean-up style in coding apps">
-            <button
-              type="button"
-              className="segments__btn"
-              data-style-opt="rewrite"
-              aria-pressed={style === "rewrite"}
-              onClick={() => set({ codingStyle: "rewrite" })}
-            >
-              Rewrite
-            </button>
-            <button
-              type="button"
-              className="segments__btn"
-              data-style-opt="tidy"
-              aria-pressed={style === "tidy"}
-              onClick={() => set({ codingStyle: "tidy" })}
-            >
-              Tidy
-            </button>
-          </div>
+          <Choice<"rewrite" | "tidy">
+            label="Clean-up style in coding apps"
+            value={style}
+            attr="data-style-opt"
+            onChange={(id) => set({ codingStyle: id })}
+            options={[
+              { id: "rewrite", label: "Rewrite" },
+              { id: "tidy", label: "Tidy" },
+            ]}
+          />
         }
       />
     </Group>
@@ -707,21 +831,7 @@ function EngineSection({
   const [restarting, setRestarting] = useState(false);
   const toast = useToast();
   const words = engineWords(engine);
-  const ready = engine.state === "ready" ? engine : null;
-  const runsOn = ready
-    ? ready.device === "cpu"
-      ? "Processor (slower)"
-      : ready.device === "mlx"
-        ? "Apple Silicon (MLX)"
-        : "Graphics card"
-    : "–";
-  const memoryLabel = ready?.device === "mlx" || isMac ? "Unified memory" : "Graphics memory";
-  const memoryValue =
-    ready && ready.vramMb > 0
-      ? ready.vramMb < 1024
-        ? `${ready.vramMb} MB`
-        : `${(ready.vramMb / 1024).toFixed(1)} GB`
-      : "–";
+  const broken = engine.state === "failed" || engine.state === "needsSetup";
 
   async function restart() {
     setRestarting(true);
@@ -736,43 +846,37 @@ function EngineSection({
   }
 
   return (
-    <Group id="engine" title="Speech engine" icon={<Cpu size={15} strokeWidth={2} />} tone="teal">
+    <Group id="engine" title="Speech engine">
       <SetRow
         title={words.text}
-        dot={words.tone}
-        desc={
-          engine.state === "failed" || engine.state === "needsSetup" ? (
-            <span className="is-bad">{engine.reason || "The engine stopped."}</span>
-          ) : (
-            `Turns your voice into text, on ${isMac ? "this Mac" : "this PC"}.`
-          )
+        // The sidebar footer's own dot (frame.css), so "Ready" is the same green in both places and stays
+        // the only green in the app.
+        lead={
+          <span className={`setdot engine--${words.tone}`} aria-hidden="true">
+            <span className="engine__dot" />
+          </span>
         }
+        desc={broken ? <span className="is-bad">{engine.reason || "The engine stopped."}</span> : `Turns your voice into text, on ${isMac ? "this Mac" : "this PC"}.`}
         control={
           <div className="setrow__buttons">
-            {onRepair && (engine.state === "failed" || engine.state === "needsSetup") && (
-              <Button size="sm" variant="primary" icon={<Wrench size={14} strokeWidth={2.2} />} onClick={onRepair}>
+            {onRepair && broken && (
+              <Button size="sm" variant="primary" icon={<Wrench size={14} strokeWidth={1.8} />} onClick={onRepair}>
                 {engine.state === "needsSetup" ? "Set up speech" : "Repair speech setup"}
               </Button>
             )}
-            <Button size="sm" variant="secondary" icon={<RotateCw size={14} strokeWidth={2.2} />} disabled={restarting} onClick={() => void restart()}>
+            <Button size="sm" variant="secondary" icon={<RotateCw size={14} strokeWidth={1.8} />} disabled={restarting} onClick={() => void restart()}>
               Restart engine
             </Button>
           </div>
         }
       >
         <dl className="specs">
-          <div className="spec">
-            <dt>Model</dt>
-            <dd>{ready?.model || settings.engine.model}</dd>
-          </div>
-          <div className="spec">
-            <dt>Runs on</dt>
-            <dd>{runsOn}</dd>
-          </div>
-          <div className="spec">
-            <dt>{memoryLabel}</dt>
-            <dd className="num">{memoryValue}</dd>
-          </div>
+          {engineSpecs(engine, settings.engine.model, isMac).map((s) => (
+            <div className="spec" key={s.label}>
+              <dt>{s.label}</dt>
+              <dd className="num">{s.value}</dd>
+            </div>
+          ))}
         </dl>
       </SetRow>
     </Group>
@@ -809,13 +913,13 @@ function HistorySection() {
   }
 
   return (
-    <Group id="history" title="History" icon={<History size={15} strokeWidth={2} />} tone="amber">
+    <Group id="history" title="History">
       <SetRow
         title="Delete all history now"
         desc={`Wren deletes dictations and their recordings after ${retentionLabel(constants.retentionHours)} anyway. This does it now. Your stats and dictionary stay.`}
         control={
           !confirming && (
-            <Button size="sm" variant="secondary" className="btn--danger-outline" icon={<Trash2 size={14} strokeWidth={2.1} />} onClick={() => setConfirming(true)}>
+            <Button size="sm" variant="secondary" className="btn--danger-outline" icon={<Trash2 size={14} strokeWidth={1.8} />} onClick={() => setConfirming(true)}>
               Delete all…
             </Button>
           )
@@ -824,10 +928,10 @@ function HistorySection() {
         {confirming && (
           <div className="confirm" role="alertdialog" aria-label="Delete all history?">
             <span className="confirm__text">
-              <TriangleAlert size={16} strokeWidth={2.1} /> Delete every dictation and recording? This can't be undone.
+              <TriangleAlert size={15} strokeWidth={1.8} aria-hidden="true" /> Delete every dictation and recording? This can't be undone.
             </span>
             <div className="confirm__actions">
-              <Button ref={cancelRef} size="sm" variant="ghost" onClick={() => setConfirming(false)}>
+              <Button ref={cancelRef} size="sm" variant="quiet" onClick={() => setConfirming(false)}>
                 Cancel
               </Button>
               <Button size="sm" variant="danger" disabled={busy} onClick={() => void deleteAll()}>
@@ -879,56 +983,56 @@ function UpdatesSection({
   const control = (() => {
     if (update.state === "available") {
       return (
-        <Button size="sm" variant="primary" icon={<Download size={14} strokeWidth={2.2} />} onClick={() => void onInstall()}>
+        <Button size="sm" variant="primary" icon={<Download size={14} strokeWidth={1.8} />} onClick={() => void onInstall()}>
           Update to v{update.version}
         </Button>
       );
     }
     if (update.state === "downloading") {
       return (
-        <Button size="sm" variant="primary" icon={<span className="spinner" aria-hidden="true" />} disabled>
+        <Button size="sm" variant="primary" icon={<span className="spinner" aria-hidden="true" />} className="is-busy" disabled>
           {pct != null ? `${pct}%` : "Downloading…"}
         </Button>
       );
     }
     if (update.state === "installing") {
       return (
-        <Button size="sm" variant="primary" icon={<span className="spinner" aria-hidden="true" />} disabled>
+        <Button size="sm" variant="primary" icon={<span className="spinner" aria-hidden="true" />} className="is-busy" disabled>
           Restarting…
         </Button>
       );
     }
     if (update.state === "checking") {
       return (
-        <Button size="sm" variant="secondary" icon={<span className="spinner spinner--dark" aria-hidden="true" />} disabled>
+        <Button size="sm" variant="secondary" icon={<span className="spinner spinner--dark" aria-hidden="true" />} className="is-busy" disabled>
           Checking…
         </Button>
       );
     }
     if (update.state === "error" && update.version) {
       return (
-        <div className="setrow__foot-actions">
-          <Button size="sm" variant="ghost" icon={<RotateCw size={14} strokeWidth={2.2} />} onClick={() => void onCheck()}>
+        <div className="setrow__buttons">
+          <Button size="sm" variant="quiet" icon={<RotateCw size={14} strokeWidth={1.8} />} onClick={() => void onCheck()}>
             Check again
           </Button>
-          <Button size="sm" variant="primary" icon={<Download size={14} strokeWidth={2.2} />} onClick={() => void onInstall()}>
+          <Button size="sm" variant="primary" icon={<Download size={14} strokeWidth={1.8} />} onClick={() => void onInstall()}>
             Retry update
           </Button>
         </div>
       );
     }
     return (
-      <Button size="sm" variant="secondary" icon={<RotateCw size={14} strokeWidth={2.2} />} onClick={() => void onCheck()}>
+      <Button size="sm" variant="secondary" icon={<RotateCw size={14} strokeWidth={1.8} />} onClick={() => void onCheck()}>
         Check for updates
       </Button>
     );
   })();
 
   return (
-    <Group id="updates" title="Updates" icon={<Download size={15} strokeWidth={2} />} tone="violet">
+    <Group id="updates" title="Updates">
       <SetRow
         title={title}
-        dot={dot}
+        lead={dot && <Dot tone={dot} />}
         desc={`You're running ${version ? `v${version}` : "this build"}. Updates come from GitHub and keep your history, dictionary and settings.`}
         control={control}
       >
@@ -940,7 +1044,14 @@ function UpdatesSection({
         )}
         {update.state === "downloading" && (
           <div className="update-progress">
-            <div className="update-progress__track" role="progressbar" aria-label="Download progress" aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct ?? undefined}>
+            <div
+              className="update-progress__track"
+              role="progressbar"
+              aria-label="Download progress"
+              aria-valuemin={0}
+              aria-valuemax={100}
+              aria-valuenow={pct ?? undefined}
+            >
               <div className={`update-progress__fill ${pct == null ? "is-indeterminate" : ""}`} style={pct != null ? { width: `${pct}%` } : undefined} />
             </div>
             <div className="update-progress__meta num">
@@ -949,9 +1060,7 @@ function UpdatesSection({
             </div>
           </div>
         )}
-        {update.state === "installing" && (
-          <p className="setrow__note">Wren is closing to install the update and will open again in a moment.</p>
-        )}
+        {update.state === "installing" && <p className="setrow__note">Wren is closing to install the update and will open again in a moment.</p>}
         {update.state === "upToDate" && (
           <div className="setrow__foot">
             <Status tone="ok">You're on the latest version.</Status>
@@ -1000,6 +1109,7 @@ export default function Settings({
   const [version, setVersion] = useState("");
   const toast = useToast();
   const latest = useRef<SettingsData | null>(null);
+  const pageRef = useRef<HTMLDivElement>(null);
 
   const [failed, setFailed] = useState(false);
   const load = useCallback(() => {
@@ -1019,19 +1129,36 @@ export default function Settings({
       .catch(() => {});
   }, [load]);
 
-  const scrollToGroup = useCallback((id: string) => {
-    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    const heading = document.getElementById(`set-${id}`);
-    heading?.scrollIntoView({ block: "start", behavior: reduced ? "auto" : "smooth" });
-    heading?.focus({ preventScroll: true });
-  }, []);
-
   const loaded = settings != null;
+  const { current, pick } = useCurrentSection(pageRef, loaded);
+
+  const scrollToGroup = useCallback(
+    (id: string) => {
+      const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      const heading = document.getElementById(`set-${id}`);
+      pick(id);
+      heading?.scrollIntoView({ block: "start", behavior: reduced ? "auto" : "smooth" });
+      heading?.focus({ preventScroll: true });
+    },
+    [pick],
+  );
+
   useEffect(() => {
     if (!loaded || !focus) return;
     const id = requestAnimationFrame(() => scrollToGroup(focus.group));
     return () => cancelAnimationFrame(id);
   }, [loaded, focus, scrollToGroup]);
+
+  const goToKey = useCallback(() => {
+    scrollToGroup("meetings");
+    window.setTimeout(() => document.getElementById("claude-key")?.focus({ preventScroll: true }), 350);
+  }, [scrollToGroup]);
+
+  // The top strip's Dark / Light switch saves the theme itself. Keep this page's copy in step, so the next
+  // change saved here (a switch, a field) doesn't write the old theme back.
+  useEffect(() => {
+    if (latest.current) latest.current = { ...latest.current, theme: toSettingsTheme(themeChoice) };
+  }, [themeChoice]);
 
   const update = useCallback(
     async (patch: Partial<SettingsData>) => {
@@ -1053,29 +1180,20 @@ export default function Settings({
   );
 
   return (
-    <div className="page page--settings">
-      <header className="page-head">
-        <div>
-          <h1 className="page__title">Settings</h1>
-          <p className="page__lede">Changes save as you make them.</p>
-        </div>
-      </header>
+    <div className="page page--settings" ref={pageRef}>
+      <PageHeader title="Settings" description="Changes save as you make them." />
 
       {!settings && failed && <LoadError what="your settings" onRetry={load} />}
       {settings && (
-        <>
-          <nav className="settings-index" aria-label="Settings sections">
-            {SECTIONS.map((s) => (
-              <button key={s.id} type="button" className="bare" onClick={() => scrollToGroup(s.id)}>
-                {s.label}
-              </button>
-            ))}
-          </nav>
+        <div className="settings">
+          <SectionIndex current={current} onPick={scrollToGroup} />
 
           <div className="setgroups">
             <AppearanceSection
               choice={themeChoice}
               isMac={isMac}
+              starfield={settings.starfield}
+              onStarfield={(on) => void update({ starfield: on })}
               onSelect={(next) => {
                 if (latest.current) {
                   latest.current = { ...latest.current, theme: toSettingsTheme(next) };
@@ -1086,7 +1204,7 @@ export default function Settings({
             />
             <MicSection settings={settings} update={update} isMac={isMac} />
 
-            <Group id="dictation" title="Dictation" icon={<Keyboard size={15} strokeWidth={2} />} tone="violet">
+            <Group id="dictation" title="Dictation">
               <SetRow
                 title="Your typing speed"
                 htmlFor="typing-wpm"
@@ -1116,19 +1234,15 @@ export default function Settings({
             </Group>
 
             <WatcherSection settings={settings} update={update} />
-            <AiSection settings={settings} update={update} isMac={isMac} />
+            <AiSection settings={settings} update={update} isMac={isMac} onGoToKey={goToKey} />
             <MeetingNotesSection settings={settings} update={update} isMac={isMac} />
             <EngineSection engine={engine} settings={settings} isMac={isMac} onRepair={onRepairSpeech} />
             <HistorySection />
 
-            <Group
-              id="others"
-              title="Other dictation apps"
-              icon={others.length ? <TriangleAlert size={15} strokeWidth={2} /> : <ShieldCheck size={15} strokeWidth={2} />}
-              tone="amber"
-            >
+            <Group id="others" title="Other dictation apps">
               <SetRow
                 title={others.length ? `${joinNames(others)} ${others.length === 1 ? "is" : "are"} running` : "No other dictation apps running"}
+                lead={others.length > 0 && <Dot tone="warn" />}
                 desc={
                   others.length
                     ? "If they use the same keys, you'll get two pastes. Close them, or turn off their shortcut. Wren never closes or changes them."
@@ -1146,7 +1260,7 @@ export default function Settings({
             <UpdatesSection version={version} update={appUpdate} onCheck={onCheckUpdate} onInstall={onInstallUpdate} />
 
             <footer className="about">
-              <WrenTile size={38} />
+              <WrenTile size={30} />
               <div>
                 <div className="about__name">
                   Wren <span className="about__version num">{version ? `v${version}` : ""}</span>
@@ -1155,7 +1269,7 @@ export default function Settings({
               </div>
             </footer>
           </div>
-        </>
+        </div>
       )}
     </div>
   );

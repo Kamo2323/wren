@@ -1,0 +1,111 @@
+{
+ "gates": {
+  "G1": {
+   "result": "pass",
+   "where": "Dark screenshots show a near-black canvas with purple-tinted panels; light screenshots use a cool lavender-grey canvas with crisp lifted white panels, raised white active pills, and a light-specific dither ramp."
+  },
+  "G2": {
+   "result": "pass",
+   "where": "All four screenshots use lavender/purple as the only UI accent (logo tile, active Home icon, dither band, today bar/column, Enhanced notes sparkle), green only on the sidebar Ready dot, and grayscale for the Claude app icon."
+  },
+  "G3": {
+   "result": "pass",
+   "where": "Inter is used for all headings, labels, body copy, and tabular figures across all four screenshots, with no serif fonts and no monospace uppercase labels."
+  },
+  "G4": {
+   "result": "pass",
+   "where": "Words per day uses a round-dot chart and Time saved uses a thin-bar sparkline across all four screenshots, with no solid bar or line charts."
+  },
+  "G5": {
+   "result": "pass",
+   "where": "Home renders in order: top panel with purple dither band (date, greeting, summary, hotkey hint), stats row D (large Time saved lead + sparkline, small Speed, Day streak, Busiest hour), Words per day card (header and dots only), Recent meetings, and Recent dictations."
+  },
+  "G6": {
+   "result": "pass",
+   "where": "No photo backdrops appear anywhere, the purple dither band is the only decoration, and the sidebar top-left behind the Wren logo is plain solid background with no starfield."
+  },
+  "G7": {
+   "result": "pass",
+   "where": "The Dark / Light switch stays visible at top right in all four shots, the sidebar shows nav counts, Settings, and Ready at the bottom, and the macOS traffic lights sit inside the sidebar's top strip."
+  },
+  "G8": {
+   "result": "pass",
+   "where": "No clipped or overlapping text, no horizontal scrollbars, and all primary, secondary, and tertiary text reads clearly across dark, light, 1200x800, and 960x640."
+  }
+ },
+ "scores": {
+  "home": {
+   "C1": {
+    "score": 9,
+    "why": "Clear visual order with Good morning and 9h 42m leading cleanly, held back by the ~145 px empty gap before the vertical divider in stats row D at 1200x800 and the slightly heavy indigo top-edge hotspot of the dither band in the light theme screenshots."
+   },
+   "C2": {
+    "score": 8.4,
+    "why": "Optical left-edge alignment, panel right edges, equal side-by-side heights, and stats baselines are sharp, but at 1200x800 stats row D leaves ~145 px of dead space between the sparkline and the vertical divider while Busiest hour stops ~55 px short of the right inner edge (out of line with the hotkey pill and All meetings); at 960x640 the Words per day dot grid sits closer to its header (~12 px) than to its bottom border (20 px)."
+   },
+   "C3": {
+    "score": 9,
+    "why": "Strong Inter scale, tabular numerals, and optical margin alignment, held back by the ~102-character first line in Recent dictations at 1200x800 (stretching across most of the wide panel) and minor unit-weight drift between regular words in 23,820 words and medium wpm/days/pm in stats row D."
+   },
+   "C4": {
+    "score": 9,
+    "why": "Dark theme matches T3 Code's near-black restraint, thin borders, and disciplined single accent; held back by a visible straight vertical onset edge on the dither band just past Maximilian at 1200x800 (cutting across diagonal light streaks) and a slightly dense indigo hotspot hugging the top border of the light top panel."
+   },
+   "C5": {
+    "score": 8.4,
+    "why": "Dark Words per day reads clearly with Today highlighted in lavender, but in light mode the unlit dots nearly vanish against the white card so zero-word days look like missing gaps and the chart ceiling disappears everywhere except Today; at 1200x800 the Time saved sparkline spreads 14 bars with wide 5 px gaps that look loose beside 2h 18m this week compared to 960x640 and Quarra."
+   },
+   "C6": {
+    "score": 8.6,
+    "why": "A genuine light theme with Fulcrum-grade white panels, crisp borders, and raised active pills, held back by the nearly invisible unlit dot matrix in Words per day (much fainter than Fulcrum's dot grid), the slightly dark indigo top-edge dither hotspot with a visible left seam on white, and the conspicuous white gap inside stats row D at 1200x800."
+   },
+   "C7": {
+    "score": 8.7,
+    "why": "Single-column reflow, tighter top band, balanced stats row D, and unclipped sidebar status work well at 960x640; held back by uneven vertical padding inside Words per day (~12 px top vs 20 px bottom), row 3 of Recent meetings (Call with the Mac beta testers) splitting right across the 640 px bottom edge between its title and metadata line, and the wide ~450 px span separating timestamps from right-aligned notes statuses in full-width meeting rows."
+   },
+   "C8": {
+    "score": 9.1,
+    "why": "Panels, headers, links, list rows, dividers, and accent usage are highly consistent across Home, held back only by stats row D switching both its right-side layout (equal 3-column grid leaving trailing space at 1200x800 vs flush space-between at 960x640) and its sparkline bar gap (5 px wide vs 2 px narrow), plus the small unit-weight difference between 23,820 words and the minor stats."
+   }
+  }
+ },
+ "fixes": {
+  "home": [
+   {
+    "criterion": "C2",
+    "change": "Switch the wide stats row minor group to flex space-between (keeping Speed aligned over Recent meetings) so Busiest hour sits flush with the panel's right edge under the hotkey pill and All meetings, and expand or rebalance the lead sparkline area so there is no ~145 px empty gap before the vertical divider.",
+    "where": "Top panel, stats row D in home-dark-1200x800.png and home-light-1200x800.png"
+   },
+   {
+    "criterion": "C6",
+    "change": "Increase light-theme unlit dot opacity (--dot-off) from 0.038 to around 0.075 so the full 30-day dot matrix and empty zero-word columns stay clearly visible against the white panel, matching Fulcrum and dark mode.",
+    "where": "Words per day dot chart in home-light-1200x800.png and home-light-960x640.png"
+   },
+   {
+    "criterion": "C5",
+    "change": "Keep a tight 2 px to 3 px bar gap on the wide Time saved sparkline (matching 960x640 and Quarra) and consider showing 21 to 30 daily bars so it reads as a crisp continuous sparkline rather than 14 loosely spaced ticks beside 2h 18m this week.",
+    "where": "Top panel, lead stat sparkline in home-dark-1200x800.png and home-light-1200x800.png"
+   },
+   {
+    "criterion": "C4",
+    "change": "Add a diagonal slant matching the streak angle to wide homeGlow's fade-in so the dither pixels feather diagonally instead of starting along a vertical seam past Maximilian, and lighten the darkest two light-theme dither ramp stops so the top-edge peak feels airier on white.",
+    "where": "Top panel dither band in home-dark-1200x800.png, home-light-1200x800.png, and home-light-960x640.png"
+   },
+   {
+    "criterion": "C3",
+    "change": "Reduce dictation body copy max-width from 78ch to about 64ch so lines break around 70 to 75 characters instead of running ~102 characters across the wide card.",
+    "where": "Recent dictations body text in home-dark-1200x800.png and home-light-1200x800.png"
+   },
+   {
+    "criterion": "C7",
+    "change": "Trim Words per day bottom padding at narrow widths from 20 px to ~14 px so top and bottom breathing room around the 15-row dot grid match, and tune vertical heights slightly so the third Recent meetings row does not split between its title and date/status line at the 640 px fold.",
+    "where": "Words per day card and bottom of Recent meetings in home-dark-960x640.png and home-light-960x640.png"
+   },
+   {
+    "criterion": "C8",
+    "change": "Use one consistent sparkline bar-gap rhythm across 1200x800 and 960x640 and align unit font-weight between the Words per day total (words) and the minor stats (wpm, days, pm).",
+    "where": "Stats row D and Words per day header across all four screenshots"
+   }
+  ]
+ }
+}

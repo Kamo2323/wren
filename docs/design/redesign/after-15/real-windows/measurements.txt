@@ -1,0 +1,110 @@
+Ticket 15, Windows live check, 2026-12-02 (08:03-08:29 local). Raw results.
+
+BUILD
+  npx tauri build --no-bundle (release), CARGO_TARGET_DIR=C:/Wren/src-tauri/target, WREN_BUILD_ID=t15-live-20261202
+    Finished `release` profile [optimized] target(s) in 7m 16s / Built application at: C:\Wren\src-tauri\target\release\wren.exe / exit 0
+  copied to .live-test\t15-bin\wren.exe; marker present: True (wren-build-id:t15-live-20261202)
+  Not installed over the installed Wren (Maximilian's everyday app; this branch is unreleased).
+
+HOW IT RAN
+  scripts\live-check.ps1 held the session: lock %TEMP%\wren-live.lock taken, installed Wren stopped with --quit,
+  test Wren run with WREN_HOME=.live-test\t15-home (never Maximilian's data), WREN_RUNTIME_ROOT=the installed engine,
+  WREN_SIDECAR_DIR=sidecar\, WREN_TEST_AUDIO=weather.wav, DevTools port 9355. Session log:
+    08:11:40 took the lock ... 08:11:41 stopped the installed Wren (--quit) ...
+    08:27:44 stop requested / test Wren quit / removed the lock (exists now: False) / started the installed Wren again
+  Test home seeded by scripts\lib\live-seed.mjs from the C2 mock data (src\lib\mockC2.ts) into the real database:
+    {"transcriptions":12,"meetings":4,"segments":33,"notes":3,"dictionary":38,"hourly":446,"schema":4}
+  Pages were driven through DevTools (scripts\lib\cdp-eval.mjs, scripts\live-walk.mjs): clicks are DevTools input
+  events, nothing was typed into Windows. Window shots are PrintWindow of the visible frame (scripts\lib\live-grab.ps1).
+  Display: 96 dpi (100 %), 1920x1080. Text in the real window uses ClearType (colour fringes); the tool's shots don't.
+
+EVERY PAGE, BOTH THEMES, BOTH SIZES (walk\, table in walk-table.txt)
+  40 shots: home, meetings, meeting-notes, meeting-transcript, meeting-enhanced, history, dictionary, stats, settings,
+  settings-bottom x dark/light x 1200x800/960x640. "walk done: 40 shots, 0 console errors/warnings".
+  Title bar = page in all 40: caption #08070a page #08070a (dark), caption #edecf1 page #edecf1 (light).
+  Page area 1200x800 (frame 1202x832) and 960x640 (frame 962x672). No sideways scroll on any page.
+  Stats lists 62 elements past the right edge: the dot charts' sr-only tables (class sr-only, position absolute,
+  inside a clipped box). Not visible.
+  The Meetings list shots in light 1200 and both 960 sets were retaken (walk-meetings-redo.json): clicking Meetings
+  again reopens the last meeting (Meetings.tsx `lastOpen`, same on main), so the first walk caught the open meeting.
+  Setup (setup-*.png): launched with WREN_RUNTIME_ROOT=an empty folder. runtime_setup_status: {"state":"needed",...
+  "downloadBytes":3616376806}; nothing started, folder size 0.
+
+TITLE BAR
+  Theme switch -> grab right after the DevTools click returned:
+    to light : caption #edecf1 page #edecf0 (grab finished 69 ms after the DevTools click returned)
+    to dark  : caption #08070a page #151417 (grab finished 32 ms after the DevTools click returned)
+    (the page is still in its 200 ms colour cross-fade; the title bar is already on the new colour)
+  Relaunch with Light saved: caption #edecf1 page #edecf1 at first shot; load-in measure [863].
+  Maximised (1920x1009 page): caption #08070a.
+
+SNAP LAYOUTS
+  WM_NCHITTEST along the caption at y=115: x1380=2 (HTCAPTION) x1458=8 (HTMINBUTTON) x1490=2 x1492=9 (HTMAXBUTTON)
+  x1526=20 (HTCLOSE) x1560=11. maximise at 1492,115 -> 9 HTMAXBUTTON.
+  EnableSnapAssistFlyout = 0; EnableSnapBar = 0 (read only, not changed): the flyout is off for every app on this PC,
+  so it can't be seen here. Same as ticket 04.
+
+MINIMUM SIZE
+  WM_GETMINMAXINFO answer: minTrack 976x679 (outer window px, incl. 7 px invisible borders and the title bar)
+  = a 960x640 page. (SetWindowPos itself isn't limited: it accepted 800x500; a user drag is.)
+
+LOAD-IN (scripts\live-load-in.ps1 -Wren .live-test\t15-bin\wren.exe, its own fresh home)
+  stopped the installed Wren (--quit)
+  PASS  normal launch: the load-in plays once, under 1 s  (measures 792 ms, preload False)
+  PASS  closed and opened again: no replay  (hidden after close True, measures 792, moving 0)
+  PASS  started hidden: the page waits for the window  (window visible False, preload True, measures 0 (WebView2 says 'visible'))
+  PASS  started hidden, then opened: the load-in plays then, once, under 1 s  (measures 792 ms)
+  started the installed Wren again
+  all live load-in checks passed
+  Seeded home, first launches: [875], [863], [863] ms.
+
+PAGE FADE (opacity of .stage-inner sampled every frame after a sidebar click)
+  Home -> Stats:      29:0.00 54:0.59 64:0.77 76:0.86 89:0.92 101:0.96 114:0.98 126:0.99 139:0.99 151:1.00  (end 189 ms, max frame gap 10 ms)
+  Stats -> Dictionary: 4:0.00 12:0.29 25:0.59 35:0.77 48:0.87 60:0.92 73:0.96 85:0.98 98:0.99 111:0.99 123:1.00 (end 160 ms, max gap 6 ms)
+
+REDUCED MOTION (prefers-reduced-motion emulated through DevTools, page reloaded)
+  {"reducedMotion":true,"loadInMeasures":[],"preload":false,"runningAtStart":[],"fadeMinOpacity":1,"framesSampled":66,
+   "runningOnStats":0,"themeSwitched":"light->dark","themeCrossFadeClass":false,"runningOnHome":0}
+
+STARFIELD
+  Settings > Appearance > Starfield on: {"skyAfterMs":0,"checked":"true","stars":53}; settings.json "starfield": true
+  Off again: {"sky":false,"checked":"false"}; settings.json "starfield": false
+  starfield-on-home-dark/light-1200x800.png: patch clear of the logo and name, fades in under the native title bar.
+
+HOME WITH REAL MEETINGS (ticket 06)
+  meeting_get per meeting: {"Weekly sync with Sarah":{"segs":16,"notes":1,"audio":true},"Design review: Wren Home":
+  {"segs":6,"notes":1,"audio":true},"Call with the Mac beta testers":{"segs":6,"notes":0,"audio":false},"1:1 with Tom":
+  {"segs":5,"notes":1,"audio":false}}
+  Click "Design review: Wren Home" in Recent meetings -> {"nav":"meetings","title":"Design review: Wren Home",
+  "tabs":["My notes","Transcript","Enhanced*"]} (home-opens-meeting-design-review-dark-1200x800.png)
+  "All meetings" -> {"nav":"meetings","back":false,"rows":4}
+
+HISTORY PLAYBACK (ticket 08)
+  12 rows, each with "Play recording". Hover row 1, click Play: Pause button shown, player at 0:02 / 0:04
+  (history-playing-dark-1200x800.png). It played through the PC's speakers; nothing else was played.
+
+POPUP (popup\, scripts\lib\live-popup-states.ps1)
+  Each state sent as "popup://state" from the popup's own page, real popup window shown with SW_SHOWNOACTIVATE:
+  listening  {"kind":"listening","cls":"pill pill--default is-shown ","text":"","w":116,"h":38}
+  listening-cpu  {"text":"CPU","w":153,"h":38}
+  handsfree  {"cls":"pill pill--handsfree is-shown ","text":"0:42","w":150,"h":38,"hint":"hint is-on"}
+  cap-warning  {"cls":"pill pill--warn is-shown ","text":"0:59 left","w":151,"h":38}
+  warming  {"text":"Warming up…","w":144,"h":38}
+  transcribing  {"text":"","w":116,"h":38}
+  transcribing-still-working  {"text":"Still working…","w":142,"h":38}
+  pasted  {"cls":"pill pill--success is-shown ","w":38,"h":38}
+  nothing  {"cls":"pill pill--muted is-shown ","text":"Didn't catch that","w":159,"h":38}
+  no-sound  {"cls":"pill pill--warn is-shown is-clickable","text":"No sound from your mic · open settings","w":301,"h":38}
+  not-pasted  {"cls":"pill pill--action is-shown is-clickable","text":"Not pasted · click to copy","w":212,"h":38}
+  learned  {"cls":"pill pill--learned is-shown ","text":"Learned Klode→Claude Undo","w":271,"h":38}
+  error  {"cls":"pill pill--error is-shown is-clickable","text":"Microphone unplugged","w":200,"h":38}
+  focus unchanged by the popup: True / popup hidden again: True
+  Level bars follow "popup://level" (bar heights px, 120 ms apart):
+    8.8,9.2,10,12,12.5,12.2,12.6,11.9,9.9,9.4,8.8 / 7.3,7.3,8,8,7.3,7.8,8.1,7.5,7.6,8,7.2 / 5.4,5.7,6.4,6.5,7.3,9.1,7.6,6.4,6.3,5.9,5.4
+  The black round each pill is PrintWindow's picture of the transparent window.
+  Not done: a real hotkey dictation (it needs keys sent to Windows). The popup tool's sheet is ..\popup-tool\.
+
+SCREENSHOT TOOL (npm run shots)
+  --windows --out docs/design/redesign/after-15/windows: "64 of 64 shots clean, 5 contact sheets", exit 0
+  --no-build --out docs/design/redesign/after-15/mac:    "64 of 64 shots clean, 5 contact sheets", exit 0
+  node scripts/screens.mjs --no-build --only popup: "35 screenshots"; sheets copied to ..\popup-tool\, tracked files restored.

@@ -102,8 +102,14 @@ pub struct Settings {
     pub watcher_enabled: Option<bool>,
     /// The Willow dictionary has been offered/imported once.
     pub willow_seed_imported: bool,
-    /// Colour theme preference: `None` follows Windows, or `Some("dark")` / `Some("light")`.
+    /// Colour theme preference: `None` follows the OS, or `Some("dark")` / `Some("light")`.
+    /// A new install starts on Dark ([`Settings::default`]). A settings file without this field
+    /// (saved before it existed) keeps following the OS, so an existing user's look isn't changed.
+    #[serde(default)]
     pub theme: Option<String>,
+    /// Settings → Appearance → Starfield: the small patch of stars behind the logo at the top of the
+    /// sidebar. Off on a new install, and off for a file saved before it existed.
+    pub starfield: bool,
     /// The user's name: on their own meeting lines (meetings spec §5.3) and the Home greeting.
     /// Empty on a fresh profile (meeting lines then say "Me"); a name the user saved is kept.
     pub meeting_name: String,
@@ -126,7 +132,8 @@ impl Default for Settings {
             ai_cleanup: AiCleanupSettings::default(),
             watcher_enabled: None,
             willow_seed_imported: false,
-            theme: None,
+            theme: Some("dark".into()),
+            starfield: false,
             meeting_name: String::new(),
             claude_model: "claude-opus-5-5".into(),
             save_call_diagnostics: false,
@@ -238,6 +245,58 @@ mod tests {
         assert_eq!(s.engine, EngineSettings::default());
         assert!(!s.ai_cleanup.enabled);
         assert_eq!(s.theme, None);
+    }
+
+    #[test]
+    fn a_new_install_starts_dark_and_a_saved_theme_is_kept() {
+        let dir = temp_dir("theme");
+        let _cleanup = Cleanup(dir.clone());
+        // A new install has no settings file yet: Dark (the C2 design's default).
+        assert_eq!(Settings::load(&dir.join("settings.json")).theme.as_deref(), Some("dark"));
+
+        // An existing user's saved choice stays, including "follow the system" (saved as null).
+        let path = dir.join("existing.json");
+        for (saved, kept) in [(r#""light""#, Some("light")), (r#""dark""#, Some("dark")), ("null", None)] {
+            std::fs::write(&path, format!(r#"{{"version":1,"theme":{saved}}}"#)).unwrap();
+            assert_eq!(Settings::load(&path).theme.as_deref(), kept, "saved {saved}");
+        }
+        // A file from before the theme setting existed (v0.1.8 and older) keeps following the system.
+        std::fs::write(&path, r#"{"version":1,"typingWpm":60}"#).unwrap();
+        assert_eq!(Settings::load(&path).theme, None);
+
+        // Choosing "follow the system" survives a save and a restart.
+        let mut s = Settings::load(&dir.join("settings.json"));
+        s.theme = None;
+        s.save(&path).unwrap();
+        assert_eq!(Settings::load(&path).theme, None);
+    }
+
+    #[test]
+    fn the_starfield_is_off_on_a_new_install_and_an_upgrade_and_turning_it_on_is_kept() {
+        let dir = temp_dir("starfield");
+        let _cleanup = Cleanup(dir.clone());
+        // A new install has no settings file yet.
+        assert!(!Settings::load(&dir.join("settings.json")).starfield);
+
+        // An upgrade: a file saved before the setting existed (v0.1.15 and older) loads, keeps its
+        // other choices, and has the starfield off.
+        let path = dir.join("existing.json");
+        std::fs::write(&path, r#"{"version":1,"typingWpm":60,"theme":"light","sounds":true}"#).unwrap();
+        let old = Settings::load(&path);
+        assert!(!old.starfield);
+        assert_eq!((old.typing_wpm, old.theme.as_deref(), old.sounds), (60, Some("light"), true));
+        assert!(!dir.join("existing.json.bad").exists(), "an old file is not set aside as unreadable");
+
+        // Turned on, it survives a save and a restart, under the name the UI sends ("starfield").
+        let mut s = old;
+        s.starfield = true;
+        s.save(&path).unwrap();
+        assert!(std::fs::read_to_string(&path).unwrap().contains(r#""starfield": true"#));
+        assert!(Settings::load(&path).starfield);
+        // And off again.
+        s.starfield = false;
+        s.save(&path).unwrap();
+        assert!(!Settings::load(&path).starfield);
     }
 
     #[test]

@@ -6,15 +6,21 @@
     <link rel="icon" type="image/svg+xml" href="/wren.svg" />
     <title>Wren</title>
     <script>
+      // Pre-paint theme, before React loads (same rules as src/lib/theme.ts; scripts/unit-tests.mjs checks both).
+      // "system" follows the OS. Nothing cached is only a guess (a new install's Dark): App waits for the
+      // saved settings before it caches anything or shows the window (themeGuess in theme.ts).
       (function () {
         try {
           var p = new URLSearchParams(location.search).get("theme");
           var stored = p === "dark" || p === "light" ? p : localStorage.getItem("wren.theme");
           var dark =
-            stored === "dark" ||
-            (stored !== "light" && window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches);
+            stored === "system"
+              ? !!(window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches)
+              : stored !== "light";
           document.documentElement.dataset.theme = dark ? "dark" : "light";
-        } catch (e) {}
+        } catch (e) {
+          document.documentElement.dataset.theme = "dark";
+        }
       })();
     </script>
   </head>

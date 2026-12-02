@@ -1,13 +1,26 @@
-/* Wren design tokens — Dark & Light themes (approved v2 design).
- * Slate-navy dark canvas with violet/teal/amber accents; airy mist light counterpart. */
+/* Wren design tokens: the C2 colour list (docs/design/redesign/DECISIONS.md, SPEC §11).
+ *
+ * Dark is the default and the design target: near-black with purple-tinted panels and one lavender
+ * accent. Light is built from the same list. The colour values are copied from the locked mock-up's
+ * stylesheet (docs/design/redesign/directions/c2/home.css, its html[data-theme] blocks) under the
+ * same names, so a page can follow the mock-up rule for rule. The council hill climb has changed a few of
+ * them (the dots, --spark, --glass, the light --panel-shadow): scripts/unit-tests.mjs lists each one.
+ *
+ * The mock-up only shows a healthy Home, so a few states it never draws get their own tokens at the
+ * end of each block ("Beyond the mock-up"): a red for errors, destructive actions and recording,
+ * an amber for warnings, a neutral track, a modal scrim and two shadows. They use the same tints
+ * as the list. Green is only for the "Ready" status dot (--ready).
+ *
+ * scripts/unit-tests.mjs checks the text colours below for 4.5:1 contrast in both themes. */
 
 :root,
 :root[data-theme="dark"] {
   color-scheme: dark;
 
-  /* Typography */
-  --font-sans: "Inter Variable", "Inter", "Segoe UI Variable", "Segoe UI", system-ui, sans-serif;
-  --font-num: "Inter Variable", "Inter", "Segoe UI Variable", system-ui, sans-serif;
+  /* Typography: Inter for headings and body, tabular numbers (base.css). Monospace is only for
+     code, file paths and keys, never for labels. */
+  --font-sans: "Inter Variable", "Inter", system-ui, sans-serif;
+  --font-num: "Inter Variable", "Inter", system-ui, sans-serif;
   --font-mono: "Cascadia Mono", Consolas, ui-monospace, monospace;
 
   --text-xs: 12px;
@@ -19,81 +32,81 @@
   --text-h2: 19px;
   --text-h1: 36px;
 
-  /* Core surfaces */
-  --ground: #1c232d;
-  --rail: #222e3b;
-  --rail-end: #202630;
-  --panel: #242d38;
-  --raised: #2c3744;
-  --hover: #2a3441;
-  --line: #323e4b;
-  --edge: #445264;
-  --track: #354251;
-  --shadow: #0b111842;
+  /* ---------- C2 colour list, dark (copied from the mock-up) ---------- */
+  --bg: #08070a;
+  --panel: #0e0d11;
+  --panel-hi: #141319;
+  --line: rgba(214, 204, 255, 0.075);
+  --line-strong: rgba(214, 204, 255, 0.12);
+  --edge: rgba(214, 204, 255, 0.09);
 
-  /* Transcript cards */
-  --transcript-surface: #232d38;
-  --transcript-hover: #273442;
-  --transcript-edge: #344150;
+  --text-1: #edecf1;
+  --text-2: #a8a5b1;
+  --text-3: #8a8792;
 
-  /* Home waveform hero */
-  --hero: #26374b;
-  --hero-end: #2d4056;
-  --hero-bloom: #3e365c;
+  --accent: #9b8afb;
+  --accent-text: #b2a6ff;
+  --accent-graph: #9b8afb;
+  --accent-ink: #120c2e;
+  --accent-soft: rgba(155, 138, 251, 0.12);
+  --accent-line: rgba(155, 138, 251, 0.32);
+  --accent-track: rgba(155, 138, 251, 0.13);
 
-  /* Ink */
-  --ink: #f2f4f7;
-  --sub: #bbc5d2;
-  --quiet: #a2afc0;
+  --soft: #b3a6e6;
+  --soft-text: #c2b8f0;
+  --soft-soft: rgba(179, 166, 230, 0.11);
+  --soft-line: rgba(179, 166, 230, 0.22);
 
-  /* Brand & semantic accents */
-  --blue: #b4c9fa;
-  --blue-soft: #354762;
-  --button: #b4c9fa;
-  --button-text: #202d43;
+  --ready: #6fc9a8;
+  --ready-ring: rgba(111, 201, 168, 0.11);
 
-  --violet: #d2c4ff;
-  --violet-soft: #34304c;
-  --violet-bar: #8980bf;
-  --violet-deep: #9279ee;
+  --chip: rgba(214, 204, 255, 0.05);
+  --chip-line: rgba(214, 204, 255, 0.075);
+  --hover: rgba(214, 204, 255, 0.035);
+  --active: rgba(214, 204, 255, 0.065);
+  --kbd: rgba(214, 204, 255, 0.08);
+  --kbd-line: rgba(214, 204, 255, 0.12);
 
-  --teal: #a2dfd5;
-  --teal-soft: #233d3e;
-  --teal-bar: #61998f;
-  --teal-deep: #55b4a8;
+  --viz-off: rgba(214, 204, 255, 0.065);
+  --viz-on: #6c6976;
+  --dot-off: rgba(214, 204, 255, 0.06);
+  --dot-on: rgba(226, 220, 255, 0.46);
+  --dot-hi: rgba(240, 237, 255, 0.9);
+  --dot-hover-off: rgba(214, 204, 255, 0.14);
+  --spark: rgba(226, 220, 255, 0.46);
 
-  --amber: #f0cf9c;
-  --amber-soft: #3d342c;
-  --amber-bar: #a58a60;
-  --amber-deep: #d5a662;
+  --tip-bg: #1c1a22;
+  --tip-line: rgba(214, 204, 255, 0.12);
+  --tip-text: #edecf1;
+  --tip-text-2: #a8a5b1;
+  --glass: rgba(10, 9, 13, 0.9);
+  --glass-line: rgba(214, 204, 255, 0.12);
+  --panel-shadow: 0 0 0 0 transparent;
+  --tile-a: #9a8afc;
+  --tile-b: #5a47d4;
+  --glow: 124, 104, 255;
+  --star: #ffffff;
+  --sky-a: rgba(133, 112, 255, 0.4);
+  --sky-b: rgba(92, 76, 220, 0.14);
+  --focus: #b2a6ff;
+  --scroll-thumb: rgba(214, 204, 255, 0.1);
+  --wc-hover: rgba(255, 255, 255, 0.07);
 
-  /* Status */
-  --green: #9ed5bc;
-  --green-soft: #1e3731;
-  --red: #ffadac;
-  --red-soft: #41272c;
-  --red-strong: #d9575c;
-
-  /* Convenience aliases */
-  --canvas: var(--rail-end);
-  --surface: var(--panel);
-  --surface-hover: var(--hover);
-  --surface-sunk: var(--track);
-  --text-1: var(--ink);
-  --text-2: var(--sub);
-  --text-3: var(--quiet);
-  --primary: var(--blue);
-  --primary-subtle: var(--blue-soft);
-  --primary-ring: color-mix(in srgb, var(--blue) 32%, transparent);
-  --success: var(--green);
-  --success-subtle: var(--green-soft);
-  --success-text: var(--green);
-  --warning: var(--amber);
-  --warning-subtle: var(--amber-soft);
-  --warning-text: var(--amber);
-  --danger: var(--red);
-  --danger-subtle: var(--red-soft);
-  --danger-text: var(--red);
+  /* ---------- Beyond the mock-up, dark ---------- */
+  --panel-line: rgba(214, 204, 255, 0.105); /* a panel's own border, a step over the dividers inside it (--line) */
+  --row-line: color-mix(in srgb, var(--line), var(--line-strong)); /* between list rows, and round their avatars and plain chips */
+  --danger: #ef8a8e;
+  --danger-soft: rgba(239, 138, 142, 0.12);
+  --danger-line: rgba(239, 138, 142, 0.3);
+  --danger-fill: #c4434b;
+  --danger-ink: #ffffff;
+  --warn: #e5c07b;
+  --warn-soft: rgba(229, 192, 123, 0.1);
+  --warn-line: rgba(229, 192, 123, 0.3);
+  --track: rgba(214, 204, 255, 0.1);
+  --scrim: rgba(4, 3, 6, 0.62);
+  --shadow-raised: 0 1px 2px rgba(0, 0, 0, 0.24);
+  --shadow-float: 0 6px 18px rgba(0, 0, 0, 0.28);
 
   /* Radii */
   --r-xs: 6px;
@@ -102,10 +115,12 @@
   --r-lg: 14px;
   --r-xl: 18px;
   --r-full: 999px;
-
-  /* Shadows */
-  --shadow-raised: 0 2px 7px var(--shadow);
-  --shadow-float: 0 8px 24px var(--shadow);
+  /* C2 parts (the mock-up's names): panels, rows inside them, the gap between panels, and the one left and
+     right padding for everything in a panel (its head, its body, the band, the stats row) */
+  --panel-x: 20px;
+  --r-panel: 20px;
+  --r-row: 12px;
+  --gap: 14px;
 
   /* Motion */
   --dur-1: 120ms;
@@ -116,62 +131,86 @@
   --ease-exit: cubic-bezier(0.3, 0, 0.8, 0.15);
   --ease-hover: cubic-bezier(0.4, 0, 0.2, 1);
 
-  /* Layout */
-  --sidebar-w: 196px;
-  --page-pad-x: 40px;
+  /* Layout sizes (sidebar width, page padding, top strip) belong to the window frame: frame.css. */
 }
 
 :root[data-theme="light"] {
   color-scheme: light;
 
-  --ground: #fbfcff;
-  --rail: #e9f0f6;
-  --rail-end: #f0f2f7;
-  --panel: #f0f3f8;
-  --raised: #ffffff;
-  --hover: #eef2f8;
-  --line: #e1e6ee;
-  --edge: #cbd4e1;
-  --track: #dce4ee;
-  --shadow: #1b33551c;
+  /* ---------- C2 colour list, light (copied from the mock-up) ---------- */
+  --bg: #edecf1;
+  --panel: #fcfbfd;
+  --panel-hi: #f3f2f7;
+  --line: rgba(30, 18, 56, 0.085);
+  --line-strong: rgba(30, 18, 56, 0.13);
+  --edge: rgba(30, 18, 56, 0.1);
 
-  --transcript-surface: #f4f7fb;
-  --transcript-hover: #edf2fa;
-  --transcript-edge: #dfe6ef;
+  --text-1: #151419;
+  --text-2: #524f5c;
+  --text-3: #67646f;
 
-  --hero: #e8f0fb;
-  --hero-end: #dce8f7;
-  --hero-bloom: #e6dff8;
+  --accent: #6d58ec;
+  --accent-text: #5a44dc;
+  --accent-graph: #6d58ec;
+  --accent-ink: #ffffff;
+  --accent-soft: rgba(109, 88, 236, 0.1);
+  --accent-line: rgba(109, 88, 236, 0.3);
+  --accent-track: rgba(109, 88, 236, 0.1);
 
-  --ink: #1b2738;
-  --sub: #47566b;
-  --quiet: #5c6b80;
+  --soft: #8578c8;
+  --soft-text: #56489e;
+  --soft-soft: rgba(125, 108, 205, 0.1);
+  --soft-line: rgba(125, 108, 205, 0.24);
 
-  --blue: #31568d;
-  --blue-soft: #e4ecfa;
-  --button: #2c4d7d;
-  --button-text: #ffffff;
+  --ready: #2f9e78;
+  --ready-ring: rgba(47, 158, 120, 0.11);
 
-  --violet: #5e43a9;
-  --violet-soft: #eee8fb;
-  --violet-bar: #b19bdf;
-  --violet-deep: #7a56c6;
+  --chip: rgba(30, 18, 56, 0.04);
+  --chip-line: rgba(30, 18, 56, 0.08);
+  --hover: rgba(30, 18, 56, 0.035);
+  --active: rgba(30, 18, 56, 0.06);
+  --kbd: #ffffff;
+  --kbd-line: rgba(30, 18, 56, 0.16);
 
-  --teal: #235f59;
-  --teal-soft: #e1f2ee;
-  --teal-bar: #76ada3;
-  --teal-deep: #377d73;
+  --viz-off: rgba(30, 18, 56, 0.07);
+  --viz-on: #a09cab;
+  --dot-off: rgba(30, 18, 56, 0.065);
+  --dot-on: rgba(30, 18, 56, 0.47);
+  --dot-hi: rgba(30, 18, 56, 0.78);
+  --dot-hover-off: rgba(30, 18, 56, 0.14);
+  --spark: rgba(30, 18, 56, 0.47);
 
-  --amber: #805321;
-  --amber-soft: #f8eee0;
-  --amber-bar: #c49b6a;
-  --amber-deep: #a36b35;
+  --tip-bg: #1c1a22;
+  --tip-line: rgba(0, 0, 0, 0.2);
+  --tip-text: #edecf1;
+  --tip-text-2: #a8a5b1;
+  --glass: rgba(252, 251, 253, 0.95);
+  --glass-line: rgba(30, 18, 56, 0.12);
+  --panel-shadow: 0 1px 2px rgba(24, 14, 48, 0.03);
+  --tile-a: #8b78f8;
+  --tile-b: #5441d0;
+  --glow: 109, 88, 236;
+  --star: #5a44dc;
+  --sky-a: rgba(124, 104, 240, 0.2);
+  --sky-b: rgba(124, 104, 240, 0.05);
+  --focus: #6d58ec;
+  --scroll-thumb: rgba(30, 18, 56, 0.14);
+  --wc-hover: rgba(0, 0, 0, 0.055);
 
-  --green: #27674f;
-  --green-soft: #e1f2ee;
-  --red: #9b3838;
-  --red-soft: #faeaea;
-  --red-strong: #c83e42;
+  /* ---------- Beyond the mock-up, light ---------- */
+  --panel-line: rgba(30, 18, 56, 0.12);
+  --danger: #b3373f;
+  --danger-soft: rgba(179, 55, 63, 0.08);
+  --danger-line: rgba(179, 55, 63, 0.28);
+  --danger-fill: #b83a42;
+  --danger-ink: #ffffff;
+  --warn: #84540f;
+  --warn-soft: rgba(132, 84, 15, 0.08);
+  --warn-line: rgba(132, 84, 15, 0.28);
+  --track: rgba(30, 18, 56, 0.1);
+  --scrim: rgba(21, 20, 25, 0.28);
+  --shadow-raised: 0 1px 2px rgba(24, 14, 48, 0.07);
+  --shadow-float: 0 8px 24px rgba(24, 14, 48, 0.14);
 }
 
 @media (prefers-reduced-motion: reduce) {

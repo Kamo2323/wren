@@ -1,9 +1,11 @@
 // Typed wrappers over Tauri `invoke()` for every command the UI uses (Tasks 1, 4, 8, 9).
 // When the page is not running inside Tauri (Playwright screenshots, `vite` in a browser) every call
 // falls back to mock data from mock.ts, so the UI can be built and checked without the Rust side.
-// Add `?mock=empty` to the URL for the first-run (no data) look. Other mock switches (screenshots only):
+// Add `?mock=empty` to the URL for the first-run (no data) look, or `?mock=c2` for the C2 mock-up's data
+// (mockC2.ts; what scripts/shots.mjs shoots). Other mock switches (screenshots only):
 // `?others=Willow,Glaido` (apps running), `?claude=nokey` (no Claude key saved), `?watcher=off`,
 // `?big=1` (six-figure totals), `?fail=1` (every read fails, for the error states), `?engine=failed|cpu|setup`,
+// `?starfield=on` (Settings → Appearance → Starfield switched on),
 // `?setup=needed|running|paused|failed|nospace|starting|done|unsupported` (first-run speech setup).
 
 import type {
@@ -21,9 +23,10 @@ import type {
   UpdateStatus,
   WatcherStatus,
 } from "./types";
-import { emptyStats, mockDictionary, mockStats, mockTranscriptions } from "./mock";
 import { replaceWord, wordCount } from "./text";
 import { browserCopy, copyTextWith } from "./copy";
+import { markLoadInReady, markWindowShown } from "./loadIn";
+import type { ResolvedTheme } from "./theme";
 
 export { replaceWord } from "./text";
 
@@ -32,18 +35,40 @@ export const inTauri: boolean =
 
 const mockParams = typeof location !== "undefined" ? new URLSearchParams(location.search) : new URLSearchParams();
 const mockEmpty = mockParams.get("mock") === "empty";
+const mockC2 = mockParams.get("mock") === "c2";
+
+// The browser mock's sample data (mock.ts; mockC2.ts for ?mock=c2) are chunks of their own, fetched only
+// outside Tauri, so the real app never downloads or parses them (code review #11).
+const sample = inTauri ? null : await import("./mock");
+const sampleC2 = inTauri || !mockC2 ? null : await import("./mockC2");
 
 async function call<T>(cmd: string, args?: Record<string, unknown>): Promise<T> {
   const { invoke } = await import("@tauri-apps/api/core");
   return invoke<T>(cmd, args);
 }
 
+/** A change made in this window that adds or removes dictations, dictionary entries or meetings. The
+ *  sidebar's counts follow it (useNavCounts); Rust's own changes arrive as events instead. */
+export const DATA_CHANGED_EVENT = "wren:data-changed";
+
+export function notifyDataChanged(): void {
+  if (typeof window !== "undefined") window.dispatchEvent(new Event(DATA_CHANGED_EVENT));
+}
+
+/** Resolves like `p`, then tells the sidebar the counts may have changed. */
+export function changesData<T>(p: Promise<T>): Promise<T> {
+  return p.then((v) => {
+    notifyDataChanged();
+    return v;
+  });
+}
+
 // ---------- mock store (browser only) ----------
 // Every mock read hands out copies, like the real IPC does, so the pages can't share objects with the store.
 
 const mock = {
-  history: mockEmpty ? [] : mockTranscriptions(),
-  dictionary: mockEmpty ? [] : mockDictionary(),
+  history: !sample || mockEmpty ? [] : sampleC2 ? sampleC2.c2Transcriptions(Date.now()) : sample.mockTranscriptions(),
+  dictionary: !sample || mockEmpty ? [] : sampleC2 ? sampleC2.c2Dictionary(Date.now()) : sample.mockDictionary(),
   nextId: 100,
   settings: {
     version: 1,
@@ -64,11 +89,14 @@ const mock = {
     aiCleanup: { enabled: mockParams.get("ai") === "on", model: "claude-haiku-5-5", codingStyle: "rewrite" },
     watcherEnabled: null,
     willowSeedImported: false,
-    theme: ((): "dark" | "light" | null => {
+    // Like a new install: Dark unless the URL picks a theme (?theme=system follows the OS).
+    theme: ((): ResolvedTheme | null => {
       const t = mockParams.get("theme");
-      return t === "dark" || t === "light" ? t : null;
+      return t === "light" ? t : t === "system" ? null : "dark";
     })(),
-    meetingName: mockParams.get("name") ?? "",
+    // Off, like a new install; `?starfield=on` turns it on (`npm run shots -- --starfield`).
+    starfield: mockParams.get("starfield") === "on",
+    meetingName: mockParams.get("name") ?? sampleC2?.C2_NAME ?? "",
     claudeModel: "claude-opus-5-5",
     saveCallDiagnostics: false,
   } as Settings,
@@ -113,7 +141,7 @@ export const DEFAULT_CONSTANTS: UiConstants = {
 export const getConstants = (): Promise<UiConstants> =>
   inTauri ? call<UiConstants>("get_constants").then((c) => ({ ...DEFAULT_CONSTANTS, ...c })) : later({ ...DEFAULT_CONSTANTS });
 
-export const appVersion = (): Promise<string> => (inTauri ? call("app_version") : later("0.1.0"));
+export const appVersion = (): Promise<string> => (inTauri ? call("app_version") : later(mockC2 ? "0.1.14" : "0.1.0"));
 export const getSettings = (): Promise<Settings> => (inTauri ? call("get_settings") : read(structuredClone(mock.settings)));
 export const saveSettings = (settings: Settings): Promise<void> => {
   if (inTauri) return call("save_settings", { settings });
@@ -121,7 +149,7 @@ export const saveSettings = (settings: Settings): Promise<void> => {
   return later(undefined);
 };
 
-export const setWindowTheme = (theme: "dark" | "light" | null): Promise<void> =>
+export const setWindowTheme = (theme: ResolvedTheme | null): Promise<void> =>
   inTauri ? call("set_window_theme", { theme }) : Promise.resolve();
 
 export const accessibilityStatus = (): Promise<boolean> =>
@@ -211,25 +239,33 @@ export const historySearch = (query: string): Promise<TranscriptionRow[]> => {
 };
 
 export const historyDelete = (id: string): Promise<void> => {
-  if (inTauri) return call("history_delete", { id });
+  if (inTauri) return changesData(call("history_delete", { id }));
   mock.history = mock.history.filter((r) => r.id !== id);
-  return later(undefined);
+  return changesData(later(undefined));
 };
 
 /** Deletes every transcription (and its audio) now; resolves to how many were deleted. Stats stay. */
 export const historyDeleteAll = (): Promise<number> => {
-  if (inTauri) return call("history_delete_all");
+  if (inTauri) return changesData(call("history_delete_all"));
   const n = mock.history.length;
   mock.history = [];
-  return later(n);
+  return changesData(later(n));
 };
 
 export const statsGet = (): Promise<Stats> =>
-  inTauri ? call("stats_get") : read(mockEmpty ? emptyStats() : mockStats(new Date(), mockParams.get("big") === "1"));
+  inTauri
+    ? call("stats_get")
+    : read(
+        mockEmpty
+          ? sample!.emptyStats()
+          : sampleC2
+            ? sampleC2.c2Stats(Date.now())
+            : sample!.mockStats(new Date(), mockParams.get("big") === "1"),
+      );
 
 /** Replace `from` with `to` in a transcription and teach the dictionary (Task 4 `fix_word`). */
 export const historyFixWord = (id: string, from: string, to: string): Promise<FixWordResult> => {
-  if (inTauri) return call("history_fix_word", { id, from, to });
+  if (inTauri) return changesData(call("history_fix_word", { id, from, to }));
   const row = mock.history.find((r) => r.id === id);
   if (row) {
     // mirrors Rust Store::fix_word: the text is rewritten and its word count follows
@@ -253,23 +289,23 @@ export const historyFixWord = (id: string, from: string, to: string): Promise<Fi
     term = { ...entry, id: mock.nextId++, kind: "term", fromText: null };
     mock.dictionary.push(term);
   }
-  return later(structuredClone({ replacement: entry, term }));
+  return changesData(later(structuredClone({ replacement: entry, term })));
 };
 
 export const dictionaryList = (): Promise<DictionaryEntry[]> => (inTauri ? call("dictionary_list") : read(structuredClone(mock.dictionary)));
 
 export const dictionaryAddTerm = (word: string): Promise<DictionaryEntry> => {
-  if (inTauri) return call("dictionary_add_term", { word });
+  if (inTauri) return changesData(call("dictionary_add_term", { word }));
   const e: DictionaryEntry = { id: mock.nextId++, kind: "term", fromText: null, toText: word, source: "manual", status: "active", observations: 0, hits: 0, createdAt: new Date().toISOString() };
   mock.dictionary.push(e);
-  return later(structuredClone(e));
+  return changesData(later(structuredClone(e)));
 };
 
 export const dictionaryAddReplacement = (from: string, to: string): Promise<DictionaryEntry> => {
-  if (inTauri) return call("dictionary_add_replacement", { from, to });
+  if (inTauri) return changesData(call("dictionary_add_replacement", { from, to }));
   const e: DictionaryEntry = { id: mock.nextId++, kind: "replacement", fromText: from, toText: to, source: "manual", status: "active", observations: 0, hits: 0, createdAt: new Date().toISOString() };
   mock.dictionary.push(e);
-  return later(structuredClone(e));
+  return changesData(later(structuredClone(e)));
 };
 
 export const dictionarySetStatus = (id: number, status: EntryStatus): Promise<void> => {
@@ -280,9 +316,9 @@ export const dictionarySetStatus = (id: number, status: EntryStatus): Promise<vo
 };
 
 export const dictionaryDelete = (id: number): Promise<void> => {
-  if (inTauri) return call("dictionary_delete", { id });
+  if (inTauri) return changesData(call("dictionary_delete", { id }));
   mock.dictionary = mock.dictionary.filter((d) => d.id !== id);
-  return later(undefined);
+  return changesData(later(undefined));
 };
 
 // ---------- Task 8: popup actions, engine, audio ----------
@@ -298,11 +334,31 @@ export const popupHitRect = (r: { x: number; y: number; w: number; h: number }):
   inTauri ? call("popup_hit_rect", r) : Promise.resolve();
 
 let readySent = false;
-/** The main window has painted its first screen: Rust shows the window (once). Safe to call often. */
+let showAfter: Promise<void> = Promise.resolve();
+
+/** Keeps the window hidden until `p` settles, even once the page has painted. App uses it while the theme is
+ *  only the pre-paint's guess, so the window never opens in the wrong theme. Rust still shows the window
+ *  after MAIN_SHOW_FALLBACK_MS. Call it before mainReady(). */
+export function showMainAfter(p: Promise<unknown>): void {
+  showAfter = p.then(
+    () => undefined,
+    () => undefined,
+  );
+}
+
+/** The main window has painted its first screen: Rust shows the window (once), and the load-in can start
+ *  once the window is on screen (`main_ready` answers whether it is; with `--hidden` it isn't yet, and
+ *  `main://shown` follows when it opens). Safe to call often. */
 export function mainReady(): void {
+  markLoadInReady();
   if (readySent || !inTauri) return;
   readySent = true;
-  void call("main_ready").catch(() => {});
+  void showAfter
+    .then(() => call<boolean>("main_ready"))
+    .then((visible) => {
+      if (visible) markWindowShown();
+    })
+    .catch(() => {});
 }
 
 /** Accepts the Rust `EngineStatus` however serde tags it (unit strings, external or internal tags). */
@@ -617,6 +673,8 @@ export const onUpdateStatus = (h: (s: UpdateStatus) => void): Promise<Unlisten> 
   });
 };
 export const onOpenUpdates = (h: () => void) => on<unknown>("tray://open-updates", () => h());
+/** Rust has shown the main window (the first show, the tray, the dock, a second launch). */
+export const onMainShown = (h: () => void) => on<unknown>("main://shown", () => h());
 
 // ---------- helpers ----------
 

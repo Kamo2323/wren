@@ -16,6 +16,9 @@ pub const MAIN_LABEL: &str = "main";
 /// Payload: `bool` (true = paused).
 pub const EVENT_PAUSE_TOGGLED: &str = "tray://pause-toggled";
 pub const EVENT_REINSTALL_HOOK: &str = "tray://reinstall-hook";
+/// The main window has just been shown. The page plays its load-in the first time (once per launch),
+/// which matters when Wren started hidden and the window first opens long after the page loaded.
+pub const EVENT_MAIN_SHOWN: &str = "main://shown";
 
 static UPDATE_MENU_ITEM: Mutex<Option<MenuItem<Wry>>> = Mutex::new(None);
 /// The meeting items (pause/resume, stop), enabled only while a meeting records.
@@ -125,6 +128,7 @@ pub fn first_show(app: &AppHandle) {
         #[cfg(target_os = "macos")]
         activate_macos_app(app);
         let _ = win.show();
+        let _ = app.emit(EVENT_MAIN_SHOWN, ());
     }
 }
 
@@ -136,7 +140,13 @@ pub fn show_main(app: &AppHandle) {
         let _ = win.unminimize();
         let _ = win.show();
         let _ = win.set_focus();
+        let _ = app.emit(EVENT_MAIN_SHOWN, ());
     }
+}
+
+/// Whether the main window is on screen (the page's load-in waits for it).
+pub fn main_visible(app: &AppHandle) -> bool {
+    app.get_webview_window(MAIN_LABEL).and_then(|w| w.is_visible().ok()).unwrap_or(false)
 }
 
 /// Keeps the tray menu's update item in sync with [`UpdateStatus`].

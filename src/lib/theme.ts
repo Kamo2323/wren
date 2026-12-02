@@ -11,7 +11,7 @@ export function normalizeThemePreference(raw: string | null | undefined): ThemeC
   return "system";
 }
 
-export function toSettingsTheme(choice: ThemeChoice): "dark" | "light" | null {
+export function toSettingsTheme(choice: ThemeChoice): ResolvedTheme | null {
   return choice === "system" ? null : choice;
 }
 
@@ -25,19 +25,32 @@ export function systemPrefersDark(): boolean {
   return window.matchMedia("(prefers-color-scheme: dark)").matches;
 }
 
-export function urlThemeOverride(): "dark" | "light" | null {
+export function urlThemeOverride(): ResolvedTheme | null {
   if (typeof location === "undefined") return null;
   const p = new URLSearchParams(location.search).get("theme");
   return p === "dark" || p === "light" ? p : null;
 }
 
-export function readCachedTheme(): ThemeChoice {
+/** The choice the pre-paint cache holds ("System" is cached as the word "system"), or null when nothing is
+ *  cached. Nothing cached is a new install (Dark, Rust's default) or the first launch after updating from a
+ *  version that cached System by removing the key: only the saved settings can tell which. */
+export function cachedThemeChoice(raw: string | null): ThemeChoice | null {
+  return raw === "dark" || raw === "light" || raw === "system" ? raw : null;
+}
+
+/** What to paint before the saved settings answer: the cached choice, or a new install's Dark. */
+export function themeGuess(cached: ThemeChoice | null): ThemeChoice {
+  return cached ?? "dark";
+}
+
+/** The `?theme=` override or the cached choice; null when nothing is cached (see cachedThemeChoice). */
+export function readCachedTheme(): ThemeChoice | null {
   const fromUrl = urlThemeOverride();
   if (fromUrl) return fromUrl;
   try {
-    return normalizeThemePreference(localStorage.getItem(THEME_STORAGE_KEY));
+    return cachedThemeChoice(localStorage.getItem(THEME_STORAGE_KEY));
   } catch {
-    return "system";
+    return null;
   }
 }
 
@@ -48,8 +61,7 @@ export function applyDomTheme(choice: ThemeChoice, persistCache = true): Resolve
   }
   if (persistCache && !urlThemeOverride()) {
     try {
-      if (choice === "system") localStorage.removeItem(THEME_STORAGE_KEY);
-      else localStorage.setItem(THEME_STORAGE_KEY, choice);
+      localStorage.setItem(THEME_STORAGE_KEY, choice);
     } catch {
       /* storage unavailable */
     }

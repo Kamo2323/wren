@@ -11,8 +11,10 @@ use std::path::Path;
 
 const PREVIEW_MAX_CHARS: usize = 140;
 
+/// Read `FROM meetings m`: the last column asks whether any Enhanced notes exist for the meeting.
 const MEETING_COLS: &str = "id, title, title_edited, started_at_utc, ended_at_utc, duration_ms, status, capture_mode, \
-     my_notes, participants_json, teams_self_name, audio_deleted_at";
+     my_notes, participants_json, teams_self_name, audio_deleted_at, \
+     EXISTS (SELECT 1 FROM meeting_notes n WHERE n.meeting_id = m.id)";
 
 fn bad(col: usize, what: &str, v: &str) -> rusqlite::Error {
     super::bad_value(col, what, v)
@@ -36,6 +38,7 @@ fn meeting_from_row(r: &Row<'_>) -> rusqlite::Result<MeetingRow> {
         participants: serde_json::from_str(&participants).unwrap_or_default(),
         teams_self_name: r.get(10)?,
         audio_available: audio_deleted.is_none(),
+        has_notes: r.get::<_, i64>(12)? != 0,
         preview: None,
     })
 }
@@ -201,8 +204,8 @@ impl Store {
         ))?;
         let rows = st.query_map([], |r| {
             let mut m = meeting_from_row(r)?;
-            let medium: Option<String> = r.get(12)?;
-            let first: Option<String> = r.get(13)?;
+            let medium: Option<String> = r.get(13)?;
+            let first: Option<String> = r.get(14)?;
             m.preview = medium.as_deref().and_then(first_summary_line).or(first).map(|s| clip(&s));
             Ok(m)
         })?;
@@ -212,7 +215,7 @@ impl Store {
     pub fn meeting_get(&self, id: &str) -> StoreResult<Option<MeetingRow>> {
         let conn = self.conn()?;
         Ok(conn
-            .query_row(&format!("SELECT {MEETING_COLS} FROM meetings WHERE id = ?1"), [id], meeting_from_row)
+            .query_row(&format!("SELECT {MEETING_COLS} FROM meetings m WHERE m.id = ?1"), [id], meeting_from_row)
             .optional()?)
     }
 

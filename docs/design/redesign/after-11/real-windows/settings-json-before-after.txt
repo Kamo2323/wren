@@ -1,0 +1,84 @@
+Ticket 11, Windows run, 2026-12-02. The real Wren window of branch worktree-agent-afae6e5c4a536e924
+(npx tauri build --debug --no-bundle), run with its own WREN_HOME (fresh, so no settings.json until the
+first change), the installed engine via WREN_RUNTIME_ROOT, and driven over WebView2's remote debugging port.
+Raw output of the driver script, unedited.
+
+pages: http://tauri.localhost/#home | http://tauri.localhost/popup.html
+UI before: {"c2Index":true,"panels":10,"typingWpm":"52","sounds":"false","startLabel":"Start with Windows","systemAudioRow":false,"engine":"Ready","readyDot":"rgb(111, 201, 168)","window":"1200x800"}
+=== settings.json BEFORE (after turning Sounds on) ===
+{
+  "version": 1,
+  "engine": {
+    "model": "large-v3-turbo",
+    "computeType": "int8_float16",
+    "beamSize": 1,
+    "language": "en",
+    "vadFilter": true,
+    "conditionOnPreviousText": false,
+    "cpuFallbackModel": "small.en"
+  },
+  "micDevice": null,
+  "alwaysOpenMic": false,
+  "typingWpm": 52,
+  "startWithWindows": false,
+  "sounds": true,
+  "aiCleanup": {
+    "enabled": false,
+    "model": "claude-haiku-5-5",
+    "codingStyle": "rewrite"
+  },
+  "watcherEnabled": null,
+  "willowSeedImported": false,
+  "theme": "dark",
+  "meetingName": "",
+  "claudeModel": "claude-opus-5-5",
+  "saveCallDiagnostics": false
+}
+=== settings.json AFTER (typing speed set to 70) ===
+{
+  "version": 1,
+  "engine": {
+    "model": "large-v3-turbo",
+    "computeType": "int8_float16",
+    "beamSize": 1,
+    "language": "en",
+    "vadFilter": true,
+    "conditionOnPreviousText": false,
+    "cpuFallbackModel": "small.en"
+  },
+  "micDevice": null,
+  "alwaysOpenMic": false,
+  "typingWpm": 70,
+  "startWithWindows": false,
+  "sounds": true,
+  "aiCleanup": {
+    "enabled": false,
+    "model": "claude-haiku-5-5",
+    "codingStyle": "rewrite"
+  },
+  "watcherEnabled": null,
+  "willowSeedImported": false,
+  "theme": "dark",
+  "meetingName": "",
+  "claudeModel": "claude-opus-5-5",
+  "saveCallDiagnostics": false
+}
+=== changed lines ===
+-   "typingWpm": 52,
++   "typingWpm": 70,
+UI after: {"c2Index":true,"panels":10,"typingWpm":"70","sounds":"true","startLabel":"Start with Windows","systemAudioRow":false,"engine":"Ready","readyDot":"rgb(111, 201, 168)","window":"1200x800"}
+
+--- the app quit and started again (same WREN_HOME) ---
+pages: http://tauri.localhost/#home | http://tauri.localhost/popup.html
+UI after relaunch: {"c2Index":true,"panels":10,"typingWpm":"70","sounds":"true","startLabel":"Start with Windows","systemAudioRow":false,"engine":"Warming up","readyDot":"rgb(179, 166, 230)","window":"1200x800"}
+
+--- the two pill choices (coding style, theme) save too ---
+(the first try clicked Tidy, then stopped on an ambiguous selector: the frame's theme switch also has data-theme-opt)
+file before: {"codingStyle":"tidy","theme":"dark"}
+reset first: {"codingStyle":"rewrite"}
+file after:  {"codingStyle":"tidy","theme":"light"}
+page theme: light
+restored:    {"codingStyle":"rewrite","theme":"dark"}
+
+readyDot rgb(111, 201, 168) is --ready (#6fc9a8, dark); rgb(179, 166, 230) is --soft (#b3a6e6), the busy dot while the
+engine warms up after the relaunch.

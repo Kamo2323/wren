@@ -1,0 +1,1590 @@
+/* Wren Home, direction C2: C (Dither) in A's purple.
+   Purple-black panels with large radii, one ordered-dither band on the top panel, lavender
+   accent, soft lavender for secondary states, pill chips, A's starfield behind the logo, A's
+   round-dot chart and (by default) A's tile sparklines. Inter throughout (locked in 2026-12-02).
+   The stats row under the greeting comes in four versions, A to D (review bar "Stats row"). */
+
+:root {
+  --font-display: "Inter", system-ui, sans-serif;
+  --font-body: "Inter", system-ui, sans-serif;
+
+  --r-window: 10px;
+  --r-panel: 20px;
+  --r-row: 12px;
+  --pad-page: 24px;
+  --gap: 14px;
+}
+
+/* ---------- Colour tokens ----------
+   C's colour relationships with every green swapped for purple: lavender accent (direction A's),
+   a soft lavender for secondary states, purple-tinted blacks. Only the "Ready" dot stays green. */
+
+html[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #08070a;
+  --panel: #0e0d11;
+  --panel-hi: #141319;
+  --line: rgba(214, 204, 255, 0.075);
+  --line-strong: rgba(214, 204, 255, 0.12);
+  --edge: rgba(214, 204, 255, 0.09);
+
+  --text-1: #edecf1;
+  --text-2: #a8a5b1;
+  --text-3: #8a8792;
+
+  --accent: #9b8afb;
+  --accent-text: #b2a6ff;
+  --accent-graph: #9b8afb;
+  --accent-ink: #120c2e;
+  --accent-soft: rgba(155, 138, 251, 0.12);
+  --accent-line: rgba(155, 138, 251, 0.32);
+  --accent-track: rgba(155, 138, 251, 0.13);
+
+  --soft: #b3a6e6;
+  --soft-text: #c2b8f0;
+  --soft-soft: rgba(179, 166, 230, 0.11);
+  --soft-line: rgba(179, 166, 230, 0.22);
+
+  --ready: #6fc9a8;
+  --ready-ring: rgba(111, 201, 168, 0.11);
+
+  --chip: rgba(214, 204, 255, 0.05);
+  --chip-line: rgba(214, 204, 255, 0.075);
+  --hover: rgba(214, 204, 255, 0.035);
+  --active: rgba(214, 204, 255, 0.065);
+  --kbd: rgba(214, 204, 255, 0.08);
+  --kbd-line: rgba(214, 204, 255, 0.12);
+
+  /* stat tile strips (C style) */
+  --viz-off: rgba(214, 204, 255, 0.065);
+  --viz-on: #6c6976;
+  /* round dots and sparklines (A style) */
+  --dot-off: rgba(214, 204, 255, 0.06);
+  --dot-on: rgba(226, 220, 255, 0.3);
+  --dot-hi: rgba(240, 237, 255, 0.9);
+  --dot-hover-off: rgba(214, 204, 255, 0.1);
+  --spark: rgba(226, 220, 255, 0.26);
+
+  --tip-bg: #1c1a22;
+  --tip-line: rgba(214, 204, 255, 0.12);
+  --tip-text: #edecf1;
+  --tip-text-2: #a8a5b1;
+  --glass: rgba(10, 9, 13, 0.72);
+  --glass-line: rgba(214, 204, 255, 0.12);
+  --panel-shadow: 0 0 0 0 transparent;
+  --tile-a: #9a8afc;
+  --tile-b: #5a47d4;
+  --glow: 124, 104, 255;
+  --star: #ffffff;
+  --sky-a: rgba(133, 112, 255, 0.4);
+  --sky-b: rgba(92, 76, 220, 0.14);
+  --focus: #b2a6ff;
+  --scroll-thumb: rgba(214, 204, 255, 0.1);
+  --wc-hover: rgba(255, 255, 255, 0.07);
+}
+
+html[data-theme="light"] {
+  color-scheme: light;
+  --bg: #edecf1;
+  --panel: #fcfbfd;
+  --panel-hi: #f3f2f7;
+  --line: rgba(30, 18, 56, 0.085);
+  --line-strong: rgba(30, 18, 56, 0.13);
+  --edge: rgba(30, 18, 56, 0.1);
+
+  --text-1: #151419;
+  --text-2: #524f5c;
+  --text-3: #67646f;
+
+  --accent: #6d58ec;
+  --accent-text: #5a44dc;
+  --accent-graph: #6d58ec;
+  --accent-ink: #ffffff;
+  --accent-soft: rgba(109, 88, 236, 0.1);
+  --accent-line: rgba(109, 88, 236, 0.3);
+  --accent-track: rgba(109, 88, 236, 0.1);
+
+  --soft: #8578c8;
+  --soft-text: #56489e;
+  --soft-soft: rgba(125, 108, 205, 0.1);
+  --soft-line: rgba(125, 108, 205, 0.24);
+
+  --ready: #2f9e78;
+  --ready-ring: rgba(47, 158, 120, 0.11);
+
+  --chip: rgba(30, 18, 56, 0.04);
+  --chip-line: rgba(30, 18, 56, 0.08);
+  --hover: rgba(30, 18, 56, 0.035);
+  --active: rgba(30, 18, 56, 0.06);
+  --kbd: #ffffff;
+  --kbd-line: rgba(30, 18, 56, 0.16);
+
+  --viz-off: rgba(30, 18, 56, 0.07);
+  --viz-on: #a09cab;
+  --dot-off: rgba(30, 18, 56, 0.06);
+  --dot-on: rgba(30, 18, 56, 0.22);
+  --dot-hi: rgba(30, 18, 56, 0.78);
+  --dot-hover-off: rgba(30, 18, 56, 0.09);
+  --spark: rgba(30, 18, 56, 0.22);
+
+  --tip-bg: #1c1a22;
+  --tip-line: rgba(0, 0, 0, 0.2);
+  --tip-text: #edecf1;
+  --tip-text-2: #a8a5b1;
+  --glass: rgba(252, 251, 253, 0.82);
+  --glass-line: rgba(30, 18, 56, 0.12);
+  --panel-shadow: 0 1px 2px rgba(24, 14, 48, 0.04), 0 4px 16px -8px rgba(24, 14, 48, 0.08);
+  --tile-a: #8b78f8;
+  --tile-b: #5441d0;
+  --glow: 109, 88, 236;
+  --star: #5a44dc;
+  --sky-a: rgba(124, 104, 240, 0.2);
+  --sky-b: rgba(124, 104, 240, 0.05);
+  --focus: #6d58ec;
+  --scroll-thumb: rgba(30, 18, 56, 0.14);
+  --wc-hover: rgba(0, 0, 0, 0.055);
+}
+
+/* Smooth colour change when the theme switch is used (class set for ~250 ms by home.js). */
+html.theme-anim .wren-window,
+html.theme-anim .wren-window *,
+html.theme-anim .wren-window *::before,
+html.theme-anim .wren-window *::after {
+  transition:
+    background-color 200ms ease,
+    border-color 200ms ease,
+    color 200ms ease,
+    fill 200ms ease,
+    stroke 200ms ease,
+    box-shadow 200ms ease !important;
+}
+
+/* ---------- Window and frame ---------- */
+
+.wren-window {
+  position: relative;
+  box-sizing: border-box;
+  display: grid;
+  grid-template-columns: clamp(196px, 18.4%, 222px) minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr);
+  overflow: hidden;
+  background: var(--bg);
+  color: var(--text-1);
+  font-family: var(--font-body);
+  font-size: 13.5px;
+  line-height: 1.4;
+  letter-spacing: 0;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
+  border-radius: var(--r-window);
+}
+html[data-os="windows"] .wren-window {
+  --r-window: 8px;
+}
+.wren-window::after {
+  /* hairline window edge */
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow: inset 0 0 0 1px var(--edge);
+  pointer-events: none;
+  z-index: 50;
+}
+.wren-window *,
+.wren-window *::before,
+.wren-window *::after {
+  box-sizing: border-box;
+}
+:where(.wren-window) button {
+  font: inherit;
+  color: inherit;
+  letter-spacing: inherit;
+  background: none;
+  border: 0;
+  padding: 0;
+  margin: 0;
+  cursor: pointer;
+  text-align: inherit;
+}
+:where(.wren-window) :where(h1, h2, p, ul, dl, dd) {
+  margin: 0;
+  padding: 0;
+}
+:where(.wren-window) ul {
+  list-style: none;
+}
+.wren-window :focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+.num {
+  font-variant-numeric: tabular-nums;
+}
+.i {
+  width: 16px;
+  height: 16px;
+  flex: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+/* Windows title bar */
+.titlebar {
+  grid-column: 1 / -1;
+  grid-row: 1;
+  position: relative;
+  z-index: 1;
+  display: none;
+  height: 32px;
+  align-items: stretch;
+  justify-content: space-between;
+  background: var(--bg);
+  user-select: none;
+}
+html[data-os="windows"] .titlebar {
+  display: flex;
+  background: transparent; /* the title bar is the app colour; lets the starfield run up behind "Wren" */
+}
+.titlebar__title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-left: 12px;
+  font-size: 12px;
+  color: var(--text-2);
+}
+.titlebar__logo {
+  width: 16px;
+  height: 16px;
+}
+.titlebar__controls {
+  display: flex;
+}
+.wc {
+  width: 46px;
+  height: 32px;
+  display: grid;
+  place-items: center;
+  color: var(--text-1);
+}
+.wren-window .wc:focus-visible {
+  outline-offset: -2px;
+}
+.wc svg {
+  width: 10px;
+  height: 10px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1;
+  shape-rendering: crispEdges;
+}
+.wc--close svg {
+  shape-rendering: geometricPrecision;
+}
+.wc:hover {
+  background: var(--wc-hover);
+}
+.wc--close:hover {
+  background: #c42b1c;
+  color: #fff;
+}
+
+/* Mac traffic lights, inside the sidebar */
+.traffic {
+  position: absolute;
+  top: 18px;
+  left: 18px;
+  display: none;
+  gap: 8px;
+}
+html[data-os="mac"] .traffic {
+  display: flex;
+}
+.traffic__l {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 0.5px rgba(0, 0, 0, 0.18);
+}
+.traffic__l--r {
+  background: #ff5f57;
+}
+.traffic__l--y {
+  background: #febc2e;
+}
+.traffic__l--g {
+  background: #28c840;
+}
+
+/* ---------- Sidebar ---------- */
+
+.sidebar {
+  grid-column: 1;
+  grid-row: 2;
+  position: relative;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  padding: 12px 12px 14px;
+}
+html[data-os="mac"] .sidebar {
+  padding-top: 48px;
+}
+
+/* Starfield: one small patch behind the logo (direction A's, T3 Code's header).
+   Stars never sit on text or controls: home.js keeps the logo, name, traffic lights and title clear. */
+.sky {
+  --cy: 66px; /* centre of the logo row, in sky coordinates */
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 100%;
+  height: 96px;
+  pointer-events: none;
+  background:
+    radial-gradient(130px 58px at 61px var(--cy), var(--sky-a), rgba(0, 0, 0, 0) 100%),
+    radial-gradient(230px 84px at 73px calc(var(--cy) - 26px), var(--sky-b), rgba(0, 0, 0, 0) 100%);
+  -webkit-mask-image:
+    linear-gradient(to bottom, #000 calc(100% - 30px), rgba(0, 0, 0, 0) 100%),
+    linear-gradient(to right, #000 45%, rgba(0, 0, 0, 0) 100%);
+  -webkit-mask-composite: source-in;
+  mask-image:
+    linear-gradient(to bottom, #000 calc(100% - 30px), rgba(0, 0, 0, 0) 100%),
+    linear-gradient(to right, #000 45%, rgba(0, 0, 0, 0) 100%);
+  mask-composite: intersect;
+}
+/* Windows: the title bar is the app colour, so the patch runs up behind "Wren" like T3 Code. */
+html[data-os="windows"] .sky {
+  top: -32px;
+  height: 92px;
+  --cy: 62px;
+}
+.sky svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  fill: var(--star);
+}
+.sky svg path {
+  stroke: var(--star);
+  fill: none;
+}
+/* Off unless the review bar says "on" (its default is off; off when the attribute is missing). */
+html:not([data-starfield="on"]) .sky {
+  display: none;
+}
+.brand {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 36px;
+  padding: 0 8px;
+  margin-bottom: 14px;
+}
+.brand__logo {
+  width: 26px;
+  height: 26px;
+  flex: none;
+  filter: drop-shadow(0 1px 6px rgba(var(--glow), 0.35));
+}
+.brand__name {
+  font-family: var(--font-display);
+  font-size: 15.5px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+.nav {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.nav-item {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  height: 34px;
+  padding: 0 10px;
+  border-radius: 10px;
+  color: var(--text-2);
+  font-size: 13.5px;
+  font-weight: 500;
+}
+.nav-item .i {
+  color: var(--text-3);
+}
+.nav-item:hover {
+  background: var(--hover);
+  color: var(--text-1);
+}
+.nav-item:hover .i {
+  color: var(--text-2);
+}
+.nav-item.is-active {
+  background: var(--active);
+  color: var(--text-1);
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+.nav-item.is-active .i {
+  color: var(--accent-text);
+}
+.nav-item__count {
+  margin-left: auto;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--text-3);
+  font-variant-numeric: tabular-nums;
+}
+.sidebar__foot {
+  margin-top: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.engine {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  padding: 11px 10px 2px;
+  border-top: 1px solid var(--line);
+  margin: 0 2px;
+}
+.engine__dot {
+  width: 7px;
+  height: 7px;
+  margin-top: 6px;
+  flex: none;
+  border-radius: 50%;
+  background: var(--ready);
+  box-shadow: 0 0 0 3px var(--ready-ring);
+}
+.engine__text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  gap: 1px;
+}
+.engine__status {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--text-1);
+}
+.engine__model {
+  font-size: 12px;
+  color: var(--text-3);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.engine__ver {
+  margin-left: auto;
+  font-size: 12px;
+  color: var(--text-3);
+  font-variant-numeric: tabular-nums;
+  padding-top: 1px;
+}
+
+/* ---------- Main area ---------- */
+
+.main {
+  grid-column: 2;
+  grid-row: 2;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  container: main / inline-size;
+}
+.page-head {
+  flex: none;
+  height: 48px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 var(--pad-page);
+  border-bottom: 1px solid transparent;
+  transition: border-color 160ms ease;
+}
+.page-head.is-scrolled {
+  border-bottom-color: var(--line);
+}
+.page-head__title {
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--text-1);
+}
+
+.theme-switch {
+  display: flex;
+  gap: 2px;
+  padding: 2px;
+  border-radius: 999px;
+  background: var(--chip);
+  box-shadow: inset 0 0 0 1px var(--chip-line);
+}
+.theme-switch button {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 26px;
+  padding: 0 11px 0 9px;
+  border-radius: 999px;
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--text-2);
+}
+.theme-switch .i {
+  width: 14px;
+  height: 14px;
+}
+.theme-switch button:hover {
+  color: var(--text-1);
+}
+.theme-switch button[aria-pressed="true"] {
+  background: var(--panel-hi);
+  color: var(--text-1);
+  box-shadow:
+    inset 0 0 0 1px var(--line-strong),
+    0 1px 2px rgba(0, 0, 0, 0.12);
+}
+html[data-theme="light"] .theme-switch button[aria-pressed="true"] {
+  background: #fff;
+}
+
+.page-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--scroll-thumb) transparent;
+}
+.page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap);
+  padding: 2px var(--pad-page) 28px;
+}
+
+/* ---------- Panels ---------- */
+
+.panel {
+  position: relative;
+  background: var(--panel);
+  border-radius: var(--r-panel);
+  box-shadow:
+    inset 0 0 0 1px var(--line),
+    var(--panel-shadow);
+}
+.panel__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 56px;
+  padding: 16px 20px 12px;
+}
+.panel__titles {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  min-width: 0;
+}
+.panel__title {
+  font-family: var(--font-display);
+  font-size: 14.5px;
+  font-weight: 600;
+  letter-spacing: -0.005em;
+  white-space: nowrap;
+}
+.panel__note {
+  font-size: 12.5px;
+  color: var(--text-3);
+  white-space: nowrap;
+}
+.link-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  height: 28px;
+  padding: 0 6px 0 10px;
+  margin-right: -6px;
+  border-radius: 999px;
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--text-2);
+  white-space: nowrap;
+}
+.link-btn .i {
+  width: 14px;
+  height: 14px;
+}
+.link-btn:hover {
+  background: var(--hover);
+  color: var(--text-1);
+}
+
+/* ---------- Hero: greeting on the dither band + stat tiles ---------- */
+
+.hero {
+  overflow: hidden;
+  isolation: isolate;
+}
+.hero__band {
+  position: relative;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 20px;
+  padding: 24px 24px 26px;
+  min-height: 140px;
+}
+.hero__dither {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: -1;
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
+  pointer-events: none;
+  transition: opacity 220ms ease;
+}
+.hero__dither.is-hidden {
+  opacity: 0;
+}
+html[data-dither="off"] .hero__dither {
+  display: none;
+}
+.hero__text {
+  min-width: 0;
+}
+.hero__date {
+  font-size: 12.5px;
+  color: var(--text-2);
+  margin-bottom: 8px;
+}
+.hero__title {
+  font-family: var(--font-display);
+  font-size: 30px;
+  line-height: 1.12;
+  font-weight: 500;
+  letter-spacing: -0.022em;
+  color: var(--text-1);
+}
+.hero__sub {
+  margin-top: 8px;
+  font-size: 14px;
+  color: var(--text-2);
+}
+.hero__sub b {
+  font-weight: 500;
+  color: var(--text-1);
+  font-variant-numeric: tabular-nums;
+}
+
+.hotkey {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 34px;
+  padding: 0 7px 0 13px;
+  border-radius: 999px;
+  background: var(--glass);
+  box-shadow: inset 0 0 0 1px var(--glass-line);
+  -webkit-backdrop-filter: blur(6px);
+  backdrop-filter: blur(6px);
+  font-size: 12.5px;
+  color: var(--text-2);
+  white-space: nowrap;
+}
+.hotkey__keys {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.hotkey__plus {
+  font-size: 12px;
+  color: var(--text-2); /* sits over the brightest part of the purple band */
+  padding: 0 1px;
+}
+kbd {
+  display: inline-flex;
+  align-items: center;
+  height: 22px;
+  padding: 0 7px;
+  border-radius: 7px;
+  font-family: var(--font-body);
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--text-1);
+  background: var(--kbd);
+  box-shadow:
+    inset 0 0 0 1px var(--kbd-line),
+    inset 0 -1px 0 var(--kbd-line);
+}
+
+.stats {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  border-top: 1px solid var(--line);
+}
+.tile {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  padding: 16px 20px 17px;
+  min-width: 0;
+}
+.tile + .tile::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 16px;
+  bottom: 16px;
+  width: 1px;
+  background: var(--line);
+}
+.tile__label {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  height: 20px;
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--text-2);
+  white-space: nowrap;
+}
+.tile__label .i {
+  width: 14px;
+  height: 14px;
+  color: var(--text-3);
+}
+.tile__delta {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  height: 20px;
+  padding: 0 7px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 500;
+  color: var(--soft-text);
+  background: var(--soft-soft);
+  font-variant-numeric: tabular-nums;
+}
+.tile__row {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 10px;
+}
+.tile__value {
+  font-family: var(--font-display);
+  font-size: 30px;
+  line-height: 1;
+  font-weight: 500;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  color: var(--text-1);
+}
+.tile__unit {
+  font-size: 15px;
+  font-weight: 500;
+  letter-spacing: 0;
+  color: var(--text-3);
+  margin-left: 2px;
+}
+.tile__unit + .tile__n {
+  margin-left: 6px;
+}
+.tile__viz {
+  flex: none;
+  width: 60px;
+  height: 24px;
+  margin-bottom: 2px;
+  overflow: hidden;
+}
+.tile__ctx {
+  margin-top: 9px;
+  font-size: 12.5px;
+  color: var(--text-2);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+/* Tile strips, C style: square cells */
+.viz-off {
+  fill: var(--viz-off);
+}
+.viz-on {
+  fill: var(--viz-on);
+}
+.viz-now {
+  fill: var(--accent-graph);
+}
+
+/* Tile sparklines, A style: thin bars, and round dots for the streak */
+.tile__viz--a {
+  display: flex;
+  align-items: flex-end;
+  justify-content: flex-end; /* when the box is narrower, the oldest bars are cropped */
+}
+.spark {
+  flex: none;
+  display: flex;
+  align-items: flex-end;
+  gap: 2px;
+  height: 22px;
+}
+.spark.tight {
+  gap: 1px;
+}
+.spark i {
+  width: 2px;
+  height: calc(var(--h) * 100%);
+  min-height: 2px;
+  border-radius: 1px;
+  background: var(--spark);
+  transform-origin: 50% 100%;
+}
+.spark i.zero {
+  background: var(--dot-off);
+}
+.spark i.hi {
+  background: var(--accent-graph);
+}
+.streak {
+  flex: none;
+  display: grid;
+  grid-template-columns: repeat(7, 5px);
+  gap: 2px;
+  margin-bottom: 1px;
+}
+.streak i {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--dot-off);
+}
+.streak i.on {
+  background: var(--accent-graph);
+}
+
+/* Review bar switch: A sparklines (default) or C strips */
+html:not([data-tiles="c"]) .tile__viz--c,
+html[data-tiles="c"] .tile__viz--a {
+  display: none;
+}
+
+/* ---------- Stats row versions (review bar "Stats row"; home.js renders one at a time) ----------
+   A: the tiles above, unchanged. B, C and D below. The Tiles switch only applies to A. */
+
+/* B: trimmed tiles. Same columns and dividers; label, number with unit, one context line. */
+.tile--b .tile__value {
+  margin-top: 8px;
+}
+.tile--b .tile__ctx {
+  margin-top: 8px;
+}
+
+/* C: one line. Number plus a short label per stat, thin dividers, about half A's height.
+   The detail (context line, speed change, sparkline) sits in a hover / focus label. */
+.stats--c {
+  padding: 9px 0;
+}
+.sline__cell {
+  position: relative;
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  padding: 0 12px;
+}
+.sline__cell + .sline__cell::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 50%;
+  width: 1px;
+  height: 18px;
+  margin-top: -9px;
+  background: var(--line);
+}
+.sline__item {
+  position: relative;
+  display: inline-flex;
+  max-width: 100%;
+  padding: 7px 8px;
+  border-radius: 10px;
+  white-space: nowrap;
+  cursor: default;
+  transition: background-color 120ms ease;
+}
+.sline__item:hover {
+  background: var(--hover);
+}
+.sline__text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  line-height: 22px;
+}
+.sline__n {
+  font-family: var(--font-display);
+  font-size: 18px;
+  font-weight: 500;
+  letter-spacing: -0.012em;
+  color: var(--text-1);
+  font-variant-numeric: tabular-nums;
+}
+.sline__w {
+  font-size: 13.5px;
+  color: var(--text-2);
+}
+/* The hover / focus label: the chart's dark label style, in both themes. Opens upward, inside the
+   top panel; the last one is right-aligned so it never runs past the panel edge. */
+.stip {
+  --spark: rgba(226, 220, 255, 0.32);
+  --dot-off: rgba(214, 204, 255, 0.14);
+  --accent-graph: #9b8afb;
+  position: absolute;
+  left: 0;
+  bottom: calc(100% + 6px);
+  z-index: 4;
+  display: flex;
+  align-items: flex-end;
+  gap: 16px;
+  padding: 8px 11px 9px;
+  border-radius: 10px;
+  background: var(--tip-bg);
+  box-shadow:
+    inset 0 0 0 1px var(--tip-line),
+    0 6px 18px rgba(0, 0, 0, 0.28);
+  color: var(--tip-text);
+  font-size: 12px;
+  line-height: 1.35;
+  white-space: nowrap;
+  pointer-events: none;
+  opacity: 0;
+  visibility: hidden;
+  transform: translateY(3px);
+  transition:
+    opacity 120ms ease,
+    transform 120ms ease,
+    visibility 0s linear 120ms;
+}
+.sline__item:hover .stip,
+.sline__item:focus-visible .stip {
+  opacity: 1;
+  visibility: visible;
+  transform: none;
+  transition-delay: 0s;
+}
+.sline__cell:last-child .stip {
+  left: auto;
+  right: 0;
+}
+.stip__text {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+.stip__text b {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.stip__text span {
+  color: var(--tip-text-2);
+}
+.stip__text .stip__soft {
+  color: #c2b8f0; /* the soft lavender, on the dark label in both themes */
+  font-variant-numeric: tabular-nums;
+}
+.stip__viz {
+  flex: none;
+  display: flex;
+  align-items: flex-end;
+  height: 24px;
+  margin-bottom: 1px;
+}
+
+/* D: lead stat. One band: time saved as the one large number, its label and context line beside it,
+   A's sparkline (a size up) after; speed, day streak and busiest hour as small, quiet label / value
+   pairs to the right, behind one divider. Shorter than A, taller than C. */
+.stats--d {
+  grid-template-columns: auto minmax(0, 1fr);
+}
+.lead {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  padding: 19px 26px 19px 20px;
+}
+.lead__value {
+  font-family: var(--font-display);
+  font-size: 38px;
+  line-height: 1;
+  font-weight: 500;
+  letter-spacing: -0.026em;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  color: var(--text-1);
+}
+.lead__unit {
+  font-size: 18px;
+  font-weight: 500;
+  letter-spacing: 0;
+  color: var(--text-3);
+  margin-left: 2px;
+}
+.lead__unit + .lead__gap {
+  margin-left: 7px;
+}
+.lead__text {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  margin-left: 16px;
+  white-space: nowrap;
+}
+.lead__label {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--text-1);
+}
+.lead__ctx {
+  font-size: 12.5px;
+  color: var(--text-2);
+}
+.lead__viz {
+  flex: none;
+  display: flex;
+  align-items: flex-end;
+  margin-left: 22px;
+}
+.lead__viz .spark {
+  height: 28px;
+}
+.lead__viz .spark i {
+  width: 3px;
+}
+.minor {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  align-items: center;
+  padding-left: 6px;
+}
+.minor::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 16px;
+  bottom: 16px;
+  width: 1px;
+  background: var(--line);
+}
+.minor__item {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+  padding: 0 20px;
+}
+.minor dt {
+  font-size: 12.5px;
+  color: var(--text-2);
+  white-space: nowrap;
+}
+.minor dd {
+  font-family: var(--font-display);
+  font-size: 17px;
+  line-height: 1.2;
+  font-weight: 500;
+  letter-spacing: -0.01em;
+  color: var(--text-1);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.minor__unit {
+  font-size: 13px;
+  letter-spacing: 0;
+  color: var(--text-3);
+  margin-left: 3px;
+}
+
+/* ---------- Row 2: chart + meetings ---------- */
+
+.row-2 {
+  display: grid;
+  grid-template-columns: minmax(0, 1.42fr) minmax(0, 1fr);
+  gap: var(--gap);
+  align-items: stretch;
+}
+
+/* Dot chart */
+.chart {
+  display: flex;
+  flex-direction: column;
+}
+.chart__total {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  white-space: nowrap;
+}
+.chart__total-num {
+  font-family: var(--font-display);
+  font-size: 20px;
+  font-weight: 500;
+  letter-spacing: -0.015em;
+}
+.chart__total-unit {
+  font-size: 12.5px;
+  color: var(--text-3);
+}
+.chart__body {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  padding: 4px 20px 20px;
+  min-height: 0;
+}
+/* A's round-dot chart: grey stacks, today in the accent. Header and dots only. */
+.chart__plot {
+  position: relative;
+  flex: 1;
+  min-height: 150px;
+  border-radius: 4px;
+}
+.chart__plot:focus-visible {
+  outline-offset: 6px;
+}
+.chart__dots {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  grid-template-columns: repeat(30, minmax(0, 1fr));
+}
+.col {
+  display: grid;
+  grid-template-columns: repeat(var(--k), var(--s));
+  grid-auto-rows: var(--s);
+  gap: var(--g);
+  align-content: end;
+  justify-content: center;
+}
+.dot {
+  border-radius: var(--r);
+  background: var(--dot-off);
+  transition: background-color 0.12s;
+}
+.dot.on {
+  background: var(--dot-on);
+}
+.col.today .dot {
+  background: var(--accent-track);
+}
+.col.today .dot.on {
+  background: var(--accent-graph);
+}
+.col:hover .dot.on,
+.col.is-sel .dot.on {
+  background: var(--dot-hi);
+}
+.col.today:hover .dot.on,
+.col.today.is-sel .dot.on {
+  background: var(--accent-text);
+}
+.col:hover .dot:not(.on),
+.col.is-sel .dot:not(.on) {
+  background: var(--dot-hover-off);
+}
+.col.today:hover .dot:not(.on),
+.col.today.is-sel .dot:not(.on) {
+  background: var(--accent-soft);
+}
+/* Hover / focus label: one day's date and words, shown only while pointing or focused */
+.chart__tip {
+  position: absolute;
+  left: 0;
+  top: 0;
+  z-index: 3;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  padding: 6px 9px 7px;
+  border-radius: 10px;
+  background: var(--tip-bg);
+  box-shadow:
+    inset 0 0 0 1px var(--tip-line),
+    0 6px 18px rgba(0, 0, 0, 0.28);
+  color: var(--tip-text);
+  font-size: 12px;
+  line-height: 1.3;
+  white-space: nowrap;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 120ms ease;
+}
+.chart__tip.is-on {
+  opacity: 1;
+}
+.chart__tip b {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.chart__tip span {
+  color: var(--tip-text-2);
+}
+
+/* Meetings */
+.meetings {
+  display: flex;
+  flex-direction: column;
+}
+.meet-list {
+  display: flex;
+  flex-direction: column;
+  padding: 0 8px 8px;
+}
+/* hairline between rows, inset to the text edge; hidden next to a hovered row */
+.meet-list li + li .meet::before,
+.dict-list li + li .dict::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 12px;
+  right: 12px;
+  height: 1px;
+  background: var(--line);
+  pointer-events: none;
+}
+.meet-list li:hover + li .meet::before,
+.meet-list li + li .meet:hover::before,
+.meet-list li + li .meet:focus-visible::before,
+.dict-list li:hover + li .dict::before,
+.dict-list li + li .dict:hover::before,
+.dict-list li + li .dict:focus-visible::before,
+.dict-list li.is-copied + li .dict::before,
+.dict-list li + li.is-copied .dict::before {
+  opacity: 0;
+}
+.meet {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  width: 100%;
+  padding: 11px 12px 12px;
+  border-radius: var(--r-row);
+}
+.meet:hover {
+  background: var(--hover);
+}
+.meet__top,
+.meet__meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.meet__title {
+  flex: 1;
+  min-width: 0;
+  font-size: 13.5px;
+  font-weight: 500;
+  color: var(--text-1);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.meet__meta {
+  font-size: 12.5px;
+  color: var(--text-2);
+}
+.meet__when {
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.meet__dot {
+  color: var(--text-3);
+}
+.meet__meta .pill {
+  margin-left: auto;
+}
+.avatars {
+  display: flex;
+  flex: none;
+}
+.avatar {
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  font-size: 9.5px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  color: var(--text-2);
+  background: var(--panel-hi);
+  box-shadow:
+    0 0 0 2px var(--panel),
+    inset 0 0 0 1px var(--line-strong);
+}
+.avatar + .avatar {
+  margin-left: -5px;
+}
+
+/* Pills */
+.pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex: none;
+  height: 22px;
+  padding: 0 9px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1;
+  white-space: nowrap;
+  color: var(--text-2);
+  background: var(--chip);
+  box-shadow: inset 0 0 0 1px var(--chip-line);
+}
+.pill .i {
+  width: 13px;
+  height: 13px;
+}
+.pill--app {
+  color: var(--text-1);
+  padding-left: 7px;
+}
+.pill--app .i {
+  color: var(--text-2);
+}
+.pill--soft {
+  color: var(--soft-text);
+  background: var(--soft-soft);
+  box-shadow: inset 0 0 0 1px var(--soft-line);
+}
+
+/* Dictations */
+.dict-group {
+  padding: 0 8px 8px;
+}
+.dict-group + .dict-group {
+  padding-top: 2px;
+}
+.dict-day {
+  padding: 4px 12px 6px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--text-3);
+}
+.dict {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  width: 100%;
+  padding: 13px 12px 14px;
+  border-radius: var(--r-row);
+}
+.dict:hover {
+  background: var(--hover);
+}
+.dict__meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 22px;
+  font-size: 12.5px;
+  color: var(--text-2);
+  padding-right: 92px;
+}
+.dict__dot {
+  color: var(--text-3);
+}
+.dict__meta .num {
+  white-space: nowrap;
+}
+.dict__text {
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--text-1);
+  max-width: 78ch;
+  text-wrap: pretty;
+}
+.dict__copy {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 24px;
+  padding: 0 9px 0 8px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--text-2);
+  background: var(--chip);
+  box-shadow: inset 0 0 0 1px var(--chip-line);
+  opacity: 0;
+  transition:
+    opacity 120ms ease,
+    background-color 160ms ease,
+    color 160ms ease;
+}
+.dict__copy .i {
+  width: 13px;
+  height: 13px;
+}
+.dict__copy .is-done {
+  display: none;
+}
+.dict:hover .dict__copy,
+.dict:focus-visible .dict__copy {
+  opacity: 1;
+}
+.dict-list li.is-copied .dict {
+  background: var(--accent-soft);
+  box-shadow: inset 0 0 0 1px var(--accent-line);
+}
+.dict-list li.is-copied .dict__copy {
+  opacity: 1;
+  color: var(--accent-ink);
+  background: var(--accent);
+  box-shadow: none;
+}
+.dict-list li.is-copied .dict__copy .is-idle {
+  display: none;
+}
+.dict-list li.is-copied .dict__copy .is-done {
+  display: inline;
+}
+
+/* ---------- Load-in: hidden until home.js starts the sequence ---------- */
+
+html.c-preload .la,
+html.c-preload .sky,
+html.c-preload .nav-item,
+html.c-preload .stats .stat-in,
+html.c-preload .meet-list li,
+html.c-preload .dict-list li {
+  opacity: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hero__dither,
+  .page-head,
+  .dict__copy,
+  .chart__tip,
+  .sline__item,
+  .stip,
+  .dot {
+    transition: none;
+  }
+}
+
+/* ---------- Narrow window (960 × 640) ---------- */
+
+@container main (max-width: 820px) {
+  .page {
+    padding-left: 20px;
+    padding-right: 20px;
+  }
+  .page-head {
+    padding: 0 20px;
+  }
+  .row-2 {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .hero__band {
+    padding: 20px 20px 22px;
+    min-height: 124px;
+  }
+  .hero__title {
+    font-size: 26px;
+  }
+  .hero__sub {
+    font-size: 13.5px;
+  }
+  .tile {
+    padding: 14px 16px 15px;
+  }
+  .tile__value {
+    font-size: 26px;
+  }
+  .tile__unit {
+    font-size: 13.5px;
+  }
+  .tile__viz {
+    width: 40px; /* same pixel size, crops to the most recent columns */
+  }
+  .streak {
+    grid-template-columns: repeat(7, 4px);
+  }
+  .streak i {
+    width: 4px;
+    height: 4px;
+  }
+  .chart__plot {
+    min-height: 190px;
+  }
+  .tile__delta {
+    display: none;
+  }
+  /* Stats row C and D */
+  .sline__cell {
+    padding: 0 8px;
+  }
+  .sline__n {
+    font-size: 17px;
+  }
+  .sline__w {
+    font-size: 13px;
+  }
+  .lead {
+    padding: 17px 18px 17px 16px;
+  }
+  .lead__value {
+    font-size: 32px;
+  }
+  .lead__unit {
+    font-size: 15px;
+  }
+  .lead__text {
+    margin-left: 12px;
+  }
+  .lead__viz {
+    margin-left: 14px;
+  }
+  .minor__item {
+    padding: 0 14px;
+  }
+  .minor dd {
+    font-size: 16px;
+  }
+}

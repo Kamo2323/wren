@@ -1,15 +1,19 @@
-// Transcript: one speaker's consecutive lines grouped into a run, each name in a steady accent colour.
+// Transcript: one speaker's consecutive lines grouped into a run under the speaker's avatar and name.
 // While recording it follows the newest line unless the user has scrolled up ("Jump to live"); a
 // pending row shows who is talking before their words arrive. Names can be fixed; lines replayed (24 h).
+// C2 (ticket 07): one accent, so speakers are told apart by their initials and name, not by colour; only
+// your own lines take the accent (speakers.ts). Words start under the meeting's title, avatars hang to their left.
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import { errorText, meetingAudioClip, meetingRenameSpeaker, type MeetingRow, type SegmentRow } from "../../lib/meetings";
-import { assignColours, clockAt, displayName, groupRuns, type Run } from "../../lib/meetingText";
+import { clockAt, displayName, groupRuns, type Run } from "../../lib/meetingText";
+import { EmptyState } from "../../components/Empty";
 import { useToast } from "../../components/Toast";
-import { ArrowDown, Pause, Play } from "../../components/Icon";
+import { ArrowDown, AudioLines, Pause, Play } from "../../components/Icon";
+import { initials } from "../../lib/people";
+import { speakerLook } from "./speakers";
 
 const NOT_TRANSCRIBED = "[not transcribed]";
-/** Below this confidence the name is shown greyed with "?" (spec §5.3). */
-const LOW_CONFIDENCE = 0.6;
 /** "At the bottom" if within this many pixels. */
 const STICK_PX = 48;
 
@@ -75,10 +79,8 @@ const RunView = memo(function RunView({
   onRenameStart,
   onRenameDone,
   onRenameCancel,
-  colour,
 }: {
   run: Run;
-  colour: number;
   startedAtUtc: string;
   audioAvailable: boolean;
   meName: string;
@@ -90,17 +92,17 @@ const RunView = memo(function RunView({
   onRenameDone: (run: Run, to: string, mode: RenameMode) => void;
   onRenameCancel: () => void;
 }) {
-  const name = displayName(run.lines[0], meName);
-  const unknown = run.source === "them" && !run.speaker;
-  const unsure = run.source === "them" && !!run.speaker && !run.lines[0].renamed && run.lines[0].confidence < LOW_CONFIDENCE;
-  const editable = run.source === "them";
+  const { name, initials: mark, kind, unsure, editable } = speakerLook(run, meName);
   return (
-    <div className="trun" data-colour={unknown ? "none" : colour} data-source={run.source}>
+    <div className={`trun trun--${kind} ${unsure ? "is-unsure" : ""}`} data-source={run.source}>
+      <span className="trun__avatar" aria-hidden="true">
+        {mark}
+      </span>
       <div className="trun__head">
         {editable ? (
           <button
             type="button"
-            className={`trun__name ${unknown || unsure ? "is-unsure" : ""}`}
+            className={`trun__name ${kind === "unknown" || unsure ? "is-unsure" : ""}`}
             onClick={() => onRenameStart(run.key)}
             title="Fix this name"
           >
@@ -140,9 +142,9 @@ const RunView = memo(function RunView({
 /** Render this much above and below the viewport. */
 const OVERSCAN_PX = 900;
 
-/** Height guess for a run not yet measured: name row plus wrapped lines (~95 chars per line). */
+/** Height guess for a run not yet measured: name row plus wrapped lines (~85 chars per line of the column). */
 function estimateRun(r: Run): number {
-  return 46 + r.lines.reduce((h, l) => h + 23 * Math.max(1, Math.ceil(l.text.length / 95)), 0);
+  return 43 + r.lines.reduce((h, l) => h + 26 * Math.max(1, Math.ceil(l.text.length / 85)), 0);
 }
 
 /** A measured slot: reports its height to the transcript's ResizeObserver. */
@@ -169,6 +171,7 @@ export function TranscriptTab({
   live,
   speaking,
   onRenamed,
+  tools,
 }: {
   meeting: MeetingRow;
   segments: SegmentRow[];
@@ -176,6 +179,8 @@ export function TranscriptTab({
   live: boolean;
   speaking: { me: boolean; them: boolean };
   onRenamed: () => void;
+  /** The panel head's tool slot: a quiet hint that names can be fixed. */
+  tools: HTMLElement | null;
 }) {
   const toast = useToast();
   const box = useRef<HTMLDivElement>(null);
@@ -185,10 +190,6 @@ export function TranscriptTab({
   const [playing, setPlaying] = useState<number | null>(null);
   const audio = useRef<HTMLAudioElement | null>(null);
   const runs = useMemo(() => groupRuns(segments), [segments]);
-  const colours = useMemo(
-    () => assignColours(runs.filter((r) => r.source === "me" || r.speaker).map((r) => displayName(r.lines[0], meName)), meName),
-    [runs, meName],
-  );
 
   // Windowed rendering (plan Review Focus 4): only the runs near the viewport are in the DOM; the
   // rest are spacers sized from measured (or estimated) heights, so a 2-hour meeting scrolls smoothly.
@@ -251,6 +252,14 @@ export function TranscriptTab({
     if (live) el.scrollTop = el.scrollHeight;
     setView({ top: el.scrollTop, height: el.clientHeight });
   }, [live]);
+  // The transcript fills the panel, so its height follows the window: keep the windowing's view in step.
+  useEffect(() => {
+    const el = box.current;
+    if (!el || typeof ResizeObserver === "undefined") return;
+    const obs = new ResizeObserver(() => setView((v) => (v.height === el.clientHeight ? v : { top: el.scrollTop, height: el.clientHeight })));
+    obs.observe(el);
+    return () => obs.disconnect();
+  }, []);
 
   const scrollFrame = useRef(0);
   function onScroll() {
@@ -320,20 +329,38 @@ export function TranscriptTab({
   const onRenameDone = useCallback((run: Run, to: string, mode: RenameMode) => void rename(run, to, mode), [rename]);
 
   const empty = runs.length === 0 && !(live && (speaking.me || speaking.them));
+  const canRename = runs.some((r) => r.source === "them");
   return (
     <div className="transcript-wrap">
-      <div className="transcript" ref={box} onScroll={onScroll}>
+      {tools && canRename && createPortal(<span className="mdoc__hint">Click a name to fix it</span>, tools)}
+      <div className={`transcript mdoc__scroll ${empty ? "is-empty" : ""}`} ref={box} onScroll={onScroll}>
         {empty && (
-          <p className="transcript__empty">
-            {live ? "Listening… lines appear a few seconds after someone finishes speaking." : "Nothing was transcribed in this meeting."}
-          </p>
+          <div className="transcript__empty">
+            {live ? (
+              <EmptyState
+                plain
+                icon={
+                  <span className="listening" aria-hidden="true">
+                    <i />
+                    <i />
+                    <i />
+                    <i />
+                  </span>
+                }
+                title="Listening…"
+              >
+                Lines appear a few seconds after someone finishes speaking.
+              </EmptyState>
+            ) : (
+              <EmptyState plain icon={<AudioLines size={20} strokeWidth={1.75} />} title="Nothing was transcribed in this meeting" />
+            )}
+          </div>
         )}
         <div style={{ height: tops[start] }} aria-hidden="true" />
         {runs.slice(start, end).map((r) => (
           <Slot key={r.key} k={r.key} ro={ro}>
             <RunView
               run={r}
-              colour={colours.get(displayName(r.lines[0], meName)) ?? 0}
               startedAtUtc={meeting.startedAtUtc}
               audioAvailable={meeting.audioAvailable}
               meName={meName}
@@ -348,7 +375,10 @@ export function TranscriptTab({
         ))}
         <div style={{ height: total - tops[end] }} aria-hidden="true" />
         {live && speaking.them && (
-          <div className="trun trun--pending" data-colour="none">
+          <div className="trun trun--pending trun--unknown">
+            <span className="trun__avatar" aria-hidden="true">
+              ?
+            </span>
             <p className="tline tline--pending" aria-label="Someone is talking">
               <span className="trun__name is-unsure">Someone</span>
               <span className="dots" aria-hidden="true">
@@ -360,7 +390,10 @@ export function TranscriptTab({
           </div>
         )}
         {live && speaking.me && (
-          <div className="trun trun--pending" data-colour={0} data-source="me">
+          <div className="trun trun--pending trun--me" data-source="me">
+            <span className="trun__avatar" aria-hidden="true">
+              {initials(meName)}
+            </span>
             <p className="tline tline--pending" aria-label={`${meName} is talking`}>
               <span className="trun__name">{meName}</span>
               <span className="dots" aria-hidden="true">

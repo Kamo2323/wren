@@ -18,6 +18,8 @@ export interface MeetingRow {
   myNotes: string;
   participants: string[];
   audioAvailable: boolean;
+  /** Claude has written Enhanced notes for it (any length). */
+  hasNotes: boolean;
   preview: string | null;
 }
 

@@ -1,0 +1,119 @@
+/* History in C2: the page header with the totals on its right, the search tools and one panel per day. The parts
+   themselves (PageHeader, SearchBox, Panel, RowList, the dictation row, the empty states) are the shared ones in
+   components.css; this file only places them. */
+
+.page--history {
+  display: flex;
+  flex-direction: column;
+}
+
+/* The totals sit on the title's baseline, as a panel's total does on Home, and end at the panels' right edge.
+   The line about what's kept runs under both, so it stays on one line in the 960 window too. The other pages centre
+   their buttons on the whole title block; centred text would sit between the two lines, level with neither. */
+.page--history .page-header {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: baseline;
+  row-gap: 0;
+}
+.page--history .page-header__text {
+  display: contents;
+}
+.page--history .page-header__desc {
+  grid-row: 2;
+  grid-column: 1 / -1;
+  max-width: none;
+}
+.page--history .page-header__actions {
+  justify-self: end;
+  max-width: 100%;
+}
+/* A long search is cut short here; the search box below has all of it. */
+.history-results {
+  min-width: 0;
+  overflow: hidden;
+  font-size: 13.5px;
+  line-height: 1.4;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: var(--text-3);
+}
+.history-results strong {
+  font-weight: 500;
+  color: var(--text-1);
+}
+.history-results__query {
+  color: var(--text-2);
+}
+
+/* the search box takes the row; the day filter sits beside it at the same height, as a pill to match */
+.history-tools {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.history-search {
+  flex: 1;
+}
+.select.history-day-select {
+  flex: none;
+  width: auto;
+  min-width: 132px;
+  max-width: 190px;
+  height: 36px;
+  font-size: 13.5px; /* the search box's, so both texts share a baseline */
+}
+
+.history-days {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap);
+  margin-top: var(--gap);
+}
+
+/* A search mark's tint reaches 2 px past the word without moving it, so a marked app name or first word still
+   starts on the panel's 20 px edge. */
+.page--history .tcard mark {
+  margin: 0 -2px;
+}
+
+/* The same edge for a playing recording's mic, whose drawing starts 2 px into its box, and for Fix a word's first
+   word, whose button reaches 2 px past it. */
+.page--history .audio-player > svg,
+.page--history .tcard__text--words {
+  margin-left: -2px;
+}
+
+.page--history .empty {
+  margin-top: var(--gap);
+}
+
+/* A dictation's first line brings its own air (22 px high), so the day heading is 6 px shorter. That leaves the same
+   space under it as under Home's Recent meetings heading. */
+.page--history .panel__head {
+  min-height: 50px;
+  padding-bottom: 6px;
+}
+
+/* White shows the hairlines less than black does, so light takes them one step up, as in Dictionary. */
+:root[data-theme="light"] .page--history .rows__item + .rows__item::before {
+  background: var(--line-strong);
+}
+
+/* In the 960 window the day headings and rows close up a little, so more dictations show. */
+@container main (max-width: 820px) {
+  .page--history .panel__head {
+    min-height: 46px;
+    padding-top: 14px;
+  }
+  .page--history .tcard__row {
+    padding-top: 10px;
+    padding-bottom: 11px;
+  }
+  .page--history .tcard__body {
+    gap: 4px;
+  }
+  .page--history .tcard__side {
+    top: 6px;
+  }
+}
