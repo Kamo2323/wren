@@ -15,7 +15,7 @@ import { emailHtml, pdfDocument, plainText, buildDocx, exportFileName } from "..
 import { C2_NAME, C2_NOW, c2Dictionary, c2Meetings, c2Stats, c2Transcriptions } from "../src/lib/mockC2.ts";
 import { greeting, hourParts, longDate, meetingWhen, savedContext, savedCountParts, savedPerDay, todayLine } from "../src/lib/home.ts";
 import { engineLine, engineWords, navCountLabel } from "../src/lib/sidebar.ts";
-import { dotFill, dotLayout, dotReference, homeDotLayout, sparkFit, sparkHeights } from "../src/lib/dots.ts";
+import { dotFill, dotLayout, dotReference, homeDotLayout, refLabelLeft, sparkFit, sparkHeights } from "../src/lib/dots.ts";
 import { ditherField, ditherPixels, homeGlow, meetingGlow, setupGlow } from "../src/lib/dither.ts";
 import { spaceVerdict } from "../src/lib/setupSpace.ts";
 import { GALLERY_SECTIONS, galleryPage } from "../src/lib/gallery.ts";
@@ -1225,6 +1225,38 @@ test("dot chart: every mark is a true circle, one day's two dots are clearly apa
         assert.ok(unused >= 0 && unused < l.size + l.gap, `${at}: ${unused} px left over above the dots`);
       }
   assert.ok(pairs > 600, `only ${pairs} layouts had two dots a day`);
+});
+// Pass 2 round 3: side by side, 24 hours and 30 days (or 7) have one dot size, so their rows are level.
+test("dot chart: a chart laid out with its neighbour's count has its neighbour's dots and rows", () => {
+  const grid = ({ size, gap, rows }) => [size, gap, rows].join();
+  let differ = 0;
+  for (const size of [4, 5])
+    for (let width = 240; width <= 700; width++) {
+      const days = grid(homeDotLayout(width, 106, 30, size, 30));
+      assert.equal(days, grid(homeDotLayout(width, 106, 30, size)), "peers no more than its own count change nothing");
+      for (const count of [24, 7]) {
+        assert.equal(grid(homeDotLayout(width, 106, count, size, 30)), days, `${count} beside 30 values in ${width} px, ${size} px dots`);
+        if (grid(homeDotLayout(width, 106, count, size)) !== days) differ++;
+      }
+    }
+  assert.ok(differ > 0, "some widths need it");
+});
+test("dot chart: a reference label sits between two stacks with room for it, else where it covers no lit dot, off the accent stack", () => {
+  const stackOf = (l) => l.k * l.size + (l.k - 1) * l.pairGap;
+  const leftOf = (l, width, n, i) => ((i + 0.5) * (width + 2 * l.bleed)) / n - l.bleed - stackOf(l) / 2;
+  // a week in a wide plot: 8 px after the first stack
+  const week = homeDotLayout(890, 136, 7, 4);
+  assert.equal(refLabelLeft(890, week, Array(7).fill(20), 90, [80, 97], 6), leftOf(week, 890, 7, 0) + stackOf(week) + 8);
+  // 30 days: no gap that wide. The left end, unless stacks there reach into the label's band.
+  const month = homeDotLayout(890, 136, 30, 4);
+  assert.ok(Math.abs(refLabelLeft(890, month, Array(30).fill(5), 70, [80, 97], 29)) < 0.6);
+  const lit = Array(30).fill(5).fill(20, 0, 3);
+  assert.equal(refLabelLeft(890, month, lit, 70, [80, 97], 29), leftOf(month, 890, 30, 3));
+  // every other place is taller: still off today's stack, and inside the plot
+  const tall = Array(30).fill(22);
+  tall[29] = 0;
+  const left = refLabelLeft(890, month, tall, 70, [80, 97], 29);
+  assert.ok(left >= 0 && left + 70 <= leftOf(month, 890, 30, 29), String(left));
 });
 // Pass 2 round 1: Stats' charts have Home's dots.
 // Round 2: always Home's pairs. Round 1 had 4 to 5 dots across in wide plots and one in narrow ones.

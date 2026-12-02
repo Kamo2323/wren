@@ -17,10 +17,13 @@ export interface SparklineProps {
   size?: "sm" | "lg";
   /** Accessible description, e.g. "Minutes saved per day, last 14 days". Without it the sparkline is hidden from screen readers. */
   label?: string;
+  /** How many values at the end are still to come (the rest of this week): faint dots, not the stubs of empty days.
+   *  Today is then in the accent even while it's empty. */
+  todo?: number;
   className?: string;
 }
 
-export function Sparkline({ values, hi, min, max, tight, size = "sm", label, className = "" }: SparklineProps) {
+export function Sparkline({ values, hi, min, max, tight, size = "sm", label, todo, className = "" }: SparklineProps) {
   const heights = sparkHeights(values, { min, max });
   const accent = hi === undefined ? values.length - 1 : hi;
   return (
@@ -33,7 +36,7 @@ export function Sparkline({ values, hi, min, max, tight, size = "sm", label, cla
       {heights.map((h, i) => (
         <i
           key={i}
-          className={h === 0 ? "is-zero" : i === accent ? "is-hi" : undefined}
+          className={todo && i >= values.length - todo ? "is-todo" : i === accent && (h > 0 || todo !== undefined) ? "is-hi" : h === 0 ? "is-zero" : undefined}
           style={{ "--h": h.toFixed(3) } as CSSProperties}
         />
       ))}

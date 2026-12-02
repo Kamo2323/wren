@@ -78,12 +78,15 @@ const HOME_BLEED = 16;
  * plot only gets wider gaps between two values, and a very few values (a week) more dots across each. A narrower one
  * gets smaller dots, so that the pairs stay pairs with at least twice a dot gap between two values. More values than
  * pairs have room for get dotLayout's single dots.
+ * `peers` is how many values a chart beside this one has, when that's more: the dots are then no larger than its dots,
+ * so that the two charts' rows are level.
  */
-export function homeDotLayout(width: number, height: number, count: number, size: number): DotLayout {
+export function homeDotLayout(width: number, height: number, count: number, size: number, peers = 0): DotLayout {
+  if (peers > count) size = Math.min(size, homeDotLayout(width, height, peers, size).size);
   const n = Math.max(1, count);
   const betweenWith = (k: number, s: number, gap: number) => (n > 1 ? (width - n * (k * s + (k - 1) * gap)) / (n - 1) : width - k * s - (k - 1) * gap);
   // 3 px pairs may close up to 1 px before the dots go down to 2 px. Their rows stay 2 px apart, level with a chart beside.
-  const tries = [...Array.from({ length: Math.max(0, size - 2) }, (_, i) => [size - i, 2]), [3, 1], [2, 1]];
+  const tries = [...Array.from({ length: Math.max(0, size - 2) }, (_, i) => [size - i, 2]), [3, 1], [2, 1]].filter(([s]) => s <= Math.max(2, size));
   const fit = tries.find(([s, gap]) => betweenWith(2, s, gap) >= 2 * gap);
   if (!fit) return dotLayout(width, height, count, size);
   const [s, pairGap] = fit;
@@ -100,6 +103,39 @@ export function homeDotLayout(width: number, height: number, count: number, size
     rows: Math.max(1, Math.floor((height + gap) / (s + gap))),
     bleed: n > 1 ? Math.min(HOME_BLEED, betweenWith(k, s, pairGap) / 2) : 0,
   };
+}
+
+/** The room kept between a reference label and the stacks on either side of it, when it sits between two. */
+const LABEL_ROOM = 8;
+
+/**
+ * Where a reference line's label starts, in px from the plot's left edge: between the first two stacks far enough apart
+ * for it (a week), so that it covers no dots. Otherwise over the stacks from the left end on, at the first place where
+ * it covers no lit dot, or else the fewest. It keeps off the accent stack `hi` wherever it can. `band` is the label's
+ * bottom and top edge, in px up from the plot's bottom, and `lit` the lit rows of each stack drawn.
+ */
+export function refLabelLeft(width: number, layout: DotLayout, lit: number[], label: number, band: [number, number], hi = -1): number {
+  const n = lit.length;
+  const stack = layout.k * layout.size + (layout.k - 1) * layout.pairGap;
+  const lefts = lit.map((_, i) => ((i + 0.5) * (width + 2 * layout.bleed)) / n - layout.bleed - stack / 2);
+  const between = n > 1 ? lefts[1] - lefts[0] - stack : 0;
+  if (between >= label + 2 * LABEL_ROOM) return lefts[0] + stack + LABEL_ROOM;
+  const pitch = layout.size + layout.gap;
+  let best = 0;
+  let least = Infinity;
+  for (const left of lefts) {
+    if (left + label > width) break;
+    let covered = 0;
+    lefts.forEach((x, i) => {
+      if (x >= left + label || x + stack <= left) return;
+      for (let row = 0; row < layout.rows; row++) {
+        const under = row * pitch < band[1] && row * pitch + layout.size > band[0];
+        if (under && (row < lit[i] || i === hi)) covered += i === hi ? 1000 : 1;
+      }
+    });
+    if (covered < least) [best, least] = [left, covered];
+  }
+  return Math.max(0, best);
 }
 
 /** Narrowest column a value gets: a 1 px dot and a 1 px gap. */

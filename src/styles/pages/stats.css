@@ -14,7 +14,7 @@
    then the small totals' bars, dots and time saved. */
 .stats-totals {
   display: grid;
-  grid-template-columns: minmax(min-content, max-content) minmax(max-content, 1fr);
+  grid-template-columns: minmax(min-content, max-content) minmax(max-content, 1fr); /* three columns as wide as the widest */
   padding: 16px var(--panel-x);
   white-space: nowrap;
 }
@@ -39,9 +39,10 @@
   flex-direction: column;
   gap: 4px;
 }
+/* Three equal columns. When one's text is longer than that, it takes its own width and the others share the rest. */
 .stats-minor {
-  display: flex;
-  justify-content: space-between;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(max-content, 1fr));
   gap: 16px;
   min-width: 0;
   padding-left: 40px;
@@ -75,6 +76,7 @@
   align-items: center;
   gap: 8px;
   height: 17px;
+  margin-top: 4px; /* the week's bars stand clear of the number */
   font-size: 12px;
   line-height: 17px;
   color: var(--text-3);
@@ -85,7 +87,7 @@
   --dot: 11px;
   display: flex;
   flex-wrap: wrap;
-  gap: 4px 0;
+  gap: 8px 0;
   margin-left: calc(-1 * var(--dot));
   padding-top: 3px;
   clip-path: inset(0 0 0 var(--dot)); /* hides the dot of whatever starts a line */
@@ -104,15 +106,12 @@
   width: var(--dot);
   text-align: center;
 }
-/* Seven bars, Monday to Sunday, as wide and as tall as the streak's two lines of dots and level with them. */
+/* Seven of Home's thin bars, Monday to Sunday, standing on the text's baseline. */
 .stats-week {
   flex: none;
-  height: 12px;
-  gap: 2px;
-  margin-bottom: 1px;
-}
-.stats-week i {
-  width: 5px;
+  align-self: flex-end;
+  height: 17px;
+  margin-bottom: 4px;
 }
 
 /* ---------- a chart panel: the head, then dots filling a fixed-height plot ---------- */
@@ -147,6 +146,10 @@
   top: 1px;
   margin-block: -4px;
 }
+/* the note never comes near the tabs */
+.stats-chart--daily .panel__head {
+  gap: 24px;
+}
 .stats-chart__foot {
   margin-top: 14px;
   font-size: 12.5px;
@@ -172,6 +175,24 @@
   font-size: 12.5px;
   line-height: 1.55;
   color: var(--text-3);
+}
+
+/* Too narrow for the totals on one line each: the lead's dictations and time saved go under each other, on the small
+   totals' lines, and "since Monday" is for screen readers only. That leaves room for three equal columns. */
+@container main (max-width: 959px) {
+  .stats-totals {
+    grid-template-columns: minmax(min-content, max-content) minmax(min-content, 1fr);
+  }
+  .stats-lead__ctx {
+    flex-direction: column;
+  }
+  .stats-total__since {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
 }
 
 /* The 960 × 640 window (the main area is 764 wide there). */
@@ -210,11 +231,9 @@
   .stats-lower {
     grid-template-columns: minmax(0, 1fr);
   }
-  .stats-plot {
-    height: 157px; /* 15 rows of 5 px dots, then the labels */
-  }
+  .stats-plot,
   .stats-plot--daily {
-    height: 171px; /* 17 rows */
+    height: 157px; /* 15 rows of 5 px dots, then the labels */
   }
   .stats-plot .dotchart__plot {
     min-height: 0;

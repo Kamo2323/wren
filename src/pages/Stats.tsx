@@ -31,6 +31,9 @@ import { Tabs } from "../components/Tabs";
 
 type Range = "7" | "30";
 
+/** The most values either lower chart has (30 days, 24 hours): side by side they share a dot size, so their rows are level. */
+const LOWER_VALUES = 30;
+
 const wordsUnit = (n: number) => (n === 1 ? "word" : "words");
 
 /** One small total: its label, its number, and a line under them with its dots or bars and a few words. */
@@ -80,7 +83,7 @@ function Totals({ s, typingWpm }: { s: StatsData; typingWpm: number }) {
             unit={wordsUnit(s.wordsWeek)}
             context={
               <>
-                <Sparkline values={week.values} hi={week.today} className="stats-week" label="Words per day this week, Monday to Sunday" />
+                <Sparkline values={week.values} hi={week.today} todo={6 - week.today} size="lg" className="stats-week" label="Words per day this week, Monday to Sunday" />
                 {s.wordsWeek > 0 ? `${formatSavedShort(s.timeSavedMsWeek)} saved` : "Nothing yet"}
               </>
             }
@@ -154,7 +157,7 @@ function DailyChart({ s, range, onRange }: { s: StatsData; range: Range; onRange
                 : `Words per day, last ${range} days: none yet.`
             }
             emptyText={s.wordsAll > 0 ? `Nothing dictated in the last ${range} days.` : "Your words per day show here after your first dictation."}
-            reference={avg > 0 ? { value: avg, label: "Average" } : null}
+            reference={avg > 0 ? { value: avg, label: `Average ${dailyAverage(total, days.length)}` } : null}
             homeDots
             scale={wordsScale(values)}
             ticks={dayTicks(days)}
@@ -185,6 +188,7 @@ function HourChart({ s }: { s: StatsData }) {
             label={hourSpan}
             step="hour"
             homeDots
+            peers={LOWER_VALUES}
             scale={wordsScale(s.hourly)}
             ticks={HOUR_TICKS}
             ariaLabel={busiest != null ? `Words by hour of day, last 30 days. Busiest from ${hourSpan(busiest)}, ${share}% of your words.` : "Words by hour of day: none yet."}
@@ -243,6 +247,7 @@ function SpeedChart({ s, range, typingWpm }: { s: StatsData; range: Range; typin
             emptyText="Your speaking speed shows here."
             reference={speedReference(trend, typingWpm, s.wpmAll)}
             homeDots
+            peers={LOWER_VALUES}
             scale={speedScale(trend)}
             ticks={dayTicks(days)}
             className="stats-dots--speed"

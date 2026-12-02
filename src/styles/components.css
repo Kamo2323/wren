@@ -1456,6 +1456,13 @@ textarea.input {
 .spark i.is-hi {
   background: var(--accent-graph);
 }
+/* A day still to come: a faint round dot, as wide as a bar */
+.spark i.is-todo {
+  height: auto;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--spark) 50%, transparent);
+}
 .spark--lg {
   gap: 3px;
   height: 28px;
@@ -1480,7 +1487,7 @@ textarea.input {
   width: 5px;
   height: 5px;
   border-radius: 50%;
-  background: var(--dot-off);
+  background: color-mix(in srgb, var(--spark) 50%, transparent); /* so few dots need more than the charts' unlit grid */
 }
 .dotrow i.is-on {
   background: var(--accent-graph);
@@ -1589,7 +1596,7 @@ textarea.input {
   color: var(--tip-text-2);
 }
 /* A reference line (Stats' daily average, the typing speed): a dashed grey hairline across the stacks, its
-   short label at the left end, clear of today's stack on the right. */
+   short label where it covers the fewest dots (DotChart sets its left), over the line or under it near the top. */
 .dotchart__ref {
   position: absolute;
   left: 0;
@@ -1610,6 +1617,10 @@ textarea.input {
   line-height: 1.35;
   color: var(--text-2);
   white-space: nowrap;
+}
+.dotchart__ref-label.is-below {
+  top: 4px;
+  bottom: auto;
 }
 /* The scale's two ends: the top value on its own line over the dots, the starting value on the baseline under them. */
 .dotchart__scale {
