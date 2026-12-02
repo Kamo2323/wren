@@ -1,7 +1,8 @@
 # Scoring
 
 This is how the council judges score Wren's pages during the hill climb (`HILLCLIMB.md`). Judges
-see only screenshots, the references below, this file and `DECISIONS.md`.
+get the round's screenshots, the references below, this file, `DECISIONS.md` and the relevant context
+the council skill calls for (see the judge brief in `HILLCLIMB.md`).
 
 There are two parts:
 - **Gates.** The locked decisions in `DECISIONS.md`. Each one is pass or fail, never scored.
@@ -39,7 +40,8 @@ G5 applies only when Home is being judged.
 
 ## Criteria (1 to 10)
 
-Half points are allowed. Score what the screenshots show, not what the design probably intends.
+Scores use one decimal place, for example 6.3 or 7.8. Score what the screenshots show, not what the
+design probably intends.
 
 ### Scale
 

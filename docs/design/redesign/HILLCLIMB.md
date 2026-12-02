@@ -64,7 +64,7 @@ Round 0 of each pass is the baseline: shoot and judge with no changes. Every lat
    inside the round. If it still fails, revert the round's changes and log the failure.
 3. **Commit** on the branch, as `hillclimb(p<P>r<NN>): <what changed>`.
 4. **Shoot** with the screenshot tool, then build the contact sheets.
-5. **Build the judge packet.** It holds only:
+5. **Build the judge packet.** It holds:
    - the round's shots and contact sheets
    - the reference images named in `SCORING.md`: `quarra-final-frame.jpg`, `quarra-load-in-sheet.jpg`,
      `t3-code.png`, `nightshift-all-four.jpg`, `nightshift-prompt.jpg` and `fulcrum.jpg`, copied from
@@ -72,8 +72,10 @@ Round 0 of each pass is the baseline: shoot and judge with no changes. Every lat
    - `SCORING.md` and `DECISIONS.md`
    - `BRIEF.md`, the judge task below
 
-   The packet must never hold code, chat history, earlier scores, earlier shots, the mock-ups or
-   `HILLCLIMB.md`.
+   Following the council skill, judges also get the relevant context. They can read the Wren repo,
+   read-only, as the brief lists. Two things stay out:
+   - Earlier scores, which are in `docs/design/redesign/hillclimb/`.
+   - The mock-ups in `docs/design/redesign/directions/`. Home is judged without bias, like every other page.
 6. **Judge** with the council (below). Don't edit any file in the repo while a judge is still running.
    Don't wait idle either. As each judge's answer arrives, check its findings against the screenshots and
    the code, and start planning the next round's changes.
@@ -106,18 +108,26 @@ At the start of each run, resolve the three models with `orchestrator_capabiliti
   history and has never seen earlier scores. All three start in parallel.
 - **A seat that's unavailable.** If a seat can't be started, errors or ends without an answer, score the
   round with the seats that answered. Say so in `summary.md`, the log row and the morning report. Never
-  substitute another model. If no seat answers, report it.
+  substitute another model. If no seat answers, the hill climb stops (see "Stop rules").
 - **No score.** If an answer has no scores or can't be read, record that seat as "no score" for the round.
   Never invent a score.
-- **One known limit.** Delegates run in the repo's checkout, so isolation depends on the brief. The brief
-  forbids reading anything outside the packet.
+- **One known limit.** Delegates run in the repo's checkout, so keeping earlier scores and the mock-ups
+  out depends on the brief.
 
 ### Judge brief (`BRIEF.md` in each packet)
 
 ```
-You are judging screenshots of a desktop app called Wren. Work only from the files in this folder.
-Don't open, list or search any other path, don't run git, and don't run commands other than reading
-these files and viewing these images. Don't create, change or delete any file. This is a read-only review.
+You are judging screenshots of a desktop app called Wren. This folder holds the screenshots, the
+references, SCORING.md and DECISIONS.md.
+
+Relevant context, in the Wren repo at C:\Wren, which you may read:
+- docs/design/SPEC.md section 11 (the design rules), GLOSSARY.md, docs/adr/
+- .scratch/wren-c2-redesign/spec.md (the build rules)
+- the code for the pages you are judging: src/pages, src/components, src/styles
+
+Don't read docs/design/redesign/hillclimb/ (earlier scores) or docs/design/redesign/directions/
+(mock-ups). This is a read-only review. Don't create, change or delete any file, and don't run any
+command that changes files or git state.
 
 Read SCORING.md and DECISIONS.md, then look at every image. The references and their notes are in
 SCORING.md. Score <PAGES> on every gate and criterion in SCORING.md. <PASS NOTE>
@@ -125,7 +135,7 @@ SCORING.md. Score <PAGES> on every gate and criterion in SCORING.md. <PASS NOTE>
 Reply with only this JSON:
 {
   "gates": { "G1": {"result": "pass|fail", "where": "..."}, ... },
-  "scores": { "<page>": { "C1": {"score": 0-10, "why": "..."}, ... "C8": {...} } },
+  "scores": { "<page>": { "C1": {"score": 0.0-10.0, one decimal place, "why": "..."}, ... "C8": {...} } },
   "fixes": { "<page>": [ {"criterion": "C2", "change": "one concrete visual change", "where": "..."} ] }
 }
 Every score below 9.5 needs a "why" naming the specific shortfall and where it is.
@@ -140,6 +150,9 @@ Every score below 9.5 needs a "why" naming the specific shortfall and where it i
 A pass stops when every criterion scores 9.5 or higher. In pass 2, that must be true on every page.
 
 When pass 1 stops, pass 2 starts. When pass 2 stops, write the morning report.
+
+The whole hill climb stops at once if no council seat answers in a round. That round's changes are
+reverted, since nothing scored them. Then write the morning report.
 
 ## Decision log
 
