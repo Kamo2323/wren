@@ -14,8 +14,7 @@ real Mac in ticket 15.
 
 **Blocked by:** 03 (Colours, fonts and themes)
 
-**Status:** done
-flyout turned off in Windows settings, so it can't appear for any app here. See Comments.)
+**Status:** done (the Snap Layouts screenshot is the one gap. See Comments.)
 
 - [x] The sidebar and the Dark / Light switch match the C2 mock-up in both themes and at both sizes.
 - [ ] On Windows, the real installed app shows a title bar in the app's background colour, in dark and in
