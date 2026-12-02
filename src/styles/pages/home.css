@@ -95,8 +95,8 @@
   visibility: hidden;
 }
 
-/* Wide: the divider stands over the gap between the two panels below, the sparkline ends level with Words per day's
-   dots and the small stats start level with "Recent meetings", in three equal columns, so the space between them is
+/* Wide: the divider stands over the gap between the two panels below, the sparkline stays beside its text and the
+   small stats start level with "Recent meetings", in three equal columns, so the space between them is
    close to the space round the divider. */
 @container main (min-width: 821px) {
   .home-top .statrow {
@@ -105,9 +105,6 @@
   }
   .home-top .statrow__lead {
     padding-right: calc(var(--panel-x) + var(--gap) / 2);
-  }
-  .home-top .statrow__viz {
-    margin-left: auto;
   }
   .home-top .statrow__viz .spark {
     gap: 5px;
