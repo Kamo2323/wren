@@ -3,7 +3,7 @@
 import type { EngineStatus } from "./types";
 
 /** Speech engine status in plain words, for the footer dot and the Settings row. */
-export function engineWords(s: EngineStatus): { tone: "ok" | "busy" | "warn" | "bad"; text: string; detail?: string } {
+export function engineWords(s: EngineStatus): { tone: "ok" | "busy" | "setup" | "warn" | "bad"; text: string; detail?: string } {
   switch (s.state) {
     case "ready":
       if (s.device === "cpu") {
@@ -20,7 +20,7 @@ export function engineWords(s: EngineStatus): { tone: "ok" | "busy" | "warn" | "
     case "failed":
       return { tone: "bad", text: "Speech stopped", detail: s.reason || "The speech engine stopped" };
     case "needsSetup":
-      return { tone: "warn", text: "Set up speech", detail: s.reason || "Speech recognition isn't set up yet" };
+      return { tone: "setup", text: "Set up speech", detail: s.reason || "Speech recognition isn't set up yet" };
     default:
       return { tone: "busy", text: "Connecting" };
   }

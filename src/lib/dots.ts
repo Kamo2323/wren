@@ -66,6 +66,38 @@ export function sparkFit(width: number, count: number, bar: number, gap: number)
   return Math.max(0, Math.min(count, Math.floor((width + gap) / (bar + gap))));
 }
 
+/** Home's Words per day keeps its days at least this far apart, edge to edge (Home.tsx, dayGap). */
+const HOME_DAY_GAP = 6;
+/** Most dots across one value: a week in a wide plot stays seven stacks, not seven blocks. */
+const HOME_MAX_ACROSS = 5;
+
+/**
+ * Home's Words per day dots in a plot of any width: `size` px dots 2 px apart both ways, as on Home. A wider plot gets
+ * more dots across each value instead of bigger dots or wider gaps, as many as leave Home's 6 px between two values.
+ * A narrower one keeps pairs while 4 px are left between two of them, then has one dot across (smaller if it must be).
+ */
+export function homeDotLayout(width: number, height: number, count: number, size: number): DotLayout {
+  const n = Math.max(1, Math.min(count, Math.floor(width / MIN_PITCH)));
+  if (width / n < size + 2) return dotLayout(width, height, count, size);
+  const gap = 2;
+  const across = (k: number) => k * size + (k - 1) * gap;
+  const betweenWith = (k: number) => (n > 1 ? (width - n * across(k)) / (n - 1) : 0);
+  const fits = (k: number, room: number) => (n > 1 ? betweenWith(k) >= room : across(k) <= width);
+  let k = 1;
+  while (k < HOME_MAX_ACROSS && fits(k + 1, HOME_DAY_GAP)) k++;
+  if (k === 1 && fits(2, 2 * gap)) k = 2;
+  return {
+    start: count > n ? count - n : 0,
+    k,
+    size,
+    pairGap: k > 1 ? gap : 0,
+    gap,
+    radius: size / 2,
+    rows: Math.max(1, Math.floor((height + gap) / (size + gap))),
+    bleed: Math.min(MAX_BLEED + Math.max(0, 7 - size), betweenWith(k) / 2),
+  };
+}
+
 /** Narrowest column a value gets: a 1 px dot and a 1 px gap. */
 const MIN_PITCH = 2;
 /** The columns reach at most this far past the plot (its panel has 20 px of padding). */

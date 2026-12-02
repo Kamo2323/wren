@@ -291,6 +291,11 @@
   background: var(--ready);
   box-shadow: 0 0 0 3px var(--ready-ring);
 }
+/* Not set up yet is a next step, not a problem: the accent, not amber. */
+.engine--setup .engine__dot {
+  background: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
 .engine--warn .engine__dot {
   background: var(--warn);
   box-shadow: 0 0 0 3px var(--warn-soft);

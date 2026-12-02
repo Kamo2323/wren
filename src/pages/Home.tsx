@@ -23,10 +23,11 @@ import { DitherBand } from "../components/DitherBand";
 import { homeGlow } from "../lib/dither";
 import { Avatars, ListRow, RowList } from "../components/ListRow";
 import { LinkButton } from "../components/Button";
-import { Chip, KeyChord, dictationKeys } from "../components/Chip";
+import { KeyChord, dictationKeys } from "../components/Chip";
 import { ChordKeys, EmptyState } from "../components/Empty";
+import { MeetingStatus } from "../components/MeetingStatus";
 import { TranscriptCard } from "../components/TranscriptCard";
-import { CircleAlert, FileText, Mic, Pause, Sparkles, Users } from "../components/Icon";
+import { Users } from "../components/Icon";
 import { showOnMeetings } from "../lib/meetingNav";
 
 /** The mock-up shows six dictations and four meetings. */
@@ -56,34 +57,6 @@ function EmptyRecent({ kept, isMac }: { kept: string; isMac: boolean }) {
         ? "Hold the fn and Control keys while you talk. When you let go, Wren types it where your cursor is. Double-tap them for hands-free."
         : "Hold the left Ctrl and Windows keys while you talk. When you let go, Wren types it where your cursor is. Double-tap them for hands-free."}
     </EmptyState>
-  );
-}
-
-function MeetingState({ m }: { m: MeetingRow }) {
-  if (m.status === "recording")
-    return (
-      <Chip tone="danger" icon={<Mic size={13} strokeWidth={1.5} aria-hidden="true" />}>
-        Recording
-      </Chip>
-    );
-  if (m.status === "paused")
-    return (
-      <Chip tone="soft" icon={<Pause size={13} strokeWidth={1.5} aria-hidden="true" />}>
-        Paused
-      </Chip>
-    );
-  if (m.status === "interrupted")
-    return (
-      <Chip tone="warn" icon={<CircleAlert size={13} strokeWidth={1.5} aria-hidden="true" />}>
-        Interrupted
-      </Chip>
-    );
-  return m.hasNotes ? (
-    <Chip className="home-notes" icon={<Sparkles size={13} strokeWidth={1.5} aria-hidden="true" />}>
-      Enhanced notes ready
-    </Chip>
-  ) : (
-    <Chip icon={<FileText size={13} strokeWidth={1.5} aria-hidden="true" />}>Transcript only</Chip>
   );
 }
 
@@ -260,7 +233,7 @@ export default function Home({
                         ? [meetingWhen(m.startedAtUtc, now)]
                         : [meetingWhen(m.startedAtUtc, now), durationLabel(m.durationMs)]
                     }
-                    metaAside={<MeetingState m={m} />}
+                    metaAside={<MeetingStatus meeting={m} />}
                     hint={m.preview ?? undefined}
                     onClick={() => openMeeting(m.id)}
                   />

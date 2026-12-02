@@ -1,9 +1,9 @@
 // The round-dot chart (GLOSSARY "Dot chart", direction A's dots in C2): grey stacks, one stack in the
-// accent (today, or the busiest hour). No axis or date labels: a label with one value shows on hover, and
-// on keyboard focus the arrow keys walk the values. Dot size and rows follow the plot's measured size
-// (src/lib/dots.ts), so any number of values sits in any width.
+// accent (today, or the busiest hour). No axis, and no labels under the dots unless `ticks` asks for a few: a
+// label with one value shows on hover, and on keyboard focus the arrow keys walk the values. Dot size and rows
+// follow the plot's measured size (src/lib/dots.ts), so any number of values sits in any width.
 import { memo, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
-import { dotFill, dotLayout, dotReference } from "../lib/dots";
+import { dotFill, dotLayout, dotReference, homeDotLayout } from "../lib/dots";
 import { formatNumber } from "../lib/format";
 
 export interface DotChartProps {
@@ -27,6 +27,12 @@ export interface DotChartProps {
   maxDot?: number;
   /** The least room between two values' stacks, in px (lib/dots.ts): a tighter chart gets smaller dots. */
   dayGap?: number;
+  /** Home's Words per day dots, the same size and gaps as on Home in the same window, whatever this plot's width
+   *  (lib/dots.ts homeDotLayout). `maxDot` and `dayGap` are then ignored. Off by default. */
+  homeDots?: boolean;
+  /** A few quiet labels under the dots, each centred on its value's column (off by default). Keep them sparse: they
+   *  aren't kept apart. The dots give up 23 px of the chart's height for them. */
+  ticks?: { index: number; text: string }[];
   className?: string;
 }
 
@@ -45,11 +51,11 @@ const Column = memo(function Column({ i, lit, rows, k, hi, active }: { i: number
   );
 });
 
-export function DotChart({ values, highlight, label, valueText, ariaLabel, step = "day", emptyText, reference, maxDot, dayGap, className = "" }: DotChartProps) {
+export function DotChart({ values, highlight, label, valueText, ariaLabel, step = "day", emptyText, reference, maxDot, dayGap, homeDots = false, ticks, className = "" }: DotChartProps) {
   const plotRef = useRef<HTMLDivElement>(null);
   const dotsRef = useRef<HTMLDivElement>(null);
   const tipRef = useRef<HTMLDivElement>(null);
-  const [box, setBox] = useState({ w: 0, h: 0 });
+  const [box, setBox] = useState({ w: 0, h: 0, homeDot: 5 });
   const [hover, setHover] = useState(-1);
   const [sel, setSel] = useState(-1);
   const [said, setSaid] = useState("");
@@ -57,8 +63,10 @@ export function DotChart({ values, highlight, label, valueText, ariaLabel, step 
   useLayoutEffect(() => {
     const el = plotRef.current;
     if (!el) return;
-    const measure = () =>
-      setBox((b) => (b.w === el.clientWidth && b.h === el.clientHeight ? b : { w: el.clientWidth, h: el.clientHeight }));
+    const measure = () => {
+      const next = { w: el.clientWidth, h: el.clientHeight, homeDot: Number(getComputedStyle(el).getPropertyValue("--home-dot")) || 5 };
+      setBox((b) => (b.w === next.w && b.h === next.h && b.homeDot === next.homeDot ? b : next));
+    };
     measure();
     const ro = new ResizeObserver(measure);
     ro.observe(el);
@@ -67,7 +75,12 @@ export function DotChart({ values, highlight, label, valueText, ariaLabel, step 
 
   const n = values.length;
   const last = n - 1;
-  const layout = box.w > 0 && box.h > 0 && n > 0 ? dotLayout(box.w, box.h, n, maxDot, dayGap) : null;
+  const layout =
+    box.w > 0 && box.h > 0 && n > 0
+      ? homeDots
+        ? homeDotLayout(box.w, box.h, n, box.homeDot)
+        : dotLayout(box.w, box.h, n, maxDot, dayGap)
+      : null;
   const start = layout?.start ?? 0;
   const rows = layout?.rows ?? 0;
   const fill = useMemo(() => (rows ? dotFill(values.slice(start), rows) : []), [values, start, rows]);
@@ -151,9 +164,11 @@ export function DotChart({ values, highlight, label, valueText, ariaLabel, step 
         "--bleed": `${layout.bleed}px`,
       } as CSSProperties)
     : undefined;
+  /** The middle of value i's column, in px from the plot's left edge. */
+  const middle = (i: number) => (layout ? ((i - start + 0.5) * (box.w + 2 * layout.bleed)) / (n - start) - layout.bleed : 0);
 
   return (
-    <div className={`dotchart ${empty ? "is-empty" : ""} ${className}`}>
+    <div className={`dotchart ${empty ? "is-empty" : ""} ${ticks ? "has-ticks" : ""} ${className}`}>
       <div
         ref={plotRef}
         className="dotchart__plot"
@@ -192,6 +207,18 @@ export function DotChart({ values, highlight, label, valueText, ariaLabel, step 
           )}
         </div>
       </div>
+      {ticks && (
+        <div className="dotchart__ticks num" aria-hidden="true" style={{ "--w": `${box.w}px` } as CSSProperties}>
+          {layout &&
+            ticks
+              .filter((t) => t.index >= start && t.index <= last)
+              .map((t) => (
+                <span key={t.index} style={{ "--x": `${middle(t.index)}px` } as CSSProperties}>
+                  {t.text}
+                </span>
+              ))}
+        </div>
+      )}
       <span className="sr-only" aria-live="polite">
         {said}
       </span>

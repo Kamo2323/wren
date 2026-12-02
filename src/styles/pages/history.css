@@ -7,10 +7,6 @@
   flex-direction: column;
 }
 
-.page--history .page-header {
-  margin-bottom: 18px;
-}
-
 /* the search box takes the row; the day filter sits beside it at the same height, as a pill to match */
 .history-tools {
   display: flex;

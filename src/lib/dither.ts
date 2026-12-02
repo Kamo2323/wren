@@ -66,6 +66,26 @@ export function homeGlow(width: number): DitherGlow {
     ? { ...shape, centre: 0.785, core: 0.231, tail: 0.252, fadeIn: [0.454, 0.755], streaks: 318, gain: 1.048 }
     : { ...shape, centre: 0.696, core: 0.228, tail: 0.212, fadeIn: [430 / width, 0.733], streaks: -181, gain: 1.213 }; // the greeting ends at 355 px
 }
+/**
+ * The open meeting's header, `width` px wide and about 100 high: Home's glow, its bright part between the title and the
+ * Delete button on the right. The date line stays clear; the people chips beside it need a solid fill.
+ */
+export function meetingGlow(width: number): DitherGlow {
+  const shape = { along: true, easeTop: 6 };
+  return width < 776
+    ? { ...shape, centre: 0.778, core: 0.178, tail: 0.337, fadeIn: [0.447, 0.685], streaks: -179, gain: 1.051 }
+    : { ...shape, centre: 0.728, core: 0.244, tail: 0.17, fadeIn: [0.457, 0.701], streaks: -196, gain: 1.25 };
+}
+/**
+ * Setup's top panel, 140 px high (124 in the narrow window): Home's glow further right, since the two lines under the
+ * heading reach further across than Home's one. For the states without the hotkey pill: with the pill, use homeGlow.
+ */
+export function setupGlow(width: number): DitherGlow {
+  const shape = { along: true, easeTop: 6 };
+  return width < 776
+    ? { ...shape, centre: 0.871, core: 0.12, tail: 0.167, fadeIn: [0.475, 0.816], streaks: -160, gain: 1.31 }
+    : { ...shape, centre: 0.81, core: 0.223, tail: 0.211, fadeIn: [0.511, 0.969], streaks: -163, gain: 1.43 };
+}
 
 /**
  * The light field for a `width` × `height` box: a glow from the top edge (the top right by default) with diagonal

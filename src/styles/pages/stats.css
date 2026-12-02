@@ -5,10 +5,8 @@
 .page--stats {
   display: flex;
   flex-direction: column;
-  gap: var(--gap);
-}
-.page--stats .page-header {
-  margin-bottom: 6px;
+  --page-gap: var(--gap);
+  gap: var(--page-gap);
 }
 
 /* This week's sparkline has 7 bars, Monday to Sunday, not a tile's usual 14: wider bars keep it as wide. */

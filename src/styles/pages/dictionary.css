@@ -6,7 +6,8 @@
 .page--dictionary {
   display: flex;
   flex-direction: column;
-  gap: 18px;
+  --page-gap: var(--gap);
+  gap: var(--page-gap);
 }
 
 /* ---------- the panel and its head ---------- */

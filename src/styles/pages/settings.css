@@ -9,7 +9,6 @@
   grid-template-columns: 148px minmax(0, 800px);
   gap: 28px;
   align-items: start;
-  margin-top: 22px;
 }
 
 /* ---------- section index: a "you are here" rail at full width, pills above the panels when narrow ---------- */
@@ -496,7 +495,6 @@
   .settings {
     grid-template-columns: minmax(0, 1fr);
     gap: 16px;
-    margin-top: 18px;
   }
   /* one row of nine at 960 wide (about 710 of the 724 px): 12 px text, as the chips */
   .settings-index {

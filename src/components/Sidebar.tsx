@@ -151,7 +151,7 @@ export function Sidebar({
         ? { tone: "busy" as const, text: "Starting speech", detail: "The speech engine is warming up" }
         : engineWords(engine);
   const line = settingUp ? null : engineLine(engine);
-  const actionable = status.tone === "warn" || status.tone === "bad" || settingUp;
+  const actionable = status.tone === "setup" || status.tone === "warn" || status.tone === "bad" || settingUp;
   const { platform } = useConstants();
   const mac = platform === "macos";
   // A browser has no macOS window buttons, so mock mode (screenshots) draws stand-ins where they sit.

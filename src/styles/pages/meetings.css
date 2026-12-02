@@ -48,10 +48,8 @@
 .page--meetings {
   display: flex;
   flex-direction: column;
-  gap: var(--gap);
-}
-.page--meetings .page-header {
-  margin-bottom: 4px;
+  --page-gap: var(--gap);
+  gap: var(--page-gap);
 }
 .meetings-list {
   padding: 4px 8px 8px;

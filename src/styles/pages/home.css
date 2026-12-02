@@ -156,20 +156,6 @@
 .home-meetings .panel__body {
   padding-bottom: 11px;
 }
-/* Every status is one quiet line, an icon and its text, ending at the panel's padding edge under the avatars: no
-   outline, fill or padding, so the titles lead. The lavender is only in the notes' small sparkle. */
-.home-meetings .chip {
-  padding: 0;
-  background: none;
-  box-shadow: none;
-  font-weight: 400;
-}
-.home-meetings .chip--plain > svg {
-  color: var(--text-3);
-}
-.home-meetings .home-notes > svg {
-  color: var(--accent-text);
-}
 
 /* ---------- Recent dictations, grouped by day ---------- */
 .home-day + .home-day {
@@ -179,14 +165,6 @@
 .home-day__label {
   margin: 0;
   padding: 8px 12px 0;
-}
-/* The app is a quiet icon and its name, like a meeting's status, starting on the text's own left edge. */
-.home-dictations .chip--app {
-  margin-right: 4px;
-  padding: 0;
-  background: none;
-  font-weight: 400;
-  color: var(--text-2);
 }
 
 /* ---------- narrow window (960 × 640): the mock-up's own sizes, tightened so that three whole meeting rows show ---------- */

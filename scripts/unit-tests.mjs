@@ -15,8 +15,8 @@ import { emailHtml, pdfDocument, plainText, buildDocx, exportFileName } from "..
 import { C2_NAME, C2_NOW, c2Dictionary, c2Meetings, c2Stats, c2Transcriptions } from "../src/lib/mockC2.ts";
 import { greeting, hourParts, longDate, meetingWhen, savedContext, savedCountParts, savedPerDay, todayLine } from "../src/lib/home.ts";
 import { engineLine, engineWords, navCountLabel } from "../src/lib/sidebar.ts";
-import { dotFill, dotLayout, dotReference, sparkFit, sparkHeights } from "../src/lib/dots.ts";
-import { ditherField, ditherPixels, homeGlow } from "../src/lib/dither.ts";
+import { dotFill, dotLayout, dotReference, homeDotLayout, sparkFit, sparkHeights } from "../src/lib/dots.ts";
+import { ditherField, ditherPixels, homeGlow, meetingGlow, setupGlow } from "../src/lib/dither.ts";
 import { GALLERY_SECTIONS, galleryPage } from "../src/lib/gallery.ts";
 import { daySummary, historyDays, rowsOnDay } from "../src/lib/history.ts";
 import { currentSection, engineSpecs } from "../src/lib/settingsPage.ts";
@@ -154,6 +154,11 @@ test("sidebar footer: Ready, with the engine name and where it runs on the line 
   assert.equal(engineLine({ ...ready, device: "mlx" }), "large-v3-turbo on GPU");
   assert.equal(engineWords({ ...ready, device: "cpu" }).text, "Ready · slower");
   assert.equal(engineLine({ ...ready, device: "cpu" }), "large-v3-turbo on CPU");
+});
+test("sidebar footer: speech that isn't set up is a next step, not a warning; real problems keep theirs", () => {
+  assert.deepEqual([engineWords({ state: "needsSetup", reason: "" }).tone, engineWords({ state: "needsSetup", reason: "" }).text], ["setup", "Set up speech"]);
+  assert.equal(engineWords({ state: "ready", model: "m", device: "cpu", vramMb: 0 }).tone, "warn");
+  assert.equal(engineWords({ state: "failed", reason: "x" }).tone, "bad");
 });
 test("sidebar footer: no engine line until the engine is ready and named", () => {
   assert.equal(engineLine({ state: "ready", model: "", device: "cuda", vramMb: 0 }), null);
@@ -1151,6 +1156,33 @@ test("dot chart: every mark is a true circle, one day's two dots are clearly apa
       }
   assert.ok(pairs > 600, `only ${pairs} layouts had two dots a day`);
 });
+// Pass 2 round 1: Stats' charts have Home's dots.
+test("dot chart: Home's dots in another plot keep their size and gaps, with more or fewer across a value", () => {
+  // Home's own two plots give Home's own layout: pairs of 4 px dots at 1200, of 5 px at 960.
+  for (const [width, height, size] of [[498, 250, 4], [684, 103, 5]]) {
+    const home = dotLayout(width, height, 30, 5, 6);
+    const same = homeDotLayout(width, height, 30, size);
+    for (const key of ["start", "k", "size", "pairGap", "gap", "radius", "rows", "bleed"]) assert.equal(same[key], home[key], `${width} px: ${key}`);
+  }
+  const across = (width, count) => homeDotLayout(width, 150, count, 4).k;
+  assert.deepEqual([across(890, 30), across(890, 24)], [4, 5]);
+  assert.deepEqual([across(420, 30), across(420, 24)], [2, 2]);
+  assert.deepEqual([across(320, 30), across(320, 24)], [1, 1]);
+  for (const size of [4, 5])
+    for (let width = 240; width <= 1250; width += 5)
+      for (const count of [1, 7, 24, 30, 90, 365]) {
+        const l = homeDotLayout(width, 150, count, size);
+        const n = count - l.start;
+        const stack = l.k * l.size + (l.k - 1) * l.pairGap;
+        const at = `${count} values in ${width} px, ${size} px dots`;
+        assert.ok(l.rows * (l.size + l.gap) - l.gap <= 150 && l.k <= 5, at);
+        const pitch = (width + 2 * l.bleed) / n;
+        assert.ok(stack < pitch && l.bleed >= 0 && (pitch - stack) / 2 - l.bleed >= -0.01, `${at}: dots cross the plot's edge`);
+        if (width / count < size + 2) continue; // no room for Home's dots: the usual smaller ones
+        assert.ok(l.size === size && l.gap === 2 && (l.k === 1 || l.pairGap === 2), at);
+        if (n > 1) assert.ok((width - n * stack) / (n - 1) >= (l.k === 1 ? 2 : l.k === 2 ? 4 : 6), `${at}: values too close`);
+      }
+});
 // Code review #7: Stats' average and typing-speed lines, drawn on the dot scale.
 test("dot chart: a reference line sits on the row its value would fill, and only inside the chart", () => {
   const values = [0, 100, 200, 400];
@@ -1357,6 +1389,52 @@ test("dither band: Home's glow peaks exactly as high as the mock-up's at every w
       assert.equal(home.peak, mock.peak, `${w} × ${h}`);
       assert.ok(Math.abs(home.light / mock.light - 1) < 0.08, `${w} × ${h}: ${(home.light / mock.light).toFixed(3)} of the mock-up's light`);
     }
+});
+// The other two bands (pass 2 round 1): the open meeting's header and Setup's top panel, with their boxes measured in the
+// browser at 1200 and 960, as [left, right, top, bottom]. Both keep Home's rules: the locked peak, the soft top edge, the
+// long fade along the beams, and almost nothing behind the text.
+const OTHER_BANDS = [
+  // the title and the date under it (the people chips beside the date are opaque), and the Delete button
+  { name: "meeting", glow: meetingGlow, w: 929, h: 100, texts: [[55, 308, 19, 48], [55, 228, 59, 83]], button: [819, 910, 15, 53], text: 0.05 },
+  { name: "meeting", glow: meetingGlow, w: 722, h: 94, texts: [[53, 277, 19, 44], [53, 226, 57, 81]], button: [616, 707, 13, 51], text: 0.05 },
+  // the heading and the two lines under it; at 960 they reach further across, where the mock-up's glow has 0.18
+  { name: "setup", glow: setupGlow, w: 931, h: 140, texts: [[20, 361, 22, 58], [20, 556, 68, 106]], text: 0.1 },
+  { name: "setup", glow: setupGlow, w: 724, h: 124, texts: [[20, 317, 19, 50], [20, 533, 59, 95]], text: 0.14 },
+];
+test("dither band: the meeting header's and Setup's glows have the locked peak and a soft top edge, clear of the text and the button", () => {
+  for (const { name, glow, w, h, texts, button, text } of OTHER_BANDS) {
+    const field = ditherField(w, h, glow(w));
+    const mock = ditherField(w, h);
+    const top = (f) => f.data.reduce((a, v) => Math.max(a, v), 0);
+    const at = `${name} ${w} px`;
+    assert.equal(top(field), top(mock), at);
+    const light = sum(field.data) / sum(mock.data);
+    assert.ok(light > 0.7 && light < 1.05, `${at}: ${light.toFixed(2)} of the mock-up's light`);
+    const rows = [0, 1].map((j) => Math.max(...field.data.subarray(j * field.cols, (j + 1) * field.cols)));
+    assert.ok(rows[0] < 0.35 * top(mock) && rows[1] < 0.8 * top(mock), `${at}: top rows ${rows}`);
+    let onText = 0;
+    let bright = 0;
+    let brightOnButton = 0;
+    field.data.forEach((v, i) => {
+      const x = (i % field.cols) * 3;
+      const y = Math.floor(i / field.cols) * 3;
+      const within = ([l, r, t, b], by) => x >= l - by && x < r + by && y >= t - by && y < b + by;
+      if (texts.some((t) => within(t, 3))) onText = Math.max(onText, v);
+      if (v * 7 < 5) return; // the ramp's top two colours
+      bright++;
+      if (button && within(button, 9)) brightOnButton++;
+    });
+    assert.ok(onText < text, `${at}: ${onText.toFixed(3)} behind the text`);
+    assert.ok(bright > 100 && brightOnButton === 0, `${at}: ${brightOnButton} of ${bright} bright pixels on the button`);
+    const [from, to] = glow(w).fadeIn.map((f) => f * w);
+    assert.ok(to - from >= 149.5, `${at}: the fade is ${(to - from).toFixed(0)} px wide`);
+  }
+  for (const glow of [meetingGlow, setupGlow])
+    for (let w = 700; w <= 1280; w += 20)
+      for (const h of [94, 100, 124, 140]) {
+        const peak = (f) => f.data.reduce((a, v) => Math.max(a, v), 0);
+        assert.equal(peak(ditherField(w, h, glow(w))), peak(ditherField(w, h)), `${glow.name} ${w} × ${h}`);
+      }
 });
 test("gallery: never opens in the real app, whatever the address says", () => {
   for (const search of ["?gallery", "?gallery=all", "?mock=c2&gallery=charts", ""]) assert.equal(galleryPage(true, search), null, search);
