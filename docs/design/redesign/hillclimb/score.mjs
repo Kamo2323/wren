@@ -70,7 +70,7 @@ for (const p of pages) {
 }
 
 const kept = keptArg == null ? null : Number(keptArg);
-const verdict = kept == null ? "baseline" : avg < kept ? "reverted" : "kept"; // pass the exact unrounded kept average
+const verdict = kept == null ? "baseline" : avg < kept ? "lower, ask Maximilian" : "kept"; // pass the exact unrounded kept average
 const noScoreSeats = Object.entries(seats).filter(([, j]) => j.noScore || !j.scores).map(([s, j]) => `${s} (${j.reason ?? "no scores"})`);
 
 const md = [
