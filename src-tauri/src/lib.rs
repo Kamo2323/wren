@@ -542,6 +542,47 @@ mod caption_tests {
 }
 
 #[cfg(test)]
+mod mac_frame_tests {
+    use serde_json::Value;
+
+    fn main_window() -> Value {
+        let conf: Value = serde_json::from_str(include_str!("../tauri.conf.json")).unwrap();
+        conf["app"]["windows"].as_array().unwrap().iter().find(|w| w["label"] == "main").unwrap().clone()
+    }
+
+    /// `--name: 48px;` from the window frame's stylesheet, in px.
+    fn frame_px(name: &str) -> f64 {
+        let css = include_str!("../../src/styles/frame.css");
+        let line = css.lines().find(|l| l.trim_start().starts_with(&format!("{name}:"))).unwrap_or_else(|| panic!("{name}"));
+        line.split_once(':').unwrap().1.trim().trim_end_matches(';').trim_end_matches("px").parse().unwrap()
+    }
+
+    #[test]
+    fn on_the_mac_the_title_bar_is_transparent_with_the_traffic_lights_in_the_sidebar() {
+        let w = main_window();
+        assert_eq!(w["titleBarStyle"], "Overlay", "the page runs up under a transparent title bar");
+        assert_eq!(w["hiddenTitle"], true, "no \"Wren\" title text over the page");
+        assert_ne!(w["decorations"], false, "the traffic lights need the native decorations");
+        let x = w["trafficLightPosition"]["x"].as_f64().expect("trafficLightPosition.x");
+        let y = w["trafficLightPosition"]["y"].as_f64().expect("trafficLightPosition.y");
+        // tao makes the native title bar strip (close button height 16 + y) tall and lays the three buttons
+        // (14 wide, 20 apart) from x. That strip has to end above the sidebar's logo row, and the buttons
+        // have to fit across the narrowest sidebar (960-wide window).
+        let strip = frame_px("--mac-top");
+        assert!(16.0 + y <= strip, "title bar strip {} is taller than the sidebar's top strip {strip}", 16.0 + y);
+        assert!(x + 2.0 * 20.0 + 14.0 <= frame_px("--sidebar-min"), "traffic lights run past the sidebar");
+    }
+
+    #[test]
+    fn the_main_window_can_be_dragged_from_its_top_strip() {
+        // data-tauri-drag-region calls the window plugin's start_dragging (double-click to zoom is in core:default).
+        let cap: Value = serde_json::from_str(include_str!("../capabilities/default.json")).unwrap();
+        let perms: Vec<&str> = cap["permissions"].as_array().unwrap().iter().filter_map(|p| p.as_str()).collect();
+        assert!(perms.contains(&"core:window:allow-start-dragging"), "{perms:?}");
+    }
+}
+
+#[cfg(test)]
 mod origin_tests {
     #[test]
     fn only_wrens_own_page_gets_the_microphone() {

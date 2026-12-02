@@ -173,7 +173,8 @@ check("no banner when nothing else runs", (await page.locator(".banner").count()
 // UX polish (Task 11): plain engine words; when something is wrong the footer opens Settings at the engine
 await page.goto(`${base}/index.html#home`);
 await page.waitForSelector(".tcard");
-check("engine footer says Ready (no GPU jargon)", (await page.locator(".engine__text").textContent()) === "Ready");
+check("engine footer says Ready", (await page.locator(".engine__text").textContent()) === "Ready");
+check("engine footer names the engine below Ready (C2)", (await page.locator(".engine__model").textContent()) === "large-v3-turbo on GPU");
 check("a healthy engine footer is not a button", (await page.locator("button.engine").count()) === 0);
 await page.goto(`${base}/index.html?engine=failed#home`);
 await page.waitForSelector("button.engine");
@@ -185,12 +186,67 @@ check(
   "the footer opens Settings at the speech engine",
   await page.evaluate(() => {
     // at the top of the panel, or as near as the page can scroll (the group is near the end)
-    const panel = document.querySelector(".panel");
+    const panel = document.querySelector(".main-scroll");
     const t = document.getElementById("set-engine").getBoundingClientRect().top - panel.getBoundingClientRect().top;
     const atEnd = panel.scrollTop >= panel.scrollHeight - panel.clientHeight - 1;
     return t >= 0 && (t < 120 || (atEnd && t < panel.clientHeight / 2));
   }),
 );
+// Window frame (C2, ticket 04): nav counts, the theme switch that never scrolls away, the Mac top strip
+const navCounts = () =>
+  page.evaluate(() =>
+    Object.fromEntries([...document.querySelectorAll(".nav-item")].map((b) => [b.dataset.page, b.querySelector(".nav-item__count")?.textContent ?? null])),
+  );
+await page.goto(`${base}/index.html?mock=c2&platform=windows#home`);
+await page.waitForSelector(".nav-item__count");
+await wait(300);
+check(
+  "sidebar counts match the C2 mock-up (Meetings 4, History 12, Dictionary 38; none on Home, Stats, Settings)",
+  JSON.stringify(await navCounts()) === JSON.stringify({ home: null, meetings: "4", history: "12", dictionary: "38", stats: null, settings: null }),
+  JSON.stringify(await navCounts()),
+);
+await page.locator(".nav-item", { hasText: "Dictionary" }).click();
+await page.getByRole("tab", { name: /Words/ }).click(); // the page remembers the last tab
+await page.waitForSelector(".addbar input");
+await page.locator(".addbar input").fill("Zettelkasten");
+await page.keyboard.press("Enter");
+await wait(400);
+check("the Dictionary count follows a word added on the page", (await navCounts()).dictionary === "39", (await navCounts()).dictionary ?? "none");
+await page.goto(`${base}/index.html?mock=empty&platform=windows#home`);
+await page.waitForSelector(".nav-item");
+await wait(400);
+check("no counts when there is nothing yet", (await page.locator(".nav-item__count").count()) === 0);
+await page.goto(`${base}/index.html?platform=windows#settings`);
+await page.waitForSelector("#set-engine");
+await page.evaluate(() => document.querySelector(".main-scroll").scrollTo(0, 99999));
+await wait(250);
+check(
+  "the theme switch stays on screen at the top right when the page scrolls",
+  await page.evaluate(() => {
+    const s = document.querySelector(".main-head .theme-switch").getBoundingClientRect();
+    return document.querySelector(".main-scroll").scrollTop > 200 && s.top >= 0 && s.bottom <= 48 && s.right > innerWidth - 60;
+  }),
+);
+check("the top strip gets its hairline once the page scrolls", (await page.locator(".main-head.is-scrolled").count()) === 1);
+check("the top strip names the page", (await page.locator(".main-head__title").textContent()) === "Settings");
+check(
+  "Windows: no drag regions (the native title bar moves the window) and the logo sits at the top",
+  (await page.locator("[data-tauri-drag-region]").count()) === 0 &&
+    (await page.evaluate(() => document.querySelector(".sidebar__brand").getBoundingClientRect().top)) === 12,
+);
+await page.goto(`${base}/index.html?platform=macos#home`);
+await page.waitForSelector(".shell--mac");
+check(
+  "Mac: the sidebar's top strip and the page's top strip drag the window; the logo sits below the traffic lights",
+  await page.evaluate(
+    () =>
+      document.querySelector(".sidebar__drag")?.getAttribute("data-tauri-drag-region") === "" &&
+      document.querySelector(".main-head")?.getAttribute("data-tauri-drag-region") === "deep" &&
+      document.querySelector(".sidebar__brand").getBoundingClientRect().top === 48 &&
+      document.querySelector(".mock-traffic").getBoundingClientRect().bottom <= 48,
+  ),
+);
+
 // Pages switch at once after the first visit: a revisit paints complete, with no entrance replay
 await page.goto(`${base}/index.html#home`);
 await page.waitForSelector(".tcard");
@@ -215,9 +271,9 @@ check(
     return imgs.length > 0 && imgs.every((img) => img.complete && img.naturalWidth > 0);
   }),
 );
-await page.locator(".toolbar .theme-switch button", { hasText: "Dark" }).click();
+await page.locator(".main-head .theme-switch button", { hasText: "Dark" }).click();
 check("Dark theme switch applies data-theme=dark", (await page.evaluate(() => document.documentElement.dataset.theme)) === "dark");
-await page.locator(".toolbar .theme-switch button", { hasText: "Light" }).click();
+await page.locator(".main-head .theme-switch button", { hasText: "Light" }).click();
 check("Light theme switch applies data-theme=light", (await page.evaluate(() => document.documentElement.dataset.theme)) === "light");
 await page.locator(".nav-item", { hasText: "Settings" }).click();
 await page.waitForSelector("#set-appearance");
@@ -630,7 +686,7 @@ for (const theme of ["light", "dark"]) {
       if (url.includes("recording")) { await page.locator(".meetings-start").click(); await page.waitForSelector(".meeting-view"); }
       else { await page.locator(".meeting-card").first().click(); await page.waitForSelector(".meeting-view"); }
       await wait(200);
-      const over = await page.evaluate(() => { const p = document.querySelector(".panel"); return p ? p.scrollWidth - p.clientWidth : 0; });
+      const over = await page.evaluate(() => { const p = document.querySelector(".main-scroll"); return p ? p.scrollWidth - p.clientWidth : 0; });
       check(`no horizontal overflow ${theme} ${w}x${h} ${url.includes("recording") ? "live" : "ended"}`, over <= 0, `${over}px`);
     }
   }
@@ -680,7 +736,7 @@ for (const theme of ["light", "dark"]) {
     for (const mode of ["needed", "running", "failed", "done"]) {
       await page.goto(`${base}/index.html?theme=${theme}&setup=${mode}#setup`);
       await page.waitForSelector(".setup-card");
-      const over = await page.evaluate(() => { const p = document.querySelector(".panel"); return p ? p.scrollWidth - p.clientWidth : 0; });
+      const over = await page.evaluate(() => { const p = document.querySelector(".main-scroll"); return p ? p.scrollWidth - p.clientWidth : 0; });
       check(`setup ${mode} no horizontal overflow ${theme} ${w}x${h}`, over <= 0, `${over}px`);
     }
   }

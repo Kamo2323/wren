@@ -1,6 +1,7 @@
-// Main window shell: soft-gradient sidebar, full-bleed stage with Dark/Light switcher, toasts,
-// and the app-wide banner when another dictation app (Willow, Glaido) is running.
-import { Fragment, useCallback, useEffect, useRef, useState } from "react";
+// Main window shell (the C2 window frame): the sidebar, the main area's top strip with the page name and
+// the Dark / Light switch (it never scrolls), the scrolling page below, toasts, and the app-wide banner
+// when another dictation app (Willow, Glaido) is running. Styles: styles/frame.css.
+import { Fragment, useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import type { EngineStatus, Settings as SettingsData, SetupStatus, UpdateStatus } from "./lib/types";
 import {
   accessibilityStatus,
@@ -24,6 +25,7 @@ import {
   updateStatus,
 } from "./lib/api";
 import { useConstants } from "./lib/useConstants";
+import { useNavCounts } from "./lib/useNavCounts";
 import {
   applyDomTheme,
   normalizeThemePreference,
@@ -51,6 +53,9 @@ import Setup from "./pages/Setup";
 /** The entrance choreography plays once per app session; after this, pages switch instantly. */
 const SETTLE_MS = 1400;
 
+/** How long the theme switch's colour cross-fade class stays on (frame.css `html.theme-anim`). */
+const THEME_FADE_MS = 260;
+
 const TITLES: Record<PageId, string> = {
   home: "Home",
   meetings: "Meetings",
@@ -71,12 +76,15 @@ function initialPage(): PageId {
   return h in TITLES ? h : "home";
 }
 
-function todayHeading(): string {
-  return new Date().toLocaleDateString("en-GB", {
-    weekday: "long",
-    day: "numeric",
-    month: "long",
-  });
+/** Cross-fade the page's colours for a moment when the user switches theme (as the C2 mock-up does).
+ *  Not on first paint, not for OS theme changes, and not with reduced motion. */
+let themeFadeTimer = 0;
+function fadeThemeChange(): void {
+  if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return;
+  const html = document.documentElement;
+  html.classList.add("theme-anim");
+  window.clearTimeout(themeFadeTimer);
+  themeFadeTimer = window.setTimeout(() => html.classList.remove("theme-anim"), THEME_FADE_MS);
 }
 
 function AppShell() {
@@ -228,10 +236,13 @@ function AppShell() {
     document.title = page === "home" ? "Wren" : `${TITLES[page]} · Wren`;
   }, [page]);
 
-  const panelRef = useRef<HTMLElement>(null);
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const [scrolled, setScrolled] = useState(false);
   useEffect(() => {
-    panelRef.current?.scrollTo(0, 0);
+    scrollRef.current?.scrollTo(0, 0);
+    setScrolled(false);
   }, [page]);
+  const navCounts = useNavCounts(page);
 
   const onSaved = useCallback((s: SettingsData) => {
     settingsRef.current = s;
@@ -241,6 +252,7 @@ function AppShell() {
   }, []);
 
   const switchTheme = useCallback(async (next: ThemeChoice) => {
+    fadeThemeChange();
     setThemeChoice(next);
     const stored = settingsRef.current ?? (await getSettings().catch(() => null));
     if (!stored) return;
@@ -288,9 +300,24 @@ function AppShell() {
   const othersKey = others.join(",");
   const showBanner = others.length > 0 && bannerHiddenFor !== othersKey;
   const showAccessibilityBanner = constants.platform === "macos" && !accessibilityOk && !accessibilityDismissed;
+  const mac = constants.platform === "macos";
+  const themeButton = (value: "dark" | "light", label: string, icon: ReactNode) => (
+    <button
+      type="button"
+      className="theme-switch__btn"
+      data-theme-opt={value}
+      aria-pressed={resolvedTheme === value}
+      onClick={() => {
+        if (resolvedTheme !== value || themeChoice === "system") void switchTheme(value);
+      }}
+    >
+      {icon}
+      {label}
+    </button>
+  );
 
   return (
-    <div className={`shell ${settled ? "is-settled" : ""}`}>
+    <div className={`shell${mac ? " shell--mac" : ""}${settled ? " is-settled" : ""}`}>
       <Sidebar
         page={page}
         onSelect={select}
@@ -300,93 +327,80 @@ function AppShell() {
         onInstallUpdate={() => void installUpdate()}
         meetingLive={meetingLive}
         setup={setup}
+        counts={navCounts}
       />
       {confirmQuit && <QuitConfirm onClose={() => setConfirmQuit(false)} />}
-      <main className="panel" ref={panelRef}>
-        {showAccessibilityBanner && (
-          <AccessibilityBanner
-            onAllow={() =>
-              void openAccessibilitySettings()
-                .then(() => accessibilityStatus().then(setAccessibilityOk))
-                .catch(() => {})
-            }
-            onDismiss={() => setAccessibilityDismissed(true)}
-            onFixed={() => void accessibilityStatus().then(setAccessibilityOk).catch(() => {})}
-          />
-        )}
-        {showBanner && (
-          <OthersBanner
-            names={others}
-            onDismiss={() => setBannerHiddenFor(othersKey)}
-            onMore={page === "settings" ? undefined : () => select("settings")}
-          />
-        )}
-        <div className="stage-inner">
-          <div className="toolbar">
-            <span className="toolbar__label">{page === "home" ? todayHeading() : ""}</span>
-            <div className="segments theme-switch" role="group" aria-label="Appearance">
-              <button
-                type="button"
-                className="segments__btn"
-                data-theme-opt="dark"
-                aria-pressed={resolvedTheme === "dark"}
-                onClick={() => void switchTheme("dark")}
-              >
-                <Moon size={14} strokeWidth={2} aria-hidden="true" />
-                Dark
-              </button>
-              <button
-                type="button"
-                className="segments__btn"
-                data-theme-opt="light"
-                aria-pressed={resolvedTheme === "light"}
-                onClick={() => void switchTheme("light")}
-              >
-                <Sun size={14} strokeWidth={2} aria-hidden="true" />
-                Light
-              </button>
+      <main className="main">
+        {/* On the Mac the title bar is transparent, so this strip (beside the traffic lights) drags the window. */}
+        <header className={`main-head${scrolled ? " is-scrolled" : ""}`} data-tauri-drag-region={mac ? "deep" : undefined}>
+          <div className="main-head__inner">
+            <div className="main-head__title">{TITLES[page]}</div>
+            <div className="theme-switch" role="group" aria-label="Appearance">
+              {themeButton("dark", "Dark", <Moon size={14} strokeWidth={1.5} aria-hidden="true" />)}
+              {themeButton("light", "Light", <Sun size={14} strokeWidth={1.5} aria-hidden="true" />)}
             </div>
           </div>
-
-          <Fragment key={page}>
-            {page === "home" && (
-              <Home
-                typingWpm={typingWpm}
-                theme={resolvedTheme}
-                userName={savedSettings?.meetingName ?? ""}
-                onOpenHistory={() => select("history")}
-              />
-            )}
-            {page === "setup" && (
-              <Setup
-                setup={setup}
-                engine={engine}
-                isMac={constants.platform === "macos"}
-                micDevice={savedSettings?.micDevice ?? null}
-                onStart={() => void startSetup(setup.state === "failed" && setup.step === "engine")}
-                onPause={() => void runtimeSetupCancel()}
-                onFinish={finishSetup}
-              />
-            )}
-            {page === "meetings" && <Meetings onOpenSettings={openMeetingSettings} />}
-            {page === "history" && <History />}
-            {page === "dictionary" && <Dictionary />}
-            {page === "stats" && <Stats typingWpm={typingWpm} />}
-            {page === "settings" && (
-              <Settings
-                engine={engine}
-                others={others}
-                onSaved={onSaved}
-                focus={settingsFocus}
-                update={update}
-                onCheckUpdate={checkForUpdate}
-                onInstallUpdate={installUpdate}
-                themeChoice={themeChoice}
-                onThemeChange={switchTheme}
-                onRepairSpeech={() => void startSetup(true)}
-              />
-            )}
-          </Fragment>
+        </header>
+        <div className="main-scroll" ref={scrollRef} onScroll={(e) => setScrolled(e.currentTarget.scrollTop > 0)}>
+          {showAccessibilityBanner && (
+            <AccessibilityBanner
+              onAllow={() =>
+                void openAccessibilitySettings()
+                  .then(() => accessibilityStatus().then(setAccessibilityOk))
+                  .catch(() => {})
+              }
+              onDismiss={() => setAccessibilityDismissed(true)}
+              onFixed={() => void accessibilityStatus().then(setAccessibilityOk).catch(() => {})}
+            />
+          )}
+          {showBanner && (
+            <OthersBanner
+              names={others}
+              onDismiss={() => setBannerHiddenFor(othersKey)}
+              onMore={page === "settings" ? undefined : () => select("settings")}
+            />
+          )}
+          <div className="stage-inner">
+            <Fragment key={page}>
+              {page === "home" && (
+                <Home
+                  typingWpm={typingWpm}
+                  theme={resolvedTheme}
+                  userName={savedSettings?.meetingName ?? ""}
+                  onOpenHistory={() => select("history")}
+                />
+              )}
+              {page === "setup" && (
+                <Setup
+                  setup={setup}
+                  engine={engine}
+                  isMac={constants.platform === "macos"}
+                  micDevice={savedSettings?.micDevice ?? null}
+                  onStart={() => void startSetup(setup.state === "failed" && setup.step === "engine")}
+                  onPause={() => void runtimeSetupCancel()}
+                  onFinish={finishSetup}
+                />
+              )}
+              {page === "meetings" && <Meetings onOpenSettings={openMeetingSettings} />}
+              {page === "history" && <History />}
+              {page === "dictionary" && <Dictionary />}
+              {page === "stats" && <Stats typingWpm={typingWpm} />}
+              {page === "settings" && (
+                <Settings
+                  engine={engine}
+                  others={others}
+                  onSaved={onSaved}
+                  focus={settingsFocus}
+                  update={update}
+                  onCheckUpdate={checkForUpdate}
+                  onInstallUpdate={installUpdate}
+                  themeChoice={themeChoice}
+                  onThemeChange={switchTheme}
+                  onRepairSpeech={() => void startSetup(true)}
+                />
+              )}
+            </Fragment>
+          </div>
         </div>
       </main>
     </div>

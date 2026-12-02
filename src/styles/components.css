@@ -1,29 +1,6 @@
-/* Shared styles: the main-window shell, sidebar, buttons, inputs, tabs, transcript cards, empty states,
-   toasts and the other parts more than one page uses. Each page's own styles live in styles/pages/. */
-
-/* ---------- shell ---------- */
-.shell {
-  display: grid;
-  grid-template-columns: var(--sidebar-w) minmax(0, 1fr);
-  height: 100vh;
-  background: var(--bg);
-}
-
-.panel {
-  position: relative;
-  min-width: 0;
-  background: var(--bg);
-  overflow-y: auto;
-  overflow-x: hidden;
-  scrollbar-gutter: stable;
-  transition: background-color var(--dur-2) ease, color var(--dur-2) ease;
-}
-
-.stage-inner {
-  max-width: 960px;
-  margin: 0 auto;
-  padding: 18px var(--page-pad-x) 48px;
-}
+/* Shared styles: buttons, inputs, tabs, transcript cards, empty states, toasts and the other parts more
+   than one page uses. The window frame (shell, sidebar, top strip, theme switch) is in frame.css. Each
+   page's own styles live in styles/pages/. */
 
 .page {
   animation: page-in 150ms var(--ease-out-far) both;
@@ -65,22 +42,7 @@
   }
 }
 
-/* ---------- top toolbar (date label + Dark/Light pill) ---------- */
-.toolbar {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 12px;
-  min-height: 36px;
-  margin-bottom: 14px;
-}
-
-.toolbar__label {
-  color: var(--text-3);
-  font-size: 12.5px;
-  font-weight: 520;
-}
-
+/* ---------- segmented control (Stats range, Settings theme, Enhanced length) ---------- */
 .segments {
   display: inline-flex;
   align-items: center;
@@ -118,255 +80,6 @@
   color: var(--text-1);
   background: var(--panel-hi);
   box-shadow: var(--shadow-raised);
-}
-
-/* ---------- sidebar ---------- */
-.sidebar {
-  display: flex;
-  flex-direction: column;
-  padding: 22px 14px 16px;
-  min-height: 0;
-  background-color: var(--bg);
-  border-right: 1px solid var(--line);
-  transition: background-color var(--dur-2) ease, border-color var(--dur-2) ease;
-}
-
-.sidebar__brand {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 2px 6px 24px;
-}
-
-.sidebar__name {
-  font-size: 20px;
-  font-weight: 690;
-  letter-spacing: -0.04em;
-  color: var(--text-1);
-}
-
-.sidebar__nav {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-
-.nav-item {
-  display: flex;
-  align-items: center;
-  gap: 11px;
-  width: 100%;
-  min-height: 40px;
-  padding: 8px 12px;
-  border-radius: var(--r-md);
-  color: var(--text-2);
-  font-size: 13.5px;
-  font-weight: 530;
-  text-align: left;
-  transition:
-    background-color 160ms ease,
-    color 160ms ease,
-    box-shadow 160ms ease;
-}
-
-.nav-item:hover {
-  background: var(--hover);
-  color: var(--text-1);
-}
-
-.nav-item.is-active {
-  background: var(--panel-hi);
-  color: var(--text-1);
-  box-shadow: var(--shadow-raised);
-  font-weight: 620;
-}
-
-.nav-item__icon {
-  display: inline-flex;
-  width: 19px;
-  justify-content: center;
-  flex: none;
-}
-
-/* One accent for every page (C2): the active page's icon takes it. */
-.nav-item.is-active .nav-item__icon {
-  color: var(--accent-text);
-}
-
-.nav-item__live {
-  width: 8px;
-  height: 8px;
-  margin-left: auto;
-  border-radius: 50%;
-  background: var(--danger);
-  box-shadow: 0 0 0 3px var(--danger-soft);
-  animation: live-pulse 1.6s ease-in-out infinite;
-}
-@keyframes live-pulse {
-  50% {
-    opacity: 0.45;
-  }
-}
-
-.sidebar__foot {
-  margin-top: auto;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-
-/* Non-intrusive update pill in the sidebar footer */
-.update-pill {
-  position: relative;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  width: 100%;
-  height: 35px;
-  padding: 0 11px;
-  border-radius: var(--r-md);
-  font-size: 12.5px;
-  font-weight: 600;
-  text-align: left;
-  overflow: hidden;
-  transition:
-    background-color 150ms ease,
-    border-color 150ms ease,
-    box-shadow 150ms ease,
-    transform 120ms ease;
-}
-
-.update-pill--available {
-  background: var(--accent-soft);
-  color: var(--accent-text);
-  border: 1px solid color-mix(in srgb, var(--accent) 26%, transparent);
-}
-.update-pill--available:hover {
-  background: color-mix(in srgb, var(--accent-soft) 80%, var(--accent) 12%);
-  box-shadow: var(--shadow-raised);
-}
-.update-pill--available:active {
-  transform: scale(0.98);
-}
-
-.update-pill--busy {
-  background: var(--accent-soft);
-  color: var(--accent-text);
-  border: 1px solid color-mix(in srgb, var(--accent) 26%, transparent);
-  cursor: default;
-}
-
-.update-pill--error {
-  background: var(--warn-soft);
-  color: var(--warn);
-  border: 1px solid color-mix(in srgb, var(--warn) 32%, transparent);
-}
-.update-pill--error:hover {
-  filter: brightness(1.06);
-}
-
-.update-pill__fill {
-  position: absolute;
-  inset: 0 auto 0 0;
-  width: var(--update-pct, 0%);
-  background: color-mix(in srgb, var(--accent) 22%, transparent);
-  transition: width 160ms var(--ease-out);
-  pointer-events: none;
-}
-.update-pill__fill.is-indeterminate {
-  width: 45%;
-  animation: update-slide 1.2s ease-in-out infinite;
-}
-.update-pill__icon {
-  position: relative;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 15px;
-  flex: none;
-}
-.update-pill__text {
-  position: relative;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.update-pill__dot {
-  position: relative;
-  margin-left: auto;
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: var(--accent);
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 22%, transparent);
-  flex: none;
-}
-@keyframes update-slide {
-  0% {
-    transform: translateX(-100%);
-  }
-  100% {
-    transform: translateX(300%);
-  }
-}
-
-.engine {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin: 6px 2px 0;
-  padding: 12px 8px 4px;
-  border-top: 1px solid var(--line);
-  font-size: 12px;
-  font-weight: 520;
-  color: var(--text-2);
-  white-space: nowrap;
-}
-
-.engine--action {
-  width: 100%;
-  border-radius: 0 0 var(--r-sm) var(--r-sm);
-  text-align: left;
-  cursor: pointer;
-  padding-bottom: 8px;
-  transition: background-color 150ms ease;
-}
-.engine--action:hover {
-  background: var(--hover);
-}
-
-.engine__dot {
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: var(--text-3);
-  flex: none;
-}
-/* The only green in the app: the "Ready" dot. */
-.engine--ok .engine__dot {
-  background: var(--ready);
-  box-shadow: 0 0 0 3px var(--ready-ring);
-}
-.engine--warn .engine__dot {
-  background: var(--warn);
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--warn) 20%, transparent);
-}
-.engine--bad .engine__dot {
-  background: var(--danger);
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--danger) 20%, transparent);
-}
-.engine--busy .engine__dot {
-  background: var(--soft);
-  animation: pulse-dot 1.4s ease-in-out infinite;
-}
-.engine--bad .engine__text {
-  color: var(--danger);
-}
-@keyframes pulse-dot {
-  50% {
-    opacity: 0.35;
-  }
 }
 
 /* ---------- buttons ---------- */
@@ -1122,14 +835,15 @@
   position: sticky;
   top: 0;
   z-index: 20;
-  padding: 12px var(--page-pad-x) 0;
+  padding: 12px var(--page-pad-r) 0 var(--page-pad-x);
   background: var(--bg);
 }
 .banner {
   display: flex;
   align-items: center;
   gap: 12px;
-  max-width: 880px;
+  /* the page's width (frame.css), so the banner lines up with the panels under it */
+  max-width: calc(var(--page-max) - var(--page-pad-x) - var(--page-pad-r));
   margin: 0 auto;
   padding: 9px 10px 9px 14px;
   border-radius: 12px;
@@ -1303,12 +1017,6 @@
 
 /* ---------- narrow window (min 960 x 640) ---------- */
 @media (max-width: 1060px) {
-  .stage-inner {
-    --page-pad-x: 26px;
-  }
-  .banner-wrap {
-    --page-pad-x: 26px;
-  }
   .select {
     width: 240px;
   }
@@ -1327,13 +1035,5 @@
   .spinner {
     animation: none;
     opacity: 0.75;
-  }
-  .update-pill__fill.is-indeterminate {
-    animation: none;
-    width: 100%;
-    opacity: 0.45;
-  }
-  .nav-item__live {
-    animation: none;
   }
 }

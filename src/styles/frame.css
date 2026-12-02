@@ -1,0 +1,477 @@
+/* The window frame (C2): the shell, the sidebar (logo and name, nav with counts, Settings, the engine
+   status) and the main area's top strip with the page name and the Dark / Light switch, which never
+   scrolls. Copied from the C2 mock-up (docs/design/redesign/directions/c2/home.css, "Window and frame",
+   "Sidebar" and "Main area"). The native title bar is outside the page: on Windows it's coloured to
+   match (apply_window_theme in src-tauri/src/lib.rs); on the Mac it's transparent and the traffic lights
+   sit in the sidebar's top strip (tauri.conf.json). */
+
+/* ---------- shell ---------- */
+.shell {
+  /* src-tauri/src/lib.rs (mac_frame_tests) reads --mac-top and --sidebar-min. */
+  --sidebar-min: 196px;
+  --sidebar-max: 222px;
+  --sidebar-w: clamp(var(--sidebar-min), 18.4%, var(--sidebar-max));
+  /* Mac: the strip above the logo where the traffic lights sit; the same height as the page's top strip. */
+  --mac-top: 48px;
+  --head-h: 48px;
+  --page-pad-x: 24px;
+  /* The page's right padding, less the scrollbar gutter both the top strip and the page reserve (the
+     scrollbar is 10 px wide, base.css), so the right margin reads 24 px as in the mock-up. */
+  --page-pad-r: var(--page-pad-x);
+  /* Content stops growing here on very wide windows (maximised); both C2 sizes are well under it. */
+  --page-max: 1320px;
+  display: grid;
+  grid-template-columns: var(--sidebar-w) minmax(0, 1fr);
+  height: 100vh;
+  background: var(--bg);
+  color: var(--text-1);
+}
+
+/* ---------- sidebar ---------- */
+.sidebar {
+  position: relative;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  padding: 12px 12px 14px;
+  line-height: 1.4;
+}
+.shell--mac .sidebar {
+  padding-top: var(--mac-top);
+}
+
+/* Mac: the strip the traffic lights sit in drags the window (data-tauri-drag-region). */
+.sidebar__drag {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: var(--mac-top);
+}
+
+/* Logo and name. Ticket 14's starfield goes behind this row, so it stacks above the sidebar's own layer. */
+.sidebar__brand {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 36px;
+  padding: 0 8px;
+  margin-bottom: 14px;
+}
+.sidebar__brand svg {
+  flex: none;
+  filter: drop-shadow(0 1px 6px rgba(var(--glow), 0.35));
+}
+.sidebar__name {
+  font-size: 15.5px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  color: var(--text-1);
+}
+
+.sidebar__nav {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.nav-item {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  height: 34px;
+  padding: 0 10px;
+  border-radius: 10px;
+  color: var(--text-2);
+  font-size: 13.5px;
+  font-weight: 500;
+  text-align: left;
+  white-space: nowrap;
+  transition:
+    background-color 160ms ease,
+    color 160ms ease,
+    box-shadow 160ms ease;
+}
+.nav-item__icon {
+  display: inline-flex;
+  flex: none;
+  color: var(--text-3);
+  transition: color 160ms ease;
+}
+.nav-item:hover {
+  background: var(--hover);
+  color: var(--text-1);
+}
+.nav-item:hover .nav-item__icon {
+  color: var(--text-2);
+}
+.nav-item:active {
+  background: var(--active);
+}
+.nav-item.is-active {
+  background: var(--active);
+  color: var(--text-1);
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+/* One accent for every page: the active page's icon takes it. */
+.nav-item.is-active .nav-item__icon {
+  color: var(--accent-text);
+}
+.nav-item__count {
+  margin-left: auto;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--text-3);
+  font-variant-numeric: tabular-nums;
+}
+
+/* A meeting is recording: a red dot on Meetings, after its count. */
+.nav-item__live {
+  width: 8px;
+  height: 8px;
+  margin-left: auto;
+  flex: none;
+  border-radius: 50%;
+  background: var(--danger);
+  box-shadow: 0 0 0 3px var(--danger-soft);
+  animation: live-pulse 1.6s ease-in-out infinite;
+}
+.nav-item__count + .nav-item__live {
+  margin-left: 9px;
+}
+@keyframes live-pulse {
+  50% {
+    opacity: 0.45;
+  }
+}
+
+.sidebar__foot {
+  margin-top: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+/* Update button, shown only when an update can be installed or is on its way. */
+.update-pill {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  height: 34px;
+  padding: 0 11px;
+  border-radius: 10px;
+  font-size: 12.5px;
+  font-weight: 600;
+  text-align: left;
+  overflow: hidden;
+  transition:
+    background-color 150ms ease,
+    border-color 150ms ease,
+    box-shadow 150ms ease,
+    transform 120ms ease;
+}
+.update-pill--available {
+  background: var(--accent-soft);
+  color: var(--accent-text);
+  border: 1px solid var(--accent-line);
+}
+.update-pill--available:hover {
+  background: color-mix(in srgb, var(--accent-soft) 80%, var(--accent) 12%);
+}
+.update-pill--available:active {
+  transform: scale(0.98);
+}
+.update-pill--busy {
+  background: var(--accent-soft);
+  color: var(--accent-text);
+  border: 1px solid var(--accent-line);
+  cursor: default;
+}
+.update-pill--error {
+  background: var(--warn-soft);
+  color: var(--warn);
+  border: 1px solid var(--warn-line);
+}
+.update-pill--error:hover {
+  filter: brightness(1.06);
+}
+.update-pill__fill {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: var(--update-pct, 0%);
+  background: color-mix(in srgb, var(--accent) 22%, transparent);
+  transition: width 160ms var(--ease-out);
+  pointer-events: none;
+}
+.update-pill__fill.is-indeterminate {
+  width: 45%;
+  animation: update-slide 1.2s ease-in-out infinite;
+}
+.update-pill__icon {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 15px;
+  flex: none;
+}
+.update-pill__text {
+  position: relative;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.update-pill__dot {
+  position: relative;
+  margin-left: auto;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-track);
+  flex: none;
+}
+@keyframes update-slide {
+  0% {
+    transform: translateX(-100%);
+  }
+  100% {
+    transform: translateX(300%);
+  }
+}
+
+/* Engine status: the dot, "Ready", and the engine's name and where it runs below. */
+.engine {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  margin: 0 2px;
+  padding: 11px 10px 2px;
+  border-top: 1px solid var(--line);
+  text-align: left;
+}
+.engine--action {
+  width: calc(100% - 4px);
+  padding-bottom: 8px;
+  border-radius: 0 0 var(--r-sm) var(--r-sm);
+  cursor: pointer;
+  transition: background-color 150ms ease;
+}
+.engine--action:hover {
+  background: var(--hover);
+}
+.engine--action:active {
+  background: var(--active);
+}
+.engine__dot {
+  width: 7px;
+  height: 7px;
+  margin-top: 6px;
+  flex: none;
+  border-radius: 50%;
+  background: var(--text-3);
+}
+/* The only green in the app: the "Ready" dot. */
+.engine--ok .engine__dot {
+  background: var(--ready);
+  box-shadow: 0 0 0 3px var(--ready-ring);
+}
+.engine--warn .engine__dot {
+  background: var(--warn);
+  box-shadow: 0 0 0 3px var(--warn-soft);
+}
+.engine--bad .engine__dot {
+  background: var(--danger);
+  box-shadow: 0 0 0 3px var(--danger-soft);
+}
+.engine--busy .engine__dot {
+  background: var(--soft);
+  animation: pulse-dot 1.4s ease-in-out infinite;
+}
+@keyframes pulse-dot {
+  50% {
+    opacity: 0.35;
+  }
+}
+.engine__body {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+.engine__text,
+.engine__model {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.engine__text {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--text-1);
+}
+.engine--bad .engine__text {
+  color: var(--danger);
+}
+.engine__model {
+  font-size: 12px;
+  color: var(--text-3);
+  /* A name, not a number: proportional digits, as in the mock-up (tabular ones don't fit at 960 wide). */
+  font-variant-numeric: normal;
+}
+
+/* ---------- main area ---------- */
+/* A size container, so page styles can use the mock-up's `@container main (max-width: 820px)` rules
+   (the 960 × 640 window) as they are. Being a size container makes .main the containing block of any
+   position: fixed layer inside it: render full-window layers (dialogs, toasts) outside .main, as
+   QuitConfirm and the toast layer are. */
+.main {
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  container: main / inline-size;
+}
+
+/* The top strip: page name and the theme switch. It sits outside the scrolling area, so the switch is
+   always on screen; a hairline appears under it once the page scrolls. It reserves the same scrollbar
+   gutter as the scrolling area below, so its edges line up with the page's. */
+.main-head {
+  flex: none;
+  height: var(--head-h);
+  line-height: 1.4;
+  overflow: hidden;
+  scrollbar-gutter: stable;
+  border-bottom: 1px solid transparent;
+  transition: border-color 160ms ease;
+}
+.main-head.is-scrolled {
+  border-bottom-color: var(--line);
+}
+.main-head__inner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  height: 100%;
+  max-width: var(--page-max);
+  margin: 0 auto;
+  padding: 0 var(--page-pad-r) 0 var(--page-pad-x);
+}
+.main-head__title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--text-1);
+}
+
+/* The theme switch: the small Dark / Light pill. */
+.theme-switch {
+  display: flex;
+  flex: none;
+  gap: 2px;
+  padding: 2px;
+  border-radius: 999px;
+  background: var(--chip);
+  box-shadow: inset 0 0 0 1px var(--chip-line);
+}
+.theme-switch__btn {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 26px;
+  padding: 0 11px 0 9px;
+  border-radius: 999px;
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--text-2);
+  transition:
+    background-color 160ms ease,
+    color 160ms ease,
+    box-shadow 160ms ease;
+}
+.theme-switch__btn svg {
+  flex: none;
+}
+.theme-switch__btn:hover {
+  color: var(--text-1);
+}
+.theme-switch__btn:active {
+  background: var(--hover);
+}
+.theme-switch__btn[aria-pressed="true"] {
+  background: var(--panel-hi);
+  color: var(--text-1);
+  box-shadow:
+    inset 0 0 0 1px var(--line-strong),
+    0 1px 2px rgba(0, 0, 0, 0.12);
+}
+:root[data-theme="light"] .theme-switch__btn[aria-pressed="true"] {
+  background: #fff;
+}
+
+/* The scrolling page area. Its gutter is always reserved, so pages don't shift sideways between a page
+   that scrolls and one that doesn't. */
+.main-scroll {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  scrollbar-gutter: stable;
+}
+.stage-inner {
+  max-width: var(--page-max);
+  margin: 0 auto;
+  padding: 2px var(--page-pad-r) 28px var(--page-pad-x);
+}
+@supports (scrollbar-gutter: stable) {
+  .main-head,
+  .main-scroll {
+    --page-pad-r: calc(var(--page-pad-x) - 10px);
+  }
+}
+
+/* The 960 × 640 window (the main area is 764 wide there). */
+@container main (max-width: 820px) {
+  .main-head,
+  .main-scroll {
+    --page-pad-x: 20px;
+  }
+}
+
+/* Colours cross-fade when the theme switch is used (the class is on for about 250 ms; App.tsx). */
+html.theme-anim .shell,
+html.theme-anim .shell *,
+html.theme-anim .shell *::before,
+html.theme-anim .shell *::after {
+  transition:
+    background-color 200ms ease,
+    border-color 200ms ease,
+    color 200ms ease,
+    fill 200ms ease,
+    stroke 200ms ease,
+    box-shadow 200ms ease !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .nav-item__live,
+  .engine--busy .engine__dot {
+    animation: none;
+  }
+  .update-pill__fill.is-indeterminate {
+    animation: none;
+    width: 100%;
+    opacity: 0.45;
+  }
+}

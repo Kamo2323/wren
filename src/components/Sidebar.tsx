@@ -1,17 +1,27 @@
+// The sidebar of the window frame (C2): logo and name, the pages with their counts, Settings, and the
+// speech engine's status at the bottom. On the Mac its top strip holds the traffic lights and drags the
+// window. Styles: styles/frame.css.
 import type { CSSProperties, ReactNode } from "react";
 import type { EngineStatus, SetupStatus, UpdateStatus } from "../lib/types";
 import { inTauri } from "../lib/api";
+import { engineLine, engineWords, navCountLabel } from "../lib/sidebar";
+import type { NavCounts } from "../lib/useNavCounts";
 import { useConstants } from "../lib/useConstants";
 import { BookA, ChartColumn, Download, History, House, RotateCw, Settings, Users, WrenTile } from "./Icon";
 
+export { engineWords };
+
 export type PageId = "home" | "meetings" | "history" | "dictionary" | "stats" | "settings" | "setup";
 
-const MAIN: Array<{ id: PageId; label: string; icon: ReactNode }> = [
-  { id: "home", label: "Home", icon: <House size={18} strokeWidth={1.9} /> },
-  { id: "meetings", label: "Meetings", icon: <Users size={18} strokeWidth={1.9} /> },
-  { id: "history", label: "History", icon: <History size={18} strokeWidth={1.9} /> },
-  { id: "dictionary", label: "Dictionary", icon: <BookA size={18} strokeWidth={1.9} /> },
-  { id: "stats", label: "Stats", icon: <ChartColumn size={18} strokeWidth={1.9} /> },
+/** Icons at the C2 mock-up's size: 16 px, 1.5 stroke. */
+const ICON = { size: 16, strokeWidth: 1.5 } as const;
+
+const MAIN: Array<{ id: PageId; label: string; icon: ReactNode; count?: keyof NavCounts }> = [
+  { id: "home", label: "Home", icon: <House {...ICON} /> },
+  { id: "meetings", label: "Meetings", icon: <Users {...ICON} />, count: "meetings" },
+  { id: "history", label: "History", icon: <History {...ICON} />, count: "history" },
+  { id: "dictionary", label: "Dictionary", icon: <BookA {...ICON} />, count: "dictionary" },
+  { id: "stats", label: "Stats", icon: <ChartColumn {...ICON} /> },
 ];
 
 function NavItem({
@@ -20,6 +30,7 @@ function NavItem({
   icon,
   active,
   onSelect,
+  count,
   live,
 }: {
   id: PageId;
@@ -27,6 +38,7 @@ function NavItem({
   icon: ReactNode;
   active: boolean;
   onSelect: (p: PageId) => void;
+  count?: string | null;
   live?: boolean;
 }) {
   return (
@@ -39,6 +51,7 @@ function NavItem({
     >
       <span className="nav-item__icon">{icon}</span>
       {label}
+      {count && <span className="nav-item__count">{count}</span>}
       {live && <span className="nav-item__live" title="Recording meeting notes" aria-label="Recording" />}
     </button>
   );
@@ -102,30 +115,6 @@ function UpdatePill({ update, onInstall }: { update: UpdateStatus; onInstall: ()
   return null;
 }
 
-/** Speech engine status in plain words, for the footer dot and the Settings row. */
-export function engineWords(s: EngineStatus): { tone: "ok" | "busy" | "warn" | "bad"; text: string; detail?: string } {
-  switch (s.state) {
-    case "ready":
-      if (s.device === "cpu") {
-        return { tone: "warn", text: "Ready · slower", detail: "Running on processor, so speech runs slower" };
-      }
-      if (s.device === "mlx") {
-        return { tone: "ok", text: "Ready", detail: "Running on Apple Silicon" };
-      }
-      return { tone: "ok", text: "Ready", detail: "Running on your graphics card" };
-    case "warming":
-      return { tone: "busy", text: "Warming up" };
-    case "starting":
-      return { tone: "busy", text: "Starting" };
-    case "failed":
-      return { tone: "bad", text: "Speech stopped", detail: s.reason || "The speech engine stopped" };
-    case "needsSetup":
-      return { tone: "warn", text: "Set up speech", detail: s.reason || "Speech recognition isn't set up yet" };
-    default:
-      return { tone: "busy", text: "Connecting" };
-  }
-}
-
 export function Sidebar({
   page,
   onSelect,
@@ -135,6 +124,7 @@ export function Sidebar({
   onInstallUpdate,
   meetingLive = false,
   setup,
+  counts = {},
 }: {
   page: PageId;
   onSelect: (p: PageId) => void;
@@ -146,20 +136,35 @@ export function Sidebar({
   meetingLive?: boolean;
   /** First-run speech setup: while it runs, the footer shows its progress instead of the engine. */
   setup?: SetupStatus;
+  /** Counts beside Meetings, History and Dictionary (useNavCounts). */
+  counts?: NavCounts;
 }) {
+  const settingUp = setup?.state === "running" || setup?.state === "starting";
   const status =
     setup?.state === "running"
       ? { tone: "busy" as const, text: `Setting up · ${Math.round(setup.fraction * 100)}%`, detail: setup.stepLabel }
       : setup?.state === "starting"
         ? { tone: "busy" as const, text: "Starting speech", detail: "The speech engine is warming up" }
         : engineWords(engine);
-  const actionable = status.tone === "warn" || status.tone === "bad" || setup?.state === "running" || setup?.state === "starting";
+  const line = settingUp ? null : engineLine(engine);
+  const actionable = status.tone === "warn" || status.tone === "bad" || settingUp;
+  const { platform } = useConstants();
+  const mac = platform === "macos";
   // A browser has no macOS window buttons, so mock mode (screenshots) draws stand-ins where they sit.
   // Never in the real app: there macOS draws them itself.
-  const { platform } = useConstants();
-  const mockMac = !inTauri && platform === "macos";
+  const mockMac = mac && !inTauri;
+  const body = (
+    <>
+      <span className="engine__dot" />
+      <span className="engine__body">
+        <span className="engine__text">{status.text}</span>
+        {line && <span className="engine__model">{line}</span>}
+      </span>
+    </>
+  );
   return (
-    <aside className={`sidebar${mockMac ? " sidebar--mock-mac" : ""}`} aria-label="Wren sidebar">
+    <aside className="sidebar" aria-label="Wren sidebar">
+      {mac && <div className="sidebar__drag" data-tauri-drag-region="" aria-hidden="true" />}
       {mockMac && (
         <div className="mock-traffic" aria-hidden="true">
           <span className="mock-traffic__l mock-traffic__l--close" />
@@ -168,17 +173,24 @@ export function Sidebar({
         </div>
       )}
       <div className="sidebar__brand">
-        <WrenTile size={32} />
+        <WrenTile size={26} />
         <span className="sidebar__name">Wren</span>
       </div>
       <nav className="sidebar__nav" aria-label="Pages">
-        {MAIN.map((item) => (
-          <NavItem key={item.id} {...item} active={page === item.id} onSelect={onSelect} live={item.id === "meetings" && meetingLive} />
+        {MAIN.map(({ count, ...item }) => (
+          <NavItem
+            key={item.id}
+            {...item}
+            active={page === item.id}
+            onSelect={onSelect}
+            count={count ? navCountLabel(counts[count]) : null}
+            live={item.id === "meetings" && meetingLive}
+          />
         ))}
       </nav>
       <div className="sidebar__foot">
         <UpdatePill update={update} onInstall={onInstallUpdate} />
-        <NavItem id="settings" label="Settings" icon={<Settings size={18} strokeWidth={1.9} />} active={page === "settings"} onSelect={onSelect} />
+        <NavItem id="settings" label="Settings" icon={<Settings {...ICON} />} active={page === "settings"} onSelect={onSelect} />
         {actionable ? (
           <button
             type="button"
@@ -186,13 +198,11 @@ export function Sidebar({
             title={`${status.detail ?? status.text}. ${engine.state === "needsSetup" || setup?.state === "running" ? "Open speech setup." : "Open the speech settings."}`}
             onClick={onOpenEngine}
           >
-            <span className="engine__dot" />
-            <span className="engine__text">{status.text}</span>
+            {body}
           </button>
         ) : (
           <div className={`engine engine--${status.tone}`} title={status.detail}>
-            <span className="engine__dot" />
-            <span className="engine__text">{status.text}</span>
+            {body}
           </div>
         )}
       </div>

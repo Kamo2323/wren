@@ -41,6 +41,22 @@ async function call<T>(cmd: string, args?: Record<string, unknown>): Promise<T> 
   return invoke<T>(cmd, args);
 }
 
+/** A change made in this window that adds or removes dictations, dictionary entries or meetings. The
+ *  sidebar's counts follow it (useNavCounts); Rust's own changes arrive as events instead. */
+export const DATA_CHANGED_EVENT = "wren:data-changed";
+
+export function notifyDataChanged(): void {
+  if (typeof window !== "undefined") window.dispatchEvent(new Event(DATA_CHANGED_EVENT));
+}
+
+/** Resolves like `p`, then tells the sidebar the counts may have changed. */
+export function changesData<T>(p: Promise<T>): Promise<T> {
+  return p.then((v) => {
+    notifyDataChanged();
+    return v;
+  });
+}
+
 // ---------- mock store (browser only) ----------
 // Every mock read hands out copies, like the real IPC does, so the pages can't share objects with the store.
 
@@ -215,17 +231,17 @@ export const historySearch = (query: string): Promise<TranscriptionRow[]> => {
 };
 
 export const historyDelete = (id: string): Promise<void> => {
-  if (inTauri) return call("history_delete", { id });
+  if (inTauri) return changesData(call("history_delete", { id }));
   mock.history = mock.history.filter((r) => r.id !== id);
-  return later(undefined);
+  return changesData(later(undefined));
 };
 
 /** Deletes every transcription (and its audio) now; resolves to how many were deleted. Stats stay. */
 export const historyDeleteAll = (): Promise<number> => {
-  if (inTauri) return call("history_delete_all");
+  if (inTauri) return changesData(call("history_delete_all"));
   const n = mock.history.length;
   mock.history = [];
-  return later(n);
+  return changesData(later(n));
 };
 
 export const statsGet = (): Promise<Stats> =>
@@ -235,7 +251,7 @@ export const statsGet = (): Promise<Stats> =>
 
 /** Replace `from` with `to` in a transcription and teach the dictionary (Task 4 `fix_word`). */
 export const historyFixWord = (id: string, from: string, to: string): Promise<FixWordResult> => {
-  if (inTauri) return call("history_fix_word", { id, from, to });
+  if (inTauri) return changesData(call("history_fix_word", { id, from, to }));
   const row = mock.history.find((r) => r.id === id);
   if (row) {
     // mirrors Rust Store::fix_word: the text is rewritten and its word count follows
@@ -259,23 +275,23 @@ export const historyFixWord = (id: string, from: string, to: string): Promise<Fi
     term = { ...entry, id: mock.nextId++, kind: "term", fromText: null };
     mock.dictionary.push(term);
   }
-  return later(structuredClone({ replacement: entry, term }));
+  return changesData(later(structuredClone({ replacement: entry, term })));
 };
 
 export const dictionaryList = (): Promise<DictionaryEntry[]> => (inTauri ? call("dictionary_list") : read(structuredClone(mock.dictionary)));
 
 export const dictionaryAddTerm = (word: string): Promise<DictionaryEntry> => {
-  if (inTauri) return call("dictionary_add_term", { word });
+  if (inTauri) return changesData(call("dictionary_add_term", { word }));
   const e: DictionaryEntry = { id: mock.nextId++, kind: "term", fromText: null, toText: word, source: "manual", status: "active", observations: 0, hits: 0, createdAt: new Date().toISOString() };
   mock.dictionary.push(e);
-  return later(structuredClone(e));
+  return changesData(later(structuredClone(e)));
 };
 
 export const dictionaryAddReplacement = (from: string, to: string): Promise<DictionaryEntry> => {
-  if (inTauri) return call("dictionary_add_replacement", { from, to });
+  if (inTauri) return changesData(call("dictionary_add_replacement", { from, to }));
   const e: DictionaryEntry = { id: mock.nextId++, kind: "replacement", fromText: from, toText: to, source: "manual", status: "active", observations: 0, hits: 0, createdAt: new Date().toISOString() };
   mock.dictionary.push(e);
-  return later(structuredClone(e));
+  return changesData(later(structuredClone(e)));
 };
 
 export const dictionarySetStatus = (id: number, status: EntryStatus): Promise<void> => {
@@ -286,9 +302,9 @@ export const dictionarySetStatus = (id: number, status: EntryStatus): Promise<vo
 };
 
 export const dictionaryDelete = (id: number): Promise<void> => {
-  if (inTauri) return call("dictionary_delete", { id });
+  if (inTauri) return changesData(call("dictionary_delete", { id }));
   mock.dictionary = mock.dictionary.filter((d) => d.id !== id);
-  return later(undefined);
+  return changesData(later(undefined));
 };
 
 // ---------- Task 8: popup actions, engine, audio ----------

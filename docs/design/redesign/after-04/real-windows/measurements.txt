@@ -1,0 +1,29 @@
+Ticket 04, Windows run, 2026-12-02. The real Wren window of branch worktree-agent-a5d9df20e3b84d558
+(npx tauri build --debug --no-bundle, build id t04-20261202-052520), run with its own WREN_HOME and
+WREN_TEST_AUDIO while the installed Wren was stopped. Shots are screen captures of the window's visible
+frame (title bar included). "caption" is a pixel in the middle of the native title bar, "page" the pixel
+8 px under it. The C2 --bg is #08070a (dark) and #edecf1 (light).
+
+home-dark-1200                     caption #08070a  page #08070a  window 1202x832  page area 1200x800 css px at 96 dpi  title 'Wren'
+home-light-1200-150ms-after-switch caption #edecf1  page #edecf1  window 1202x832  page area 1200x800 css px at 96 dpi  title 'Wren'
+home-light-1200                    caption #edecf1  page #edecf1  window 1202x832  page area 1200x800 css px at 96 dpi  title 'Wren'
+settings-dark-1200-scrolled        caption #08070a  page #08070a  window 1202x832  page area 1200x800 css px at 96 dpi  title 'Wren'
+dictionary-dark-1200-count         caption #08070a  page #08070a  window 1202x832  page area 1200x800 css px at 96 dpi  title 'Wren'
+dictionary-light-1200-count        caption #edecf1  page #edecf1  window 1202x832  page area 1200x800 css px at 96 dpi  title 'Wren'
+home-dark-960                      caption #08070a  page #08070a  window 962x672  page area 960x640 css px at 96 dpi  title 'Wren'
+home-light-960-150ms-after-switch  caption #edecf1  page #edecf1  window 962x672  page area 960x640 css px at 96 dpi  title 'Wren'
+home-light-960                     caption #edecf1  page #edecf1  window 962x672  page area 960x640 css px at 96 dpi  title 'Wren'
+settings-light-960-scrolled        caption #edecf1  page #edecf1  window 962x672  page area 960x640 css px at 96 dpi  title 'Wren'
+settings-dark-960-scrolled         caption #08070a  page #08070a  window 962x672  page area 960x640 css px at 96 dpi  title 'Wren'
+
+Snap Layouts. WM_NCHITTEST, asked at the centre of each caption button:
+hit test on the maximise button at 1495,115: 9 (HTMAXBUTTON)
+hit test on the close button at 1544,115: 20 (HTCLOSE)
+hit test on the title bar: 2 (HTCAPTION)
+(The probe meant for the minimise button landed in the caption just left of it, 2 HTCAPTION: the script
+added the caption-button offset, which is relative to the window rect, to the visible frame's edge.)
+
+The Snap Layouts flyout itself could not be shown on this PC: its "Show snap layouts when I hover over a
+window's maximise button" setting is off (HKCU ...\Explorer\Advanced EnableSnapAssistFlyout = 0, and
+EnableSnapBar = 0), so hovering shows the plain "Maximise" tooltip, as it does for every app here
+(maximise-hover-snap-flyout-off-on-this-pc.png). Win+Z showed nothing either. The setting was left as it is.

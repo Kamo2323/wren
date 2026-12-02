@@ -122,9 +122,7 @@
   --ease-exit: cubic-bezier(0.3, 0, 0.8, 0.15);
   --ease-hover: cubic-bezier(0.4, 0, 0.2, 1);
 
-  /* Layout */
-  --sidebar-w: 196px;
-  --page-pad-x: 40px;
+  /* Layout sizes (sidebar width, page padding, top strip) belong to the window frame: frame.css. */
 }
 
 :root[data-theme="light"] {

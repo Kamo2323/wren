@@ -11,6 +11,7 @@ import { assignColours, speakerColour, groupRuns, formatElapsed, displayName, ca
 import { buildManifest, computeVersion, stampCargoVersion } from "./ci-release-meta.mjs";
 import { emailHtml, pdfDocument, plainText, buildDocx, exportFileName } from "../src/lib/notesExport.ts";
 import { C2_NAME, C2_NOW, c2Dictionary, c2Meetings, c2Stats, c2Transcriptions } from "../src/lib/mockC2.ts";
+import { engineLine, engineWords, navCountLabel } from "../src/lib/sidebar.ts";
 import vm from "node:vm";
 import JSZip from "jszip";
 import { readFileSync, readdirSync, statSync } from "node:fs";
@@ -150,6 +151,27 @@ test("dismissMsFor: noSound while recording stays; after a recording it dismisse
   assert.equal(dismissMsFor({ kind: "noSound", recording: false }, d), 4000);
   assert.equal(dismissMsFor({ kind: "pasted" }, d), 1500);
   assert.equal(dismissMsFor({ kind: "handsfree", startedAtMs: 1, cpu: false }, d), undefined);
+});
+
+test("sidebar footer: Ready, with the engine name and where it runs on the line below (C2 mock-up)", () => {
+  const ready = { state: "ready", model: "large-v3-turbo", device: "cuda", vramMb: 1840 };
+  assert.equal(engineWords(ready).text, "Ready");
+  assert.equal(engineLine(ready), "large-v3-turbo on GPU");
+  assert.equal(engineLine({ ...ready, device: "mlx" }), "large-v3-turbo on GPU");
+  assert.equal(engineWords({ ...ready, device: "cpu" }).text, "Ready · slower");
+  assert.equal(engineLine({ ...ready, device: "cpu" }), "large-v3-turbo on CPU");
+});
+test("sidebar footer: no engine line until the engine is ready and named", () => {
+  assert.equal(engineLine({ state: "ready", model: "", device: "cuda", vramMb: 0 }), null);
+  for (const s of [{ state: "warming" }, { state: "starting" }, { state: "unknown" }, { state: "failed", reason: "x" }, { state: "needsSetup", reason: "x" }])
+    assert.equal(engineLine(s), null, s.state);
+});
+test("sidebar nav counts: shown from 1 up, grouped by thousands; nothing for none or not loaded yet", () => {
+  assert.equal(navCountLabel(4), "4");
+  assert.equal(navCountLabel(38), "38");
+  assert.equal(navCountLabel(1234), "1,234");
+  assert.equal(navCountLabel(0), null);
+  assert.equal(navCountLabel(undefined), null);
 });
 
 test("formatBytes formats B, KB, and MB cleanly", () => {

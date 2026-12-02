@@ -2,7 +2,7 @@
 // they run on an in-memory mock so the pages can be built and checked in a browser. Mock switches:
 // `?meeting=recording` (a live meeting), `?big=1` (2,500-line transcript), `?claude=nokey|error`,
 // `?mock=empty` (no meetings), `?mock=c2` (the C2 mock-up's four meetings, mockC2.ts).
-import { inTauri } from "./api";
+import { inTauri, notifyDataChanged } from "./api";
 import { c2Meetings } from "./mockC2";
 import type { ClaudeSpend } from "./meetingText";
 import type {
@@ -382,6 +382,7 @@ export const meetingDelete = async (id: string): Promise<void> => {
     await later(undefined);
   }
   notesDrafts.delete(id);
+  notifyDataChanged();
 };
 
 export const meetingAudioClip = (id: string, source: Source, startMs: number, endMs: number): Promise<string | null> =>

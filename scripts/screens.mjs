@@ -84,7 +84,7 @@ if (!only || only === "home") {
   await wait(200);
   // full scroll height of the panel, to see every card
   const fullH = await page.evaluate(() => {
-    const p = document.querySelector(".panel");
+    const p = document.querySelector(".main-scroll");
     return p ? p.scrollHeight + 16 : 800;
   });
   await page.setViewportSize({ width: 1200, height: Math.min(2400, fullH) });
@@ -100,10 +100,10 @@ if (!only || only === "home") {
   await shoot(page, "home-card-hover");
 
   // Dark mode home
-  await page.locator(".toolbar .theme-switch button", { hasText: "Dark" }).click();
+  await page.locator(".main-head .theme-switch button", { hasText: "Dark" }).click();
   await wait(300);
   await shoot(page, "home-dark-1200x800");
-  await page.locator(".toolbar .theme-switch button", { hasText: "Light" }).click();
+  await page.locator(".main-head .theme-switch button", { hasText: "Light" }).click();
   await wait(250);
 
   // click → copied
@@ -158,7 +158,7 @@ if (!only || only === "pages") {
   };
   const full = async (name) => {
     const h = await page.evaluate(() => {
-      const p = document.querySelector(".panel");
+      const p = document.querySelector(".main-scroll");
       return p ? p.scrollHeight + 16 : 800;
     });
     await page.setViewportSize({ width: 1200, height: Math.min(3000, h) });
@@ -168,7 +168,7 @@ if (!only || only === "pages") {
     await wait(200);
   };
   const small = async (name) => {
-    await page.evaluate(() => document.querySelector(".panel")?.scrollTo(0, 0));
+    await page.evaluate(() => document.querySelector(".main-scroll")?.scrollTo(0, 0));
     await page.setViewportSize({ width: 960, height: 640 });
     await wait(350);
     await shoot(page, name);
