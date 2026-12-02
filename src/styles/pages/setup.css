@@ -23,8 +23,9 @@
   align-items: flex-start;
   justify-content: space-between;
   gap: 20px;
-  min-height: 140px;
-  padding: 24px var(--panel-x) 26px;
+  /* Home's height, with the same room over the heading's capitals as under the last line */
+  min-height: 130px;
+  padding: 24px var(--panel-x) 22px;
 }
 .setup-hero__text {
   min-width: 0;
@@ -234,6 +235,11 @@
 }
 .setup-path__part {
   white-space: nowrap;
+}
+/* The install folder moves to its own line before it breaks, and then breaks only after a folder's name. */
+.setup-where .setup-path {
+  display: inline-block;
+  max-width: 100%;
 }
 .setup-detail {
   min-height: 1.5em;
@@ -449,8 +455,31 @@
     row-gap: 0;
     padding-block: 0;
   }
+  /* Every row's first line starts level in both panels, however many lines each row has: the name, the icon and the size
+     all sit on it. An install row's detail goes under its name, without the brackets. */
+  .setup-row2 :is(.row, .setup-note) {
+    align-items: flex-start;
+    padding-block: 8px 9px;
+  }
   .setup-row2 .row {
     height: 100%;
+  }
+  .setup-row2 .row__title {
+    line-height: 19.5px;
+  }
+  .setup-row2 :is(.row__lead, .setup-note > svg) {
+    margin-top: 2px;
+  }
+  .setup-row2 .row__trail {
+    height: 19.5px;
+  }
+  .setup-row2 .setup-part__detail {
+    display: block;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .setup-row2 .setup-part__bracket {
+    display: none;
   }
 }
 
@@ -534,7 +563,7 @@
   }
   .setup-hero__band {
     min-height: 124px;
-    padding: 20px var(--panel-x) 22px;
+    padding: 24px var(--panel-x) 18px;
   }
   /* as on Home: the pill beside the heading. The text under it stays in two short lines, clear of the light. */
   .setup-hero__band.is-ready {
@@ -542,6 +571,7 @@
     grid-template-columns: minmax(0, 1fr) auto;
     align-content: start;
     gap: 0 20px;
+    padding-block: 20px 22px;
   }
   .is-ready .setup-hero__text {
     display: contents;

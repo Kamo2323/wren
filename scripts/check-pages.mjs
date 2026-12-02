@@ -169,6 +169,14 @@ await page.waitForSelector("#typing-wpm");
     return { gap: unit.left - document.querySelector("#typing-wpm").getBoundingClientRect().right, align: text.textAlign, unit: { x: unit.left + 4, y: unit.top + 4 }, left: { x: box.left + 4, y: box.top + 17 } };
   });
   check("the typing speed sits right beside its unit", pill.align === "right" && pill.gap > 0 && pill.gap <= 8, JSON.stringify(pill));
+  const fit = await page.locator("#typing-wpm").evaluate((el) => {
+    const was = el.value;
+    el.value = "200";
+    const room = el.clientWidth - el.scrollWidth;
+    el.value = was;
+    return { room, pill: el.closest(".wpm__box").offsetWidth };
+  });
+  check("the typing speed pill fits closely round three digits", fit.room >= 0 && fit.pill <= 84, JSON.stringify(fit));
   const focused = [];
   for (const at of [pill.unit, pill.left]) {
     await page.mouse.click(at.x, at.y);
@@ -1263,6 +1271,16 @@ const setupRows = await page.evaluate(async () => {
   return [".setup-part, .setup-total", ".setup-note"].map((s) => [...document.querySelectorAll(s)].map((e) => e.getBoundingClientRect()).map((r) => `${Math.round(r.top)}-${Math.round(r.bottom)}`).join(" "));
 });
 check("setup's good-to-know points share the install rows' grid", setupRows[0] !== "" && setupRows[0] === setupRows[1], setupRows.join(" | "));
+const setupFirstLines = await page.evaluate(() =>
+  [".setup-row2 .row__title", ".setup-note__lead"].map((s) =>
+    [...document.querySelectorAll(s)].map((e) => {
+      const text = document.createRange();
+      text.selectNodeContents(e);
+      return Math.round(text.getClientRects()[0].top);
+    }).join(" "),
+  ),
+);
+check("setup's two lower panels have their rows' first lines level", setupFirstLines[0] !== "" && setupFirstLines[0] === setupFirstLines[1], setupFirstLines.join(" | "));
 const setupTotal = await page.evaluate(() => [".setup-total .row__title", ".setup-total__size", ".setup-fact dd"].map((s) => document.querySelector(s).textContent.replace(/\s/g, "")));
 check("setup's install list ends in the total, the same as the download above", setupTotal[0] === "Totaldownload" && setupTotal[1] === setupTotal[2], setupTotal.join(" | "));
 const settingsTop = () => page.evaluate(() => document.querySelector('[data-page="settings"]').getBoundingClientRect().top);

@@ -1525,10 +1525,10 @@ const OTHER_BANDS = [
   { name: "meeting", glow: meetingGlow, w: 722, h: 94, texts: [[53, 277, 19, 44], [53, 226, 57, 81]], button: [616, 707, 13, 51], text: 0.05 },
   // the heading and the two lines under it, which are narrower at 960 since round 2
   // Round 2: the streaks end before the panel's right edge (`edge`: the most light in its last 12 px).
-  { name: "setup", glow: setupGlow, w: 931, h: 140, texts: [[20, 361, 22, 58], [20, 556, 68, 106]], text: 0.03, edge: 0.02 },
-  { name: "setup", glow: setupGlow, w: 724, h: 124, texts: [[20, 317, 19, 50], [20, 461, 59, 95]], text: 0.05, edge: 0.06 },
+  { name: "setup", glow: setupGlow, w: 931, h: 130, texts: [[20, 361, 22, 58], [20, 556, 68, 106]], text: 0.03, edge: 0.02 },
+  { name: "setup", glow: setupGlow, w: 724, h: 124, texts: [[20, 317, 23, 54], [20, 461, 63, 99]], text: 0.05, edge: 0.06 },
   // Setup once it's done, with the hotkey pill: Home's glow. The boxes fit the longest text, on the processor.
-  { name: "setup ready", glow: homeGlow, w: 931, h: 159, texts: [[20, 183, 49, 83], [20, 431, 91, 133]], text: 0.1 },
+  { name: "setup ready", glow: homeGlow, w: 931, h: 155, texts: [[20, 183, 49, 83], [20, 431, 91, 133]], text: 0.1 },
   { name: "setup ready", glow: homeGlow, w: 724, h: 145, texts: [[20, 165, 45, 75], [20, 416, 83, 123]], text: 0.1 },
 ];
 test("dither band: the meeting header's and Setup's glows have the locked peak and a soft top edge, clear of the text and the button", () => {
@@ -1568,7 +1568,7 @@ test("dither band: the meeting header's and Setup's glows have the locked peak a
   }
   for (const glow of [meetingGlow, setupGlow])
     for (let w = 700; w <= 1280; w += 20)
-      for (const h of [94, 100, 124, 140]) {
+      for (const h of [94, 100, 124, 130, 140]) {
         const peak = (f) => f.data.reduce((a, v) => Math.max(a, v), 0);
         assert.equal(peak(ditherField(w, h, glow(w))), peak(ditherField(w, h)), `${glow.name} ${w} × ${h}`);
       }

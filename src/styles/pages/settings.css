@@ -347,11 +347,11 @@
 .wpm__box {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
-  /* three digits and the unit, with a little room to spare */
-  width: 96px;
+  gap: 4px;
+  /* three digits and the unit; the left padding is the smaller, as two digits leave a digit's room there */
+  width: 82px;
   height: 34px;
-  padding: 0 14px;
+  padding: 0 11px 0 9px;
   border-radius: var(--r-full);
   border: 1px solid var(--line-strong);
   background: var(--chip);

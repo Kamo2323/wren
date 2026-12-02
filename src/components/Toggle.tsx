@@ -5,7 +5,7 @@ export interface ToggleProps {
   disabled?: boolean;
 }
 
-/** On/off switch, 40 × 24. */
+/** On/off switch, 36 × 20. */
 export function Toggle({ checked, onChange, label, disabled }: ToggleProps) {
   return (
     <button

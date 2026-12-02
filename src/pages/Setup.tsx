@@ -329,14 +329,19 @@ function partIcon(plan: SetupPlan, id: string) {
   return main?.id === id ? <AudioLines size={16} strokeWidth={1.5} /> : <Gauge size={16} strokeWidth={1.5} />;
 }
 
-/** "Speech model (large-v3-turbo)": what it is, then the bracketed detail in the quieter colour. */
+/** "Speech model (large-v3-turbo)": what it is, then the bracketed detail in the quieter colour. Beside "Good to know" the
+ *  detail is the row's second line, without the brackets (setup.css). */
 function PartName({ label }: { label: string }) {
   const at = label.endsWith(")") ? label.indexOf(" (") : -1;
   if (at < 0) return <>{label}</>;
   return (
     <>
       {label.slice(0, at)}
-      <span className="setup-part__detail">{label.slice(at)}</span>
+      <span className="setup-part__detail">
+        <span className="setup-part__bracket"> (</span>
+        {label.slice(at + 2, -1)}
+        <span className="setup-part__bracket">)</span>
+      </span>
     </>
   );
 }
