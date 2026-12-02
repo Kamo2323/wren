@@ -1,194 +1,302 @@
-/* Dictionary: tab colours, add bar, word list, replacements and learned fixes. */
+/* Dictionary (C2): the page header, then one panel. Its head holds the tabs and the list's order; under it
+   sit the tab's add form (Learned: a short note), a hairline, and the list. Words is an A-to-Z index in
+   columns. Replacements and Learned rows share one column grid (`.dict-grid`) with the add form above them,
+   so heard → written lines up from the two fields down the whole list. */
 
-/* Entrance animation plays once per session (see .shell.is-settled in components.css). */
-.shell.is-settled :is(.dlist, .dict-list) {
-  animation: none;
-}
-
-.dictionary-content {
-  --tone: var(--soft-text);
-  --tone-soft: var(--soft-soft);
-}
-.dictionary-content[data-tab="replacements"] {
-  --tone: var(--accent-text);
-  --tone-soft: var(--accent-soft);
-}
-.dictionary-content[data-tab="learned"] {
-  --tone: var(--soft-text);
-  --tone-soft: var(--soft-soft);
+.page--dictionary {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
 }
 
-.tabpanel {
-  margin-top: 16px;
+/* ---------- the panel and its head ---------- */
+.dict-panel__head {
+  padding-bottom: 10px;
+}
+
+/* A tab switch is a short fade (nothing moves with reduced motion; see components.css). */
+.dict-tabpanel {
   animation: page-in 160ms var(--ease-out-far) both;
 }
 
-.addbar {
-  padding: 15px 17px 13px;
-  border-radius: var(--r-lg);
-  background: linear-gradient(145deg, color-mix(in srgb, var(--tone-soft) 55%, var(--panel)), var(--panel));
-  border: 1px solid color-mix(in srgb, var(--tone) 16%, var(--line));
+/* The shared column grid: heard, arrow, written, the meta column, the actions. The actions column is wide
+   enough for the delete confirm ("Delete?") beside the toggle, or beside Undo, so it never covers the meta. */
+.dict-tabpanel {
+  --dict-meta: 104px;
+  --dict-act: 112px;
 }
-.addbar__fields {
-  display: flex;
-  align-items: flex-end;
-  gap: 10px;
+.dict-tabpanel[data-tab="learned"] {
+  --dict-act: 148px;
+}
+.dict-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 16px minmax(0, 1fr) var(--dict-meta) var(--dict-act);
+  column-gap: 12px;
+}
+
+/* ---------- add form ---------- */
+.addbar,
+.dict-intro {
+  margin: 0 20px;
+  padding: 6px 0 18px;
+  border-bottom: 1px solid var(--line);
+}
+.addbar {
+  align-items: end;
+}
+.addbar--word .field {
+  grid-column: 1 / 4;
+}
+.addbar--pair .field:first-child {
+  grid-column: 1;
+}
+.addbar--pair .field:nth-of-type(2) {
+  grid-column: 3;
 }
 .field {
   display: flex;
   flex-direction: column;
-  gap: 5px;
+  gap: 7px;
   min-width: 0;
 }
-.field--grow {
-  flex: 1;
-}
 .field__label {
-  font-size: 12px;
-  font-weight: 600;
+  font-size: 12.5px;
+  font-weight: 500;
   color: var(--text-2);
 }
-.input--lg {
+.addbar__input {
   width: 100%;
-  height: 39px;
-  padding: 0 12px;
-  border-radius: 9px;
-  font-size: 13.5px;
-}
-.input[aria-invalid="true"]:not(:placeholder-shown) {
-  border-color: var(--warn);
-}
-.addbar .btn {
-  height: 39px;
-  padding: 0 16px;
 }
 .addbar__arrow {
-  flex: none;
+  grid-column: 2;
+  justify-self: center;
   margin-bottom: 10px;
-  color: var(--tone);
+  color: var(--text-3);
+}
+.addbar .addbar__submit {
+  grid-column: 4 / -1;
+  justify-self: start;
+  height: 34px;
 }
 .addbar__hint {
-  margin-top: 8px;
+  grid-column: 1 / -1;
+  margin-top: 9px;
   font-size: 12.5px;
+  line-height: 1.45;
   color: var(--text-3);
 }
 .addbar__hint.is-warn {
   color: var(--warn);
-  font-weight: 560;
+}
+/* the duplicate warning: the field's edge and focus ring turn amber with the hint */
+.input[aria-invalid="true"]:not(:placeholder-shown) {
+  border-color: var(--warn);
+}
+.input[aria-invalid="true"]:not(:placeholder-shown):focus {
+  box-shadow: 0 0 0 3px var(--warn-line);
 }
 
-.tab-intro {
-  max-width: 68ch;
-  margin-bottom: 12px;
+/* Learned's note, where the other tabs have their add form */
+.dict-intro {
+  padding-top: 2px;
+  max-width: none;
   font-size: 13.5px;
   line-height: 1.5;
   color: var(--text-2);
+  text-wrap: pretty;
+}
+.dict-intro b {
+  font-weight: 500;
+  color: var(--text-1);
 }
 
-.dict-list,
-.dlist {
-  margin: 14px 0 0;
-  padding: 0;
+/* ---------- Words: an A-to-Z index, three columns wide, two in the small window ---------- */
+.dict-words {
+  columns: 3 260px;
+  column-gap: 8px;
+  margin: 0;
+  padding: 8px;
   list-style: none;
-  border-radius: var(--r-lg);
-  background: linear-gradient(148deg, color-mix(in srgb, var(--tone-soft) 58%, var(--bg)), var(--bg));
-  border: 1px solid color-mix(in srgb, var(--tone) 16%, var(--line));
-  overflow: hidden;
-  animation: rise-in 300ms var(--ease-out-far) both;
 }
-
-.wordchip,
-.drow {
-  display: grid;
-  grid-template-columns: 29px minmax(0, 1fr) auto auto;
-  align-items: center;
-  column-gap: 12px;
-  min-height: 58px;
-  padding: 9px 12px 9px 14px;
-  transition: background-color 140ms ease;
-}
-
 .wordchip {
-  grid-template-columns: 29px minmax(0, 1fr) auto;
-}
-
-.wordchip + .wordchip,
-.drow + .drow {
-  border-top: 1px solid var(--line);
-}
-
-.wordchip:hover,
-.drow:hover {
-  background: color-mix(in srgb, var(--tone-soft) 38%, transparent);
-}
-
-.wordchip__body {
-  min-width: 0;
+  break-inside: avoid;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 40px;
+  padding: 4px 6px 4px 12px;
+  border-radius: var(--r-row);
+  transition: background-color 150ms ease;
 }
 .wordchip__text {
-  display: block;
-  font-size: 14px;
-  font-weight: 600;
+  flex: 1;
+  min-width: 0;
+  font-size: 13.5px;
+  font-weight: 500;
+  line-height: 1.35;
   color: var(--text-1);
   overflow-wrap: anywhere;
 }
 .wordchip__meta {
-  display: block;
-  margin-top: 2px;
-  font-size: 12px;
+  flex: none;
+  font-size: 12.5px;
   color: var(--text-3);
+  white-space: nowrap;
 }
 .wordchip.is-muted .wordchip__text {
   color: var(--text-3);
 }
 
-.drow__main {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 5px;
-  min-width: 0;
+/* ---------- Replacements and Learned rows ---------- */
+.dict-rows {
+  padding: 8px;
 }
-.drow.is-muted .swap {
-  opacity: 0.48;
-}
-.swap {
-  display: inline-flex;
+.drow {
   align-items: center;
-  flex-wrap: wrap;
-  gap: 4px 8px;
+  min-height: 48px;
+  padding: 9px 12px;
+  border-radius: var(--r-row);
+  font-size: 13.5px;
+  line-height: 1.4;
+  transition: background-color 150ms ease;
 }
-.swap__from {
-  font-size: 14px;
+.drow--sub {
+  grid-template-rows: auto auto;
+  padding: 11px 12px 12px;
+}
+.drow__from {
+  grid-column: 1;
+  grid-row: 1;
+  min-width: 0;
+  color: var(--text-2);
+  overflow-wrap: anywhere;
+}
+.drow__arrow {
+  grid-column: 2;
+  grid-row: 1;
+  justify-self: center;
   color: var(--text-3);
 }
-.swap__arrow {
-  flex: none;
-  color: var(--tone);
-}
-.swap__to {
-  font-size: 14px;
-  font-weight: 600;
+.drow__to {
+  grid-column: 3;
+  grid-row: 1;
+  min-width: 0;
+  font-weight: 500;
   color: var(--text-1);
+  overflow-wrap: anywhere;
 }
-.drow__tags {
+.drow__to--word {
+  grid-column: 1 / 4;
+}
+.drow__sub {
+  grid-column: 1 / 4;
+  grid-row: 2;
   display: flex;
   flex-wrap: wrap;
-  gap: 5px;
+  align-items: center;
+  gap: 6px 0;
+  margin-top: 5px;
+  font-size: 12.5px;
+  color: var(--text-3);
+}
+.drow__part {
+  white-space: nowrap;
+}
+.drow__sep {
+  margin: 0 6px;
+}
+.drow__sub .chip {
+  margin-left: 10px;
 }
 .drow__meta {
-  min-width: 96px;
+  grid-column: 4;
+  grid-row: 1 / -1;
   text-align: right;
-  font-size: 12px;
+  font-size: 12.5px;
   color: var(--text-3);
+  white-space: nowrap;
 }
 .drow__actions {
+  grid-column: 5;
+  grid-row: 1 / -1;
   display: flex;
   align-items: center;
-  gap: 6px;
-  margin-left: auto;
-}
-.dlist--learned .drow__actions {
-  min-width: 170px;
   justify-content: flex-end;
+  gap: 4px;
+}
+.drow__actions--wide {
+  grid-column: 4 / -1;
+}
+.drow.is-muted :is(.drow__from, .drow__to) {
+  color: var(--text-3);
+}
+
+/* ---------- row states: hover, keyboard focus, the duplicate's match ---------- */
+.wordchip:hover,
+.wordchip:has(:focus-visible),
+.drow:hover,
+.drow:has(:focus-visible) {
+  background: var(--hover);
+}
+/* The row the add form's text already matches: the accent marks "this one" */
+.wordchip.is-match,
+.drow.is-match {
+  background: var(--accent-soft);
+  box-shadow: inset 0 0 0 1px var(--accent-line);
+}
+.dict-rows .rows__item:has(.is-match) + .rows__item::before,
+.dict-rows .rows__item + .rows__item:has(.is-match)::before {
+  opacity: 0;
+}
+
+.wordchip .icon-btn,
+.drow .icon-btn {
+  width: 28px;
+  height: 28px;
+}
+/* Delete shows on the row under the pointer or holding focus, like the dictation rows' actions.
+   Its confirm ("Delete?") always shows. */
+.dict-del {
+  opacity: 0;
+  transition:
+    opacity 120ms ease,
+    background-color 150ms ease,
+    color 150ms ease,
+    transform 110ms ease;
+}
+:is(.wordchip, .drow):is(:hover, :focus-within) .dict-del {
+  opacity: 1;
+}
+@media (hover: none) {
+  .dict-del {
+    opacity: 1;
+  }
+}
+
+/* ---------- empty states (inside the panel, under the add form) ---------- */
+.dict-tabpanel .empty--plain {
+  padding: 34px 20px 40px;
+}
+/* "pie test → pytest" in the Replacements empty state */
+.dict-example {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 22px;
+  padding: 0 9px;
+  border-radius: var(--r-full);
+  background: var(--chip);
+  box-shadow: inset 0 0 0 1px var(--chip-line);
+  font-size: 12.5px;
+  line-height: 1;
+  color: var(--text-2);
+  vertical-align: 1px;
+  white-space: nowrap;
+}
+.dict-example svg {
+  color: var(--text-3);
+}
+.dict-example b {
+  font-weight: 500;
+  color: var(--text-1);
 }
