@@ -23,12 +23,13 @@ import { ChordKeys } from "../components/Empty";
 import { DitherBand } from "../components/DitherBand";
 import { ListRow, RowList } from "../components/ListRow";
 import { Panel, PanelBody } from "../components/Panel";
-import { Folder,
+import {
   AudioLines,
   Check,
   CircleAlert,
   Cpu,
   Download,
+  Folder,
   Gauge,
   Info,
   Keyboard,
