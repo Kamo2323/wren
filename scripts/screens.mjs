@@ -230,24 +230,24 @@ if (!only || only === "pages") {
   await page.evaluate(() => sessionStorage.clear());
 
   // Stats
-  await open("stats", "", ".chart", 1500);
+  await open("stats", "", ".dotchart", 1500);
   await shoot(page, "stats-populated-1200x800");
   await full("stats-populated-full");
-  await page.locator(".chart--daily .chart__col").nth(27).hover();
+  await page.locator(".stats-dots--daily .dotchart__col").nth(27).hover();
   await wait(250);
   await shoot(page, "stats-daily-hover", { clip: { x: 216, y: 230, width: 984, height: 420 } });
   await page.mouse.wheel(0, 600);
   await wait(300);
-  await page.locator(".chart--hourly .chart__col").nth(15).hover();
+  await page.locator(".stats-dots--hour .dotchart__col").nth(15).hover();
   await wait(250);
   await shoot(page, "stats-hourly-hover");
-  await page.locator(".chart--speed .chart__plot").hover({ position: { x: 200, y: 60 } });
+  await page.locator(".stats-dots--speed .dotchart__col").nth(20).hover();
   await wait(250);
   await shoot(page, "stats-speed-hover");
   await small("stats-min-960x640");
-  await open("stats", "?big=1", ".chart", 1500);
+  await open("stats", "?big=1", ".dotchart", 1500);
   await small("stats-big-960x640");
-  await open("stats", "?mock=empty", ".chart", 1500);
+  await open("stats", "?mock=empty", ".dotchart", 1500);
   await full("stats-empty");
   await open("history", "?fail=1", ".empty--error");
   await shoot(page, "history-load-error");
@@ -298,7 +298,7 @@ if (!only || only === "pages") {
   const rctx = await browser.newContext({ viewport: { width: 1200, height: 800 }, reducedMotion: "reduce" });
   const rp = await rctx.newPage();
   await rp.goto(`${base}/index.html#stats`);
-  await rp.waitForSelector(".chart");
+  await rp.waitForSelector(".dotchart");
   await wait(150);
   await shoot(rp, "stats-reduced-motion");
   await rctx.close();

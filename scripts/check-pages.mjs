@@ -295,12 +295,12 @@ const todayHist = await page.locator(".tcard").count();
 check("History day filter narrows to Today", todayHist > 0 && todayHist < allHist, `${allHist} → ${todayHist}`);
 await page.locator(".history-day-select").selectOption("all");
 await page.locator(".nav-item", { hasText: "Stats" }).click();
-await page.waitForSelector(".chart--daily");
-check("Stats Words per day defaults to 30 bars", (await page.locator(".chart--daily .chart__col").count()) === 30);
-await page.getByRole("button", { name: "7 days" }).click();
-check("Stats 7 days toggle narrows Words per day to 7 bars", (await page.locator(".chart--daily .chart__col").count()) === 7);
-await page.getByRole("button", { name: "30 days" }).click();
-check("Stats 30 days toggle restores 30 bars", (await page.locator(".chart--daily .chart__col").count()) === 30);
+await page.waitForSelector(".stats-dots--daily .dotchart__col");
+check("Stats Words per day defaults to 30 dot stacks", (await page.locator(".stats-dots--daily .dotchart__col").count()) === 30);
+await page.getByRole("tab", { name: "7 days" }).click();
+check("Stats 7 days toggle narrows Words per day to 7 dot stacks", (await page.locator(".stats-dots--daily .dotchart__col").count()) === 7);
+await page.getByRole("tab", { name: "30 days" }).click();
+check("Stats 30 days toggle restores 30 dot stacks", (await page.locator(".stats-dots--daily .dotchart__col").count()) === 30);
 
 check("no page errors or console errors", errors.length === 0, errors.join("; "));
 
