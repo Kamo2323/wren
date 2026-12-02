@@ -37,12 +37,28 @@ const toast = () => page.locator(".toast").textContent().catch(() => "");
 await page.goto(`${base}/index.html#history`);
 await page.waitForSelector(".tcard");
 const all = await page.locator(".tcard").count();
+// The retention rule is said once, in the description; the totals are a live region in the header, level with the panels
+const historyHead = () =>
+  page.evaluate(() => {
+    const results = document.querySelector('.page-header .history-results[aria-live="polite"]');
+    return {
+      desc: document.querySelector(".page-header__desc")?.textContent ?? "",
+      rule: (document.querySelector(".page--history")?.textContent?.match(/deleted/gi) ?? []).length,
+      results: results?.textContent ?? "",
+      offEdge: Math.abs((results?.getBoundingClientRect().right ?? 0) - document.querySelector(".history-day").getBoundingClientRect().right),
+    };
+  });
+const head = await historyHead();
+check("History says once that dictations are deleted after 3 days, and that a click copies", head.rule === 1 && /3 days, then deleted\. Click one to copy it\./.test(head.desc), head.desc);
+check("History's totals are a live region in the header, ending at the panels' right edge", head.results.startsWith(`${all} dictations · `) && head.offEdge < 1, `${head.results}, ${head.offEdge} px off`);
 await page.keyboard.press("Control+f");
 check("Ctrl+F focuses the search box", await page.evaluate(() => document.activeElement?.classList.contains("searchbox__input")));
 await page.keyboard.type("settings");
 await wait(400);
 const some = await page.locator(".tcard").count();
 check("search narrows the list", some > 0 && some < all, `${all} → ${some}`);
+const found = (await historyHead()).results;
+check("History's header counts the matches while searching", found === `${some} ${some === 1 ? "match" : "matches"} for “settings”`, found);
 check("matches are marked", (await page.locator(".tcard mark").count()) >= some);
 await page.keyboard.press("Escape");
 await wait(300);
@@ -418,6 +434,7 @@ await page.locator(".history-day-select").selectOption("Today");
 await wait(100);
 const todayHist = await page.locator(".tcard").count();
 check("History day filter narrows to Today", todayHist > 0 && todayHist < allHist, `${allHist} → ${todayHist}`);
+check("History's header counts the picked day", (await page.locator(".page-header .history-results").textContent())?.startsWith(`${todayHist} dictation`));
 await page.locator(".history-day-select").selectOption("all");
 await page.locator(".nav-item", { hasText: "Stats" }).click();
 await page.waitForSelector(".stats-dots--daily .dotchart__col");
