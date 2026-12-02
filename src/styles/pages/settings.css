@@ -15,18 +15,25 @@
   align-items: start;
 }
 
-/* ---------- section index: a column at full width, two rows above the panels when narrow. The current section
+/* ---------- section index: a column at full width, one row above the panels when narrow. The current section
    is the sidebar's filled pill (frame.css). ---------- */
 .settings-index {
   position: sticky;
   top: 16px;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
+  min-width: 0;
   /* the first item's words are on one line with the first panel's title */
   padding-top: 15px;
 }
+.settings-index__row {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.settings-index__more {
+  display: none;
+}
 .settings-index__item {
+  flex: none;
   display: flex;
   align-items: center;
   height: 32px;
@@ -119,7 +126,8 @@
   align-items: center;
   gap: 9px;
   font-size: 13.5px;
-  font-weight: 500;
+  /* regular, so the panel's title leads */
+  font-weight: 400;
   line-height: 1.4;
   color: var(--text-1);
 }
@@ -280,8 +288,8 @@
   gap: 10px 16px;
   /* room for a two-line note, so starting the test doesn't move the rows below */
   min-height: 36px;
-  /* and, below, for the meter's end labels */
-  margin: 10px 0 4px;
+  /* and, below, for the meter's end labels, with the rows' usual room before the next hairline */
+  margin: 10px 0;
 }
 /* "Test microphone" and "Stop test" are one width, so the dots stay put */
 .mictest > .btn {
@@ -336,7 +344,7 @@
   color: var(--text-1);
 }
 
-/* ---------- typing speed: a small number field in the inputs' style ---------- */
+/* ---------- typing speed: a small number field in the inputs' style, the number right beside its unit ---------- */
 .wpm {
   display: flex;
   align-items: center;
@@ -345,11 +353,13 @@
 .wpm__box {
   display: inline-flex;
   align-items: center;
+  gap: 5px;
   height: 34px;
   padding: 0 14px;
   border-radius: var(--r-full);
   border: 1px solid var(--line-strong);
   background: var(--chip);
+  cursor: text;
   transition:
     border-color 150ms ease,
     box-shadow 150ms ease;
@@ -377,6 +387,7 @@
   background: transparent;
   font-size: 13px;
   font-weight: 500;
+  text-align: right;
   color: var(--text-1);
 }
 .wpm__unit {
@@ -562,35 +573,89 @@
   color: var(--text-2);
 }
 
-/* ---------- the 960 × 640 window: the index becomes two rows of outlined pills above the panels ---------- */
+/* ---------- the 960 × 640 window: the index becomes one row above the panels, as wide as they are ---------- */
 @container main (max-width: 820px) {
   .settings {
     --set-wide: 240px;
     grid-template-columns: minmax(0, 1fr);
     gap: 14px;
   }
-  /* Five pills then four, flush with the panels' left edge. Nine don't fit one row, and the width keeps the
-     break even: the full width would leave seven above two. */
   .settings-index {
-    position: static;
-    flex-flow: row wrap;
-    gap: 6px;
-    max-width: 500px;
+    position: relative;
+    top: 0;
     padding-top: 0;
+    /* how the row's ends look: --before and --after are each fade's width, --cut-* the part under an arrow */
+    --before: 0px;
+    --after: 0px;
+    --cut-before: 0px;
+    --cut-after: 0px;
   }
-  .settings-index__item {
-    height: 26px;
-    padding: 0 11px;
-    border-radius: var(--r-full);
-    font-size: 12.5px;
-    box-shadow: inset 0 0 0 1px var(--row-line);
+  .settings-index.has-before {
+    --before: 28px;
   }
-  .settings-index__item.is-current {
-    background: color-mix(in srgb, var(--panel-hi) 92%, #fff);
-    box-shadow: inset 0 0 0 1px var(--line-strong);
+  .settings-index.has-after {
+    --after: 28px;
+  }
+  .settings-index__row {
+    --ends: linear-gradient(
+      to right,
+      rgba(0, 0, 0, 0) var(--cut-before),
+      #000 calc(var(--cut-before) + var(--before)),
+      #000 calc(100% - var(--cut-after) - var(--after)),
+      rgba(0, 0, 0, 0) calc(100% - var(--cut-after))
+    );
+    flex-direction: row;
+    overflow-x: auto;
+    overflow-y: hidden;
+    overscroll-behavior-x: contain;
+    -webkit-mask-image: var(--ends);
+    mask-image: var(--ends);
+  }
+  .settings-index__row::-webkit-scrollbar {
+    display: none;
+  }
+  /* The current item is its fill alone: no ring, and no shadow for the row to cut off. */
+  .settings-index__item.is-current,
+  :root[data-theme="light"] .settings-index__item.is-current {
+    box-shadow: none;
   }
   .choice .tabs__tab {
     padding: 0 8px;
+  }
+}
+
+/* With a mouse over the row, an arrow at each end that has more. */
+@media (hover: hover) {
+  @container main (max-width: 820px) {
+    .settings-index.has-before:hover {
+      --cut-before: 22px;
+    }
+    .settings-index.has-after:hover {
+      --cut-after: 22px;
+    }
+    .settings-index.has-before:hover .settings-index__more--before,
+    .settings-index.has-after:hover .settings-index__more--after {
+      display: flex;
+    }
+    .settings-index__more {
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      align-items: center;
+      width: 22px;
+      color: var(--text-2);
+      cursor: pointer;
+    }
+    .settings-index__more:hover {
+      color: var(--text-1);
+    }
+    .settings-index__more--before {
+      left: 0;
+    }
+    .settings-index__more--after {
+      right: 0;
+      justify-content: flex-end;
+    }
   }
 }
 

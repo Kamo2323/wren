@@ -1,5 +1,5 @@
-// Settings in C2 (ticket 11): a page header, a section index (sticky beside the panels at full width, a row
-// above them in the 960 window) and one panel per section: Appearance (Dark / Light / System, and the
+// Settings in C2 (ticket 11): a page header, a section index (sticky beside the panels at full width, one
+// sideways scrolling row above them in the 960 window) and one panel per section: Appearance (Dark / Light / System, and the
 // Starfield switch from ticket 14), Microphone + live level test, Dictation, Learning, AI clean-up, Meeting
 // notes, Speech engine, History, Other dictation apps, Updates, then the app version.
 import { useCallback, useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
@@ -27,7 +27,7 @@ import {
 } from "../lib/meetings";
 import { formatBytes, formatNumber, joinNames, retentionLabel, whenLabel } from "../lib/format";
 import { spendLine, type ClaudeSpend } from "../lib/meetingText";
-import { currentSection, engineSpecs } from "../lib/settingsPage";
+import { currentSection, engineSpecs, rowMore, rowReveal } from "../lib/settingsPage";
 import { useConstants } from "../lib/useConstants";
 import { useMicLevel } from "../lib/useMicLevel";
 import { LoadError } from "../components/Empty";
@@ -38,7 +38,7 @@ import { Chip } from "../components/Chip";
 import { PageHeader } from "../components/PageHeader";
 import { useToast } from "../components/Toast";
 import { FIX_PERMISSIONS_HINT, FixPermissionsButton } from "../components/FixPermissions";
-import { Check, CircleAlert, Download, Info, Mic, Monitor, Moon, RotateCw, Sun, Trash2, TriangleAlert, Wrench, WrenTile } from "../components/Icon";
+import { Check, ChevronLeft, ChevronRight, CircleAlert, Download, Info, Mic, Monitor, Moon, RotateCw, Sun, Trash2, TriangleAlert, Wrench, WrenTile } from "../components/Icon";
 
 const SECTIONS: Array<{ id: string; label: string }> = [
   { id: "appearance", label: "Appearance" },
@@ -225,6 +225,93 @@ function useCurrentSection(rootRef: RefObject<HTMLElement | null>, ready: boolea
   return { current, pick };
 }
 
+/** How much of the neighbouring item stays in view when the row scrolls to one, in px. Wider than the edge fade. */
+const ROW_PEEK = 48;
+
+/** The section index. In a narrow window it's one row that scrolls sideways: the current item and an item
+ *  reached with the keyboard scroll into view, and an arrow appears on hover for a mouse without a sideways wheel. */
+function SectionIndex({ current, onPick }: { current: string; onPick: (id: string) => void }) {
+  const rowRef = useRef<HTMLDivElement>(null);
+  const [more, setMore] = useState({ before: false, after: false });
+
+  /** Moves the row only. scrollIntoView would move the page too. */
+  const scrollRow = useCallback((left: number, smooth: boolean) => {
+    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    rowRef.current?.scrollTo({ left, behavior: smooth && !reduced ? "smooth" : "auto" });
+  }, []);
+
+  const reveal = useCallback(
+    (item: Element | null | undefined, smooth: boolean) => {
+      const row = rowRef.current;
+      if (!row || !item) return;
+      const box = item.getBoundingClientRect();
+      const left = box.left - row.getBoundingClientRect().left + row.scrollLeft;
+      scrollRow(rowReveal({ left, width: box.width }, { left: row.scrollLeft, width: row.clientWidth, total: row.scrollWidth }, ROW_PEEK), smooth);
+    },
+    [scrollRow],
+  );
+
+  useEffect(() => {
+    const row = rowRef.current;
+    if (!row) return;
+    const measure = () => {
+      const next = rowMore({ left: row.scrollLeft, width: row.clientWidth, total: row.scrollWidth });
+      setMore((m) => (m.before === next.before && m.after === next.after ? m : next));
+    };
+    const sizes = new ResizeObserver(() => {
+      reveal(row.querySelector("[aria-current]"), false);
+      measure();
+    });
+    sizes.observe(row);
+    for (const item of row.children) sizes.observe(item);
+    row.addEventListener("scroll", measure, { passive: true });
+    return () => {
+      sizes.disconnect();
+      row.removeEventListener("scroll", measure);
+    };
+  }, [reveal]);
+
+  useEffect(() => reveal(rowRef.current?.querySelector("[aria-current]"), true), [current, reveal]);
+
+  const step = (direction: 1 | -1) => {
+    const row = rowRef.current;
+    if (row) scrollRow(row.scrollLeft + direction * (row.clientWidth - 2 * ROW_PEEK), true);
+  };
+
+  return (
+    <nav className={`settings-index ${more.before ? "has-before" : ""} ${more.after ? "has-after" : ""}`} aria-label="Settings sections">
+      <div
+        className="settings-index__row"
+        ref={rowRef}
+        // Keyboard focus only: moving the row between a mouse press and its release would lose the click.
+        onFocus={(e) => e.target.matches(":focus-visible") && reveal(e.target, true)}
+      >
+        {SECTIONS.map((s) => (
+          <button
+            key={s.id}
+            type="button"
+            className={`settings-index__item ${current === s.id ? "is-current" : ""}`}
+            aria-current={current === s.id ? "location" : undefined}
+            onClick={(e) => {
+              onPick(s.id);
+              reveal(e.currentTarget, true);
+            }}
+          >
+            {s.label}
+          </button>
+        ))}
+      </div>
+      {/* For the mouse only, so they aren't tab stops: the keyboard reaches every item by itself. */}
+      <span className="settings-index__more settings-index__more--before" aria-hidden="true" onClick={() => step(-1)}>
+        <ChevronLeft size={15} strokeWidth={1.8} />
+      </span>
+      <span className="settings-index__more settings-index__more--after" aria-hidden="true" onClick={() => step(1)}>
+        <ChevronRight size={15} strokeWidth={1.8} />
+      </span>
+    </nav>
+  );
+}
+
 // ---------------------------------------------------------------- appearance
 
 function AppearanceSection({
@@ -374,8 +461,10 @@ function MicSection({
               <>
                 Listening to <strong className="mictest__device">{mic.device ?? `the ${osName} default`}</strong>. Say something; the dots should fill.
               </>
+            ) : testing ? (
+              "Opening the microphone…"
             ) : (
-              "Check Wren can hear you."
+              "Ready to test how loud you are."
             )}
           </span>
         </div>
@@ -397,6 +486,7 @@ const WPM_MAX = 200;
 function TypingSpeed({ value, fallback, onSave }: { value: number; fallback: number; onSave: (wpm: number) => Promise<void> }) {
   const [text, setText] = useState(String(value));
   const [rejected, setRejected] = useState(false);
+  const inputRef = useRef<HTMLInputElement>(null);
   useEffect(() => setText(String(value)), [value]);
 
   function commit() {
@@ -422,8 +512,17 @@ function TypingSpeed({ value, fallback, onSave }: { value: number; fallback: num
           Reset to {fallback}
         </button>
       )}
-      <div className={`wpm__box ${rejected ? "is-invalid" : ""}`}>
+      <div
+        className={`wpm__box ${rejected ? "is-invalid" : ""}`}
+        // The whole pill is the target: a press on the unit or the padding goes to the number too.
+        onMouseDown={(e) => {
+          if (e.target === inputRef.current) return;
+          e.preventDefault();
+          inputRef.current?.focus();
+        }}
+      >
         <input
+          ref={inputRef}
           id="typing-wpm"
           className="wpm__input num"
           inputMode="numeric"
@@ -1146,19 +1245,7 @@ export default function Settings({
       {!settings && failed && <LoadError what="your settings" onRetry={load} />}
       {settings && (
         <div className="settings">
-          <nav className="settings-index" aria-label="Settings sections">
-            {SECTIONS.map((s) => (
-              <button
-                key={s.id}
-                type="button"
-                className={`settings-index__item ${current === s.id ? "is-current" : ""}`}
-                aria-current={current === s.id ? "location" : undefined}
-                onClick={() => scrollToGroup(s.id)}
-              >
-                {s.label}
-              </button>
-            ))}
-          </nav>
+          <SectionIndex current={current} onPick={scrollToGroup} />
 
           <div className="setgroups">
             <AppearanceSection

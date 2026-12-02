@@ -16,6 +16,27 @@ export function currentSection(
   return current;
 }
 
+/** A row that scrolls sideways, in px: how far it's scrolled, the width on screen and the width of everything in it. */
+export interface RowView {
+  left: number;
+  width: number;
+  total: number;
+}
+
+/** Whether more of the row lies before or after the part on screen. A leftover of 1 px is rounding. */
+export function rowMore({ left, width, total }: RowView): { before: boolean; after: boolean } {
+  return { before: left > 1, after: total - width - left > 1 };
+}
+
+/** Where to scroll the row so an item (its left edge measured from the row's start) is in view with `peek` px beside
+ *  it: enough to clear the edge fade and show that a neighbour follows. An item that already has that stays put. */
+export function rowReveal(item: { left: number; width: number }, view: RowView, peek: number): number {
+  const max = Math.max(0, view.total - view.width);
+  const first = item.left - peek; // scrolled any further, the item's start is too close to the edge
+  const last = item.left + item.width + peek - view.width; // scrolled any less, its end is
+  return Math.min(max, Math.max(0, Math.min(first, Math.max(last, view.left))));
+}
+
 export interface EngineSpec {
   label: string;
   value: string;

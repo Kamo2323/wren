@@ -21,7 +21,7 @@ import { spaceVerdict } from "../src/lib/setupSpace.ts";
 import { GALLERY_SECTIONS, galleryPage } from "../src/lib/gallery.ts";
 import { daySummary, historyDays, historySpan, rowsOnDay } from "../src/lib/history.ts";
 import { meetingMs, meetingsTotal } from "../src/lib/meetingList.ts";
-import { currentSection, engineSpecs } from "../src/lib/settingsPage.ts";
+import { currentSection, engineSpecs, rowMore, rowReveal } from "../src/lib/settingsPage.ts";
 import { LOAD_IN, LOAD_IN_BAND, LOAD_IN_COUNT, LOAD_IN_MAX_MS, bandLevel, countProgress, createLoadInGate } from "../src/lib/loadIn.ts";
 import { MAC_LIGHTS, starfieldStars } from "../src/lib/starfield.ts";
 import { initials, isMe, otherPeople } from "../src/lib/people.ts";
@@ -1699,6 +1699,21 @@ test("Settings index: a section picked in the index stays current, even near the
   const bottom = SECTION_TOPS.map((s) => ({ ...s, top: s.top - 1000 }));
   assert.equal(currentSection(bottom, { line: 96, atEnd: true, picked: "dictation" }), "dictation");
   assert.equal(currentSection(SECTION_TOPS, { line: 96, atEnd: false, picked: "nonsense" }), "appearance");
+});
+test("Settings index row: knows on which side more items lie, ignoring a rounding leftover", () => {
+  assert.deepEqual(rowMore({ left: 0, width: 700, total: 800 }), { before: false, after: true });
+  assert.deepEqual(rowMore({ left: 40, width: 700, total: 800 }), { before: true, after: true });
+  assert.deepEqual(rowMore({ left: 99.5, width: 700, total: 800 }), { before: true, after: false });
+  assert.deepEqual(rowMore({ left: 0, width: 800, total: 800 }), { before: false, after: false });
+});
+test("Settings index row: reveals an item with room beside it, and leaves the row alone when it's already in view", () => {
+  const view = { left: 100, width: 300, total: 900 };
+  assert.equal(rowReveal({ left: 200, width: 80 }, view, 48), 100, "in view");
+  assert.equal(rowReveal({ left: 380, width: 80 }, view, 48), 208, "cut off at the end");
+  assert.equal(rowReveal({ left: 90, width: 80 }, view, 48), 42, "cut off at the start");
+  assert.equal(rowReveal({ left: 0, width: 80 }, view, 48), 0, "the first item goes to the very start");
+  assert.equal(rowReveal({ left: 820, width: 80 }, view, 48), 600, "the last item goes to the very end");
+  assert.equal(rowReveal({ left: 500, width: 80 }, { left: 0, width: 900, total: 900 }, 48), 0, "a row that fits never scrolls");
 });
 
 // ---------- load-in (ticket 13) ----------
