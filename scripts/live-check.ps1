@@ -62,8 +62,8 @@ function Stop-TestWren {
     Say 'test Wren quit'
 }
 
-while (Test-Path $lock) { Say 'waiting for another builder''s live lock'; Start-Sleep -Seconds 5 }
-New-Item -ItemType Directory $lock | Out-Null
+. (Join-Path $PSScriptRoot 'lib\live-lock.ps1')
+Enter-LiveLock -Lock $lock -OnWait { Say 'waiting for another builder''s live lock' }
 Say "took the lock $lock"
 $wasRunning = $false
 try {
