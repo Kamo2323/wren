@@ -40,7 +40,8 @@ Judge packets are built outside the repo, in `%TEMP%\wren-hillclimb\pass<P>-r<NN
 - **Judged.** Home in four shots: dark and light, each at 1200×800 and at 960×640.
 - **Rules.** Judges score Home against the references and `SCORING.md`, the same way as every other
   page. They never see the C2 mock-up. G5 (Home layout) applies.
-- **Changes.** One Opus 5.5 subagent at extra-high effort builds each round's changes.
+- **Changes.** One Opus 5.5 subagent at high effort builds each round's changes (high from 2026-12-02, after
+  round 6; extra-high before that). Pass 2's builders also run at high.
 
 ### Pass 2: all pages, judged on how well they match Home
 
@@ -80,7 +81,8 @@ Round 0 of each pass is the baseline: shoot and judge with no changes. Every lat
    Don't wait idle either. As each judge's answer arrives, check its findings against the screenshots and
    the code, and start planning the next round's changes.
 7. **Decide.** Compare the round average with the last kept round, which is the state this round built on.
-   - Lower: revert the round with `git revert`, never a reset. The result is "reverted".
+   - Lower: don't revert unless Maximilian says so (his change on 2026-12-02, from pass 1 round 6). Keep the
+     changes in, report the scores and ask him. If he says revert, use `git revert`, never a reset.
    - Equal or higher: keep it.
 
    Gate results are recorded in `summary.md` and the morning report.
