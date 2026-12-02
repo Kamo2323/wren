@@ -224,6 +224,7 @@ function SpeedChart({ s, range, typingWpm }: { s: StatsData; range: Range; typin
           : `about your typing speed of ${typingWpm}`;
   const low = Math.min(...spoken);
   const high = Math.max(...spoken);
+  const reference = speedReference(trend, typingWpm, s.wpmAll);
 
   return (
     <Panel
@@ -245,7 +246,7 @@ function SpeedChart({ s, range, typingWpm }: { s: StatsData; range: Range; typin
                 : "Speaking speed per day: none yet."
             }
             emptyText="Your speaking speed shows here."
-            reference={speedReference(trend, typingWpm, s.wpmAll)}
+            reference={reference}
             homeDots
             peers={LOWER_VALUES}
             scale={speedScale(trend)}
@@ -255,7 +256,7 @@ function SpeedChart({ s, range, typingWpm }: { s: StatsData; range: Range; typin
         </div>
         {spoken.length > 0 && (
           <p className="stats-chart__foot">
-            {low === high ? `${low} wpm` : `From ${low} to ${high} wpm`}.{compare && ` All time, ${compare}.`}
+            {low === high ? low : `${low} to ${high}`} wpm.{compare && ` ${reference?.bare ? "The line is all time" : "All time"}, ${compare}.`}
           </p>
         )}
       </PanelBody>

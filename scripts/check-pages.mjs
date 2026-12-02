@@ -549,7 +549,20 @@ check("Stats 30 days toggle restores 30 dot stacks", (await page.locator(".stats
       // Each reference label is at least 6 px under the plot's top, inside the plot.
       const labels = all(".page--stats .dotchart__ref-label").map((l) => [box(l), box(l.closest(".dotchart__plot"))]);
       const labelled = labels.length > 0 && labels.every(([l, p]) => l.top >= p.top + 5.5 && l.left >= p.left - 0.5 && l.right <= p.right + 0.5);
-      return { plots, heights, stacked, across, bars, past, short, off, labelled, caption: Math.max(...all(".stats-chart__foot").map((f) => box(f).bottom)) };
+      // The baselines of the lead's label and number against the small totals' (an empty inline block stands on its line's).
+      const baseline = (sel) => {
+        const mark = document.querySelector(sel).appendChild(document.createElement("i"));
+        mark.style.display = "inline-block";
+        const y = box(mark).bottom;
+        mark.remove();
+        return y;
+      };
+      const drop = [
+        baseline(".stats-lead .stats-total__label") - baseline(".stats-total .stats-total__label"),
+        baseline(".stats-lead__value") - baseline(".stats-total__value"),
+      ];
+      const line = all(".stats-dots--speed .dotchart__ref").map((r) => `${r.getAttribute("aria-label")}|${r.textContent}`).join();
+      return { plots, heights, stacked, across, bars, past, short, off, labelled, drop, line, bottom: speed.bottom, caption: Math.max(...all(".stats-chart__foot").map((f) => box(f).bottom)) };
     });
     // Side by side the two lower charts' dot rows are level; stacked in the small window they're the same height.
     const level = width > 960 ? !at.stacked && at.plots[0] === at.plots[1] : at.stacked && at.heights[0] === at.heights[1];
@@ -563,7 +576,12 @@ check("Stats 30 days toggle restores 30 dot stacks", (await page.locator(".stats
       Math.abs(at.short) <= 0.5 && (width === 960 || Math.abs(at.off) <= 1) && at.labelled,
       JSON.stringify(at),
     );
-    if (width === 1200) check("Stats 1200x800: the lower charts' captions are inside the window", at.caption <= height, `${at.caption}`);
+    check(
+      `Stats ${width}: the lead's label and number are on the small totals' baselines, and the speed chart's all-time line is named without a label on the plot`,
+      at.drop.every((d) => Math.abs(d) < 1) && /^All time \d+ wpm\|$/.test(at.line),
+      JSON.stringify([at.drop, at.line]),
+    );
+    if (width === 1200) check("Stats 1200x800: the lower charts' captions are inside the window, and their panels end a page margin above its edge", at.caption <= height && at.bottom <= height - 20, `${at.caption}, ${at.bottom}`);
   }
   await page.setViewportSize(size);
 }

@@ -21,9 +21,10 @@ export interface DotChartProps {
   /** Shown over the dots when every value is 0. */
   emptyText?: ReactNode;
   /** A dashed line across the stacks at this value (Stats' daily average, the typing speed), with a short
-   *  label over it, or under it near the plot's top. Not drawn when the value falls outside the chart's scale
-   *  (lib/dots.ts dotReference). */
-  reference?: { value: number; label: string } | null;
+   *  label over it, or under it near the plot's top. `bare` leaves the label off the plot, for a line that the panel's
+   *  own text explains: it's then only the line's accessible name. Not drawn when the value falls outside the chart's
+   *  scale (lib/dots.ts dotReference). */
+  reference?: { value: number; label: string; bare?: boolean } | null;
   /** The widest a dot gets, in px (lib/dots.ts). Home's chart keeps one fine grid in every window. */
   maxDot?: number;
   /** The least room between two values' stacks, in px (lib/dots.ts): a tighter chart gets smaller dots. */
@@ -36,7 +37,7 @@ export interface DotChartProps {
   /** A few quiet labels under the dots, each centred on its value's column (off by default). Keep them sparse: they
    *  aren't kept apart. The dots give up 23 px of the chart's height for them. */
   ticks?: { index: number; text: string }[];
-  /** Quiet 11 px labels for the plot's two ends (off by default): its top value on a line of its own over the dots,
+  /** Quiet 12 px labels for the plot's two ends (off by default): its top value on a line of its own over the dots,
    *  its starting value on a baseline under them, e.g. `{ top: "146 wpm", base: "115 wpm" }`. They take 18 px each of
    *  the chart's height (a base over ticks 13), so charts side by side need the same ones for their dot rows to line up. */
   scale?: { top?: string; base?: string };
@@ -44,7 +45,7 @@ export interface DotChartProps {
 }
 
 /** A reference label's height with the 4 px between it and its line, and the least room over it to the plot's top. */
-const REF_LABEL = { height: 17, gap: 4, clear: 6 };
+const REF_LABEL = { height: 18, gap: 4, clear: 6 };
 
 const defaultText = (v: number) => (v > 0 ? `${formatNumber(v)} ${v === 1 ? "word" : "words"}` : "No dictations");
 
@@ -216,10 +217,12 @@ export function DotChart({ values, highlight, label, valueText, ariaLabel, step 
             })}
         </div>
         {reference && refBottom !== null && (
-          <div className="dotchart__ref" style={{ bottom: `${refBottom}px` }} aria-hidden="true">
-            <span ref={refLabelRef} className={`dotchart__ref-label num ${refBelow ? "is-below" : ""}`}>
-              {reference.label}
-            </span>
+          <div className="dotchart__ref" style={{ bottom: `${refBottom}px` }} role="img" aria-label={reference.label}>
+            {!reference.bare && (
+              <span ref={refLabelRef} className={`dotchart__ref-label num ${refBelow ? "is-below" : ""}`}>
+                {reference.label}
+              </span>
+            )}
           </div>
         )}
         {empty && emptyText && (

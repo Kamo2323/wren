@@ -111,8 +111,9 @@ const LABEL_ROOM = 8;
 /**
  * Where a reference line's label starts, in px from the plot's left edge: between the first two stacks far enough apart
  * for it (a week), so that it covers no dots. Otherwise over the stacks from the left end on, at the first place where
- * it covers no lit dot, or else the fewest. It keeps off the accent stack `hi` wherever it can. `band` is the label's
- * bottom and top edge, in px up from the plot's bottom, and `lit` the lit rows of each stack drawn.
+ * it covers no lit dot, or else the fewest: level with a stack, or just past one when that covers fewer. It keeps off
+ * the accent stack `hi` wherever it can. `band` is the label's bottom and top edge, in px up from the plot's bottom,
+ * and `lit` the lit rows of each stack drawn.
  */
 export function refLabelLeft(width: number, layout: DotLayout, lit: number[], label: number, band: [number, number], hi = -1): number {
   const n = lit.length;
@@ -123,8 +124,8 @@ export function refLabelLeft(width: number, layout: DotLayout, lit: number[], la
   const pitch = layout.size + layout.gap;
   let best = 0;
   let least = Infinity;
-  for (const left of lefts) {
-    if (left + label > width) break;
+  for (const left of [...lefts, ...lefts.map((x) => x + stack + LABEL_ROOM / 2)]) {
+    if (left + label > width) continue;
     let covered = 0;
     lefts.forEach((x, i) => {
       if (x >= left + label || x + stack <= left) return;
