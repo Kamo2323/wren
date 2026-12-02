@@ -1,0 +1,31 @@
+Ticket 14, Windows run, 2026-12-02. The real Wren window of this branch (npx tauri build --debug --no-bundle,
+copied out of the shared target dir), run with its own WREN_HOME and WREN_TEST_AUDIO while the installed Wren
+was stopped (lock in %TEMP%\wren-live.lock; the installed Wren was started again and the lock removed afterwards).
+Shots are PrintWindow captures of the window's visible frame, native title bar included (32 px at 96 dpi).
+
+Results (raw lines from the run's driver, which reads the page through WebView2's DevTools port):
+A. fresh home (no settings.json):
+  drive goto home: {"page":"#home","theme":"dark","window":"1200x800","sky":false,"stars":0,"skyTop":null,"switchOn":null,"shell":"shell is-settled"}
+  settings.json: none yet
+  drive toggle: {"msUntilSidebarChanged":23,"page":"#settings","theme":"dark","window":"1200x800","sky":true,"stars":50,"skyTop":-32,"switchOn":"true","shell":"shell is-settled"}
+  settings.json starfield line:   "starfield": true,
+  drive state: {"page":"#home","theme":"light","window":"960x640","sky":true,"stars":49,"skyTop":-32,"switchOn":null,"shell":"shell is-settled"}
+A. after quitting and starting again with the same home:
+  drive state: {"page":"#home","theme":"dark","window":"1200x800","sky":true,"stars":50,"skyTop":-32,"switchOn":null,"shell":"shell is-settled"}
+  drive goto settings: {"page":"#settings","theme":"dark","window":"1200x800","sky":true,"stars":50,"skyTop":-32,"switchOn":"true","shell":"shell is-settled"}
+B. upgrade: roaming\settings.json = {"version":1,"typingWpm":60,"theme":"dark","sounds":true} (from before the setting):
+  drive goto home: {"page":"#home","theme":"dark","window":"1200x800","sky":false,"stars":0,"skyTop":null,"switchOn":null,"shell":"shell is-settled"}
+  drive goto settings: {"page":"#settings","theme":"dark","window":"1200x800","sky":false,"stars":0,"skyTop":null,"switchOn":"false","shell":"shell is-settled"}
+  settings.json starfield line: (none: loading doesn't rewrite the file)
+  settings.json.bad exists: False
+
+The seam under the native title bar: pixels at x = 40, 100, 160 on the last title-bar row and the page's rows
+below it (the patch fades in over the page's top 16 px, so there is no line where the page meets the title bar):
+on-dark-1200               window 1202x832, title bar 32 px | caption row 31: #09080c #09080c #08070a | page row 32: #0b0a10 #0b0910 #09080b | page row 40: #201b3b #1e1834 #0d0b14 | page row 62: #6e5bdc #2e2757 #100e1c
+on-light-1200              window 1202x832, title bar 32 px | caption row 31: #edebf1 #ecebf1 #edecf1 | page row 32: #eceaf1 #eceaf1 #ecebf1 | page row 40: #e1ddf0 #e4e1f1 #eae9f1 | page row 62: #6550d8 #dcd7f0 #eae8f1
+on-dark-960                window 962x672, title bar 32 px | caption row 31: #09080c #09080c #08070a | page row 32: #0b0a10 #0b090f #08070b | page row 40: #201b3b #1b1630 #0b0a11 | page row 62: #6e5bdc #2a234e #0e0c16
+on-light-960               window 962x672, title bar 32 px | caption row 31: #edebf1 #ecebf1 #edecf1 | page row 32: #eceaf1 #ebeaf0 #edecf1 | page row 40: #e1ddf0 #e4e1f1 #eceaf1 | page row 62: #6550d8 #dfdaf1 #eae9f1
+fresh-dark-1200-off        window 1202x832, title bar 32 px | caption row 31: #08070a #08070a #08070a | page row 32: #08070a #08070a #08070a | page row 40: #0a080e #08070a #08070a | page row 62: #6e5bdc #08070a #08070a
+upgrade-dark-1200-off      window 1202x832, title bar 32 px | caption row 31: #08070a #08070a #08070a | page row 32: #08070a #08070a #08070a | page row 40: #0a080e #08070a #08070a | page row 62: #6e5bdc #08070a #08070a
+after-restart-dark-1200    window 1202x832, title bar 32 px | caption row 31: #09080c #09080c #08070a | page row 32: #0b0a10 #0b0910 #09080b | page row 40: #201b3b #1e1834 #0d0b14 | page row 62: #6e5bdc #2e2757 #100e1c
+(x = 40 on row 62 is the logo, the same with the starfield off.)

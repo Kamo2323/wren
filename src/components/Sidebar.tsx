@@ -8,6 +8,7 @@ import { engineLine, engineWords, navCountLabel } from "../lib/sidebar";
 import type { NavCounts } from "../lib/useNavCounts";
 import { useConstants } from "../lib/useConstants";
 import { BookA, ChartColumn, Download, History, House, RotateCw, Settings, Users, WrenTile } from "./Icon";
+import { Starfield } from "./Starfield";
 
 export { engineWords };
 
@@ -125,6 +126,7 @@ export function Sidebar({
   meetingLive = false,
   setup,
   counts = {},
+  starfield = false,
 }: {
   page: PageId;
   onSelect: (p: PageId) => void;
@@ -138,6 +140,8 @@ export function Sidebar({
   setup?: SetupStatus;
   /** Counts beside Meetings, History and Dictionary (useNavCounts). */
   counts?: NavCounts;
+  /** Settings → Appearance → Starfield: the patch of stars behind the logo. */
+  starfield?: boolean;
 }) {
   const settingUp = setup?.state === "running" || setup?.state === "starting";
   const status =
@@ -164,6 +168,7 @@ export function Sidebar({
   );
   return (
     <aside className="sidebar" aria-label="Wren sidebar">
+      {starfield && <Starfield nativeLights={mac && inTauri} />}
       {mac && <div className="sidebar__drag" data-tauri-drag-region="" aria-hidden="true" />}
       {mockMac && (
         <div className="mock-traffic" aria-hidden="true">

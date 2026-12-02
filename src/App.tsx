@@ -328,6 +328,7 @@ function AppShell() {
         meetingLive={meetingLive}
         setup={setup}
         counts={navCounts}
+        starfield={savedSettings?.starfield ?? false}
       />
       {confirmQuit && <QuitConfirm onClose={() => setConfirmQuit(false)} />}
       <main className="main">

@@ -50,7 +50,9 @@ Builds the app, then shoots every page with the C2 mock-up's data at a fixed dat
   --themes a,b      dark, light (default: both)
   --sizes a,b       e.g. 1200x800,960x640 (default: both)
   --windows         Windows layout instead of Mac (no traffic lights, Windows wording)
-  --out DIR         output folder (default: .screens/mac, or .screens/windows with --windows)
+  --starfield       Settings > Appearance > Starfield switched on (off by default, as on a new install)
+  --out DIR         output folder (default: .screens/mac, or .screens/windows with --windows;
+                    -starfield is added to the folder name with --starfield)
   --full            also shoot each page at its full scroll height (<name>-full.png);
                     the gallery-* pages (shared parts) are always shot at full height
   --scale N         device pixel ratio (default: 1)
@@ -65,7 +67,7 @@ sheet-dark.png, sheet-light.png, sheet-1200.png, sheet-960.png, and shots.json.
 Exit code 1 if a page logs an error, a request fails, or a page never settles.`;
 
 function parseArgs(argv) {
-  const o = { pages: null, themes: THEMES, sizes: SIZES, windows: false, out: null, full: false, scale: 1, compare: null, build: true };
+  const o = { pages: null, themes: THEMES, sizes: SIZES, windows: false, starfield: false, out: null, full: false, scale: 1, compare: null, build: true };
   const value = (i, flag) => {
     const v = argv[i + 1];
     if (v === undefined || v.startsWith("--")) fail(`${flag} needs a value`);
@@ -84,6 +86,7 @@ function parseArgs(argv) {
     else if (a === "--themes") o.themes = list(value(i++, a));
     else if (a === "--sizes") o.sizes = list(value(i++, a));
     else if (a === "--windows") o.windows = true;
+    else if (a === "--starfield") o.starfield = true;
     else if (a === "--out") o.out = value(i++, a);
     else if (a === "--full") o.full = true;
     else if (a === "--scale") o.scale = Number(value(i++, a));
@@ -97,7 +100,7 @@ function parseArgs(argv) {
   if (badTheme.length) fail(`unknown theme ${badTheme.join(", ")}. Themes: ${THEMES.join(", ")}`);
   for (const s of o.sizes) if (!/^\d+x\d+$/.test(s)) fail(`bad size ${s} (use WIDTHxHEIGHT, e.g. 1200x800)`);
   if (!(o.scale > 0)) fail("--scale needs a number above 0");
-  o.out = resolve(root, o.out ?? join(".screens", o.windows ? "windows" : "mac"));
+  o.out = resolve(root, o.out ?? join(".screens", `${o.windows ? "windows" : "mac"}${o.starfield ? "-starfield" : ""}`));
   if (o.compare) {
     o.compare = resolve(root, o.compare);
     if (!existsSync(o.compare)) fail(`--compare folder not found: ${o.compare}`);
@@ -114,6 +117,7 @@ const opts = parseArgs(process.argv.slice(2));
 const pages = opts.pages ? PAGES.filter((p) => opts.pages.includes(p.id)) : PAGES;
 const platform = opts.windows ? "windows" : "macos";
 const layout = opts.windows ? "Windows" : "Mac";
+const look = `${layout} layout${opts.starfield ? ", starfield on" : ""}`;
 const shotName = (page, theme, size, full = false) => `${page}-${theme}-${size}${full ? "-full" : ""}.png`;
 
 if (opts.build) {
@@ -331,7 +335,7 @@ async function shoot(spec, theme, size) {
   page.on("console", (m) => m.type() === "error" && errors.push(`console error: ${m.text()}`));
   page.on("requestfailed", (r) => errors.push(`request failed: ${r.url()} ${r.failure()?.errorText ?? ""}`));
   page.on("response", (r) => r.status() >= 400 && errors.push(`HTTP ${r.status()}: ${r.url()}`));
-  const query = ["mock=c2", `theme=${theme}`, `platform=${platform}`, spec.query].filter(Boolean).join("&");
+  const query = ["mock=c2", `theme=${theme}`, `platform=${platform}`, opts.starfield && "starfield=on", spec.query].filter(Boolean).join("&");
   let file = null;
   let full = null;
   let shotHeight = height;
@@ -388,7 +392,7 @@ async function pool(jobs, n) {
   return out;
 }
 
-console.log(`Shooting ${pages.length} page(s) × ${opts.themes.length} theme(s) × ${opts.sizes.length} size(s), ${layout} layout, into ${relative(root, opts.out) || "."}`);
+console.log(`Shooting ${pages.length} page(s) × ${opts.themes.length} theme(s) × ${opts.sizes.length} size(s), ${look}, into ${relative(root, opts.out) || "."}`);
 const jobs = [];
 for (const spec of pages) for (const theme of opts.themes) for (const size of opts.sizes) jobs.push(() => shoot(spec, theme, size));
 const shots = await pool(jobs, 4);
@@ -438,12 +442,12 @@ for (const size of opts.sizes) for (const theme of opts.themes) all.push({ theme
 const sheets = [];
 const add = (f) => f && sheets.push(f) && console.log(`  ${f}`);
 console.log("Contact sheets");
-add(await sheet("contact-sheet.png", `Wren · ${layout} layout · every page`, all, 0.32));
+add(await sheet("contact-sheet.png", `Wren · ${look} · every page`, all, 0.32));
 for (const theme of opts.themes) {
-  add(await sheet(`sheet-${theme}.png`, `Wren · ${layout} layout · ${theme}`, opts.sizes.map((size) => ({ theme, size })), 0.5));
+  add(await sheet(`sheet-${theme}.png`, `Wren · ${look} · ${theme}`, opts.sizes.map((size) => ({ theme, size })), 0.5));
 }
 for (const size of opts.sizes) {
-  add(await sheet(`sheet-${size.split("x")[0]}.png`, `Wren · ${layout} layout · ${sizeLabel(size)}`, opts.themes.map((theme) => ({ theme, size })), 0.5));
+  add(await sheet(`sheet-${size.split("x")[0]}.png`, `Wren · ${look} · ${sizeLabel(size)}`, opts.themes.map((theme) => ({ theme, size })), 0.5));
 }
 
 // ---------------------------------------------------------------- compare with an earlier run
@@ -531,6 +535,7 @@ writeFileSync(
   `${JSON.stringify(
     {
       layout: platform,
+      starfield: opts.starfield,
       clock: new Date(C2_NOW).toISOString(),
       timezone: "Europe/London",
       data: "?mock=c2 (src/lib/mockC2.ts, from docs/design/redesign/directions/shared/data.js)",

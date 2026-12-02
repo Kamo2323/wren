@@ -160,6 +160,7 @@ npm run shots                                         # build, then shoot every 
 npm run shots -- --pages home,stats                   # only some pages
 npm run shots -- --out docs\design\redesign\before    # choose the output folder
 npm run shots -- --windows                            # Windows layout, into .screens\windows\
+npm run shots -- --starfield                          # Starfield switched on, into .screens\mac-starfield\
 npm run shots -- --no-build --compare .screens\last   # shoot again and compare pixel by pixel
 ```
 
@@ -174,6 +175,9 @@ One command builds the app and photographs every main-window page of the real fr
 - **Mac layout by default.** A browser can't draw the macOS window buttons, so mock mode draws stand-in
   traffic lights at the top left of the sidebar (`src/styles/mock.css`). The real app never shows them.
   `--windows` shoots the Windows layout (Windows wording, no traffic lights).
+- **Starfield off by default**, as on a new install. `--starfield` shoots with Settings → Appearance →
+  Starfield switched on (`?starfield=on` in mock mode), into `.screens\mac-starfield\` (or
+  `.screens\windows-starfield\` with `--windows`), so it never mixes with the default shots.
 - **Pages** (ids for `--pages`): `home`, `meetings`, `meeting-notes`, `meeting-transcript`,
   `meeting-enhanced` (the open meeting "Weekly sync with Sarah" on each tab), `history`, `dictionary`,
   `stats`, `settings`, `setup` (first-run speech setup), and the shared-parts gallery: `gallery-home`,
@@ -189,7 +193,7 @@ One command builds the app and photographs every main-window page of the real fr
   - `contact-sheet.png`: every shot, labelled by page, theme and size
   - `sheet-dark.png`, `sheet-light.png`: one theme, both sizes
   - `sheet-1200.png`, `sheet-960.png`: one size, both themes
-  - `shots.json`: the list of shots, the layout, the clock and the commit
+  - `shots.json`: the list of shots, the layout, the starfield switch, the clock and the commit
 - **Other flags:** `--themes dark`, `--sizes 1200x800`, `--full` (also `<name>-full.png` at the page's
   full scroll height), `--scale 2` (device pixel ratio), `--compare <folder>` (writes `diff\<name>.png`
   for any shot that changed), `--no-build`, `--list`, `--help`.

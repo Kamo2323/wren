@@ -5,6 +5,7 @@
 // (mockC2.ts; what scripts/shots.mjs shoots). Other mock switches (screenshots only):
 // `?others=Willow,Glaido` (apps running), `?claude=nokey` (no Claude key saved), `?watcher=off`,
 // `?big=1` (six-figure totals), `?fail=1` (every read fails, for the error states), `?engine=failed|cpu|setup`,
+// `?starfield=on` (Settings → Appearance → Starfield switched on),
 // `?setup=needed|running|paused|failed|nospace|starting|done|unsupported` (first-run speech setup).
 
 import type {
@@ -88,6 +89,8 @@ const mock = {
       const t = mockParams.get("theme");
       return t === "light" ? t : t === "system" ? null : "dark";
     })(),
+    // Off, like a new install; `?starfield=on` turns it on (`npm run shots -- --starfield`).
+    starfield: mockParams.get("starfield") === "on",
     meetingName: mockParams.get("name") ?? (mockC2 ? C2_NAME : ""),
     claudeModel: "claude-opus-5-5",
     saveCallDiagnostics: false,

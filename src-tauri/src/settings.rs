@@ -107,6 +107,9 @@ pub struct Settings {
     /// (saved before it existed) keeps following the OS, so an existing user's look isn't changed.
     #[serde(default)]
     pub theme: Option<String>,
+    /// Settings → Appearance → Starfield: the small patch of stars behind the logo at the top of the
+    /// sidebar. Off on a new install, and off for a file saved before it existed.
+    pub starfield: bool,
     /// The user's name: on their own meeting lines (meetings spec §5.3) and the Home greeting.
     /// Empty on a fresh profile (meeting lines then say "Me"); a name the user saved is kept.
     pub meeting_name: String,
@@ -130,6 +133,7 @@ impl Default for Settings {
             watcher_enabled: None,
             willow_seed_imported: false,
             theme: Some("dark".into()),
+            starfield: false,
             meeting_name: String::new(),
             claude_model: "claude-opus-5-5".into(),
             save_call_diagnostics: false,
@@ -265,6 +269,34 @@ mod tests {
         s.theme = None;
         s.save(&path).unwrap();
         assert_eq!(Settings::load(&path).theme, None);
+    }
+
+    #[test]
+    fn the_starfield_is_off_on_a_new_install_and_an_upgrade_and_turning_it_on_is_kept() {
+        let dir = temp_dir("starfield");
+        let _cleanup = Cleanup(dir.clone());
+        // A new install has no settings file yet.
+        assert!(!Settings::load(&dir.join("settings.json")).starfield);
+
+        // An upgrade: a file saved before the setting existed (v0.1.15 and older) loads, keeps its
+        // other choices, and has the starfield off.
+        let path = dir.join("existing.json");
+        std::fs::write(&path, r#"{"version":1,"typingWpm":60,"theme":"light","sounds":true}"#).unwrap();
+        let old = Settings::load(&path);
+        assert!(!old.starfield);
+        assert_eq!((old.typing_wpm, old.theme.as_deref(), old.sounds), (60, Some("light"), true));
+        assert!(!dir.join("existing.json.bad").exists(), "an old file is not set aside as unreadable");
+
+        // Turned on, it survives a save and a restart, under the name the UI sends ("starfield").
+        let mut s = old;
+        s.starfield = true;
+        s.save(&path).unwrap();
+        assert!(std::fs::read_to_string(&path).unwrap().contains(r#""starfield": true"#));
+        assert!(Settings::load(&path).starfield);
+        // And off again.
+        s.starfield = false;
+        s.save(&path).unwrap();
+        assert!(!Settings::load(&path).starfield);
     }
 
     #[test]
