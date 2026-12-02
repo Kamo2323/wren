@@ -71,6 +71,6 @@ page's own files and stylesheet.
   week (the mock-up's figures), but its own words and speeds at 52 wpm give 4h 47m and 51m. Stats shows the stored
   values, as the real app shows Rust's. Today's 14m is computed and agrees with the mock-up's "about 14 minutes".
 - **Not done.** No load-in motion (ticket 13). Not run in the real Tauri app (not needed for this ticket).
-- **Learned.** Inside a size container the shared `.dotchart__plot` min-height of 150 px wins over a shorter
-  parent; the 960 rules set it to 0 so the 130 px plots hold. A Tabs tab panel id must match
+- **Learned.** The shared `.dotchart__plot` has a 150 px min-height, so a shorter plot (130 px in the 960 rules)
+  needs `min-height: 0` on it, as the gallery's short plot does. A Tabs tab panel id must match
   `${idPrefix}-panel-${id}` for its `aria-controls`.
