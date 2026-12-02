@@ -47,6 +47,7 @@
     ["A", "Main", "../a/home.html"],
     ["B", "Quiet", "../b/home.html"],
     ["C", "Dither", "../c/home.html"],
+    ["C2", "Purple", "../c2/home.html"],
     ["D", "Warm frame", "../d/home.html"],
   ];
 
@@ -57,6 +58,25 @@
   html.dataset.size = SIZES[size] ? size : "1200";
   if (params.get("theme")) html.dataset.theme = params.get("theme") === "light" ? "light" : "dark";
   if (params.get("noanim") === "1") html.dataset.noanim = "";
+
+  // Optional per-direction switches. A page opts in with
+  // <html data-review-switches="starfield,dither,tiles">. Each sets html[data-<key>] and fires
+  // window event "wren:review-change" (detail: { key, value }) when changed.
+  // URL parameters work too: ?starfield=off&dither=off&tiles=c
+  const SWITCHES = {
+    starfield: { label: "Starfield", values: [["on", "On"], ["off", "Off"]], def: "on" },
+    dither: { label: "Dither band", values: [["on", "On"], ["off", "Off"]], def: "on" },
+    tiles: { label: "Tiles", values: [["a", "A dots"], ["c", "C strips"]], def: "a" },
+  };
+  const switchKeys = (html.dataset.reviewSwitches || "")
+    .split(",")
+    .map((k) => k.trim())
+    .filter((k) => SWITCHES[k]);
+  for (const k of switchKeys) {
+    const allowed = SWITCHES[k].values.map((v) => v[0]);
+    const v = params.get(k) || store.get("switch-" + k);
+    html.dataset[k] = allowed.includes(v) ? v : SWITCHES[k].def;
+  }
   const fontParam = (k) => params.get(k) || store.get("font-" + k);
   const applyFont = (k, name) => {
     if (name && FONTS.includes(name)) html.style.setProperty("--font-" + k, `"${name}", system-ui, sans-serif`);
@@ -195,6 +215,15 @@
       fontSelect("display", "Font for headings and big numbers"),
       el("span", { class: "rb-label" }, "Body"),
       fontSelect("body", "Font for body text"),
+      ...switchKeys.flatMap((k) => [
+        el("span", { class: "rb-sep" }),
+        el("span", { class: "rb-label" }, SWITCHES[k].label),
+        toggleGroup(SWITCHES[k].values, html.dataset[k], (v) => {
+          html.dataset[k] = v;
+          store.set("switch-" + k, v);
+          window.dispatchEvent(new CustomEvent("wren:review-change", { detail: { key: k, value: v } }));
+        }),
+      ]),
       el("span", { class: "rb-sep" }),
       el(
         "button",

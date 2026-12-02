@@ -39,7 +39,28 @@ are in the vault items.
 9. **Docs.** SPEC §11 rewritten as the new design rules after the pick, with a short decision
    record for the Willow-to-dark change.
 
-## Next
+## Pick (2026-12-02)
 
-Home page mock-ups for directions A to D, built by parallel subagents (Opus 5.5, extra-high
-effort). Maximilian picks one, then the redesign is built into the app.
+Maximilian picked **direction C (Dither)** for its layout, spacing, font sizes and overall look,
+with these parts taken from direction A:
+
+- A's colour scheme: purple and black instead of C's green and black.
+- A's dot style for the "Words per day" card. That card keeps only "Words per day, Last 30 days"
+  top left and "23,820 words" top right, plus the dots. C's bottom row (Today, Daily average,
+  Best day) goes, and nothing else is added to the card.
+- A's starfield patch at the top left, which he can switch on and off.
+
+Settled in the second grilling round, built as **direction C2** (`directions/c2/`, C stays as is):
+
+1. **Words per day card.** A's round dots (grey stacks, today in the accent). Header and dots only:
+   no axis numbers, no date labels, no chips or notes. A hover label shows one day's words.
+2. **Stat tiles.** Switch to A's style: thin bar sparklines, and a row of round dots for the streak.
+   The review bar can flip the tiles back to C's square-cell strips to compare.
+3. **Colour.** Keep C's colour relationships and swap every green for purple: the lime accent
+   becomes A's lavender, the soft green secondary becomes a soft lavender, and the green-tinted
+   blacks and the green dither become purple-tinted. Only the small "Ready" dot stays green. The
+   logo goes back to Wren's purple tile with the white bird.
+4. **Dither band.** Kept, recoloured purple, same strength as C. Review bar switch to hide it.
+5. **Starfield.** A's patch at the top left, on by default. Review bar switch only for now. If he
+   wants the choice in the app, it becomes a real setting later.
+6. **Font.** Instrument Sans stays the default.

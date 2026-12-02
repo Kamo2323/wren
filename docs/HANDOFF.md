@@ -1,5 +1,24 @@
 # Wren — handoff and decision log
 
+## Redesign: C picked, C2 mock-up built (2026-12-02, later)
+
+- **The pick.** Maximilian picked direction C for its layout, spacing, font sizes and look. He wants three
+  things taken from A: the purple colour, the round-dot charts and the starfield. A second grilling round
+  settled the details, which are in DECISIONS.md under "Pick". C2 is in `docs/design/redesign/directions/c2/`.
+  C is unchanged.
+- **Review bar.** `shared/review-bar.js` has a C2 button and opt-in switches. A page opts in with
+  `data-review-switches`. The C2 page uses Starfield (on/off), Dither band (on/off) and Tiles (A dots or C strips).
+  URL parameters: `?starfield=off&dither=off&tiles=c`.
+- **Screenshots.** `directions/compare/c2-*.png`, plus the builder's own in `c2/shots/`.
+- **Choices the builder made.** The dot scale fits the card height. The streak uses two rows of 7 round dots,
+  because one row of 14 doesn't fit at 960. On the tallest days the hover label sits beside the dots.
+- **Open.**
+  - Tiles: A style or C style. He wants to decide this himself with the review bar switch.
+  - Whether the starfield becomes a real setting in the app.
+  - The font question is still open.
+- **Next step.** Maximilian reviews C2, possibly over more grilling rounds. Then build every main-window page in
+  C2 and run the council hill climb he asked for.
+
 ## Redesign: Home mock-ups A to D built, waiting for Maximilian's pick (2026-12-02)
 
 Branch `design/home-directions`. Maximilian isn't happy with Wren's UI. We ran a grill-with-docs

@@ -8,6 +8,10 @@ Shared words for Wren's design. One name per thing.
   charts, motion), shown first as a Home page mock-up. Directions are lettered A, B, C, D.
 - **Main design direction A**: the direction built from Maximilian's answers in the 2026-12-02
   grilling session. The other directions vary from it on purpose.
+- **Direction C2**: direction C (Dither) with A's purple, A's dot style and A's starfield. Picked
+  by Maximilian on 2026-12-02 as the base for the redesign.
+- **Starfield**: the small patch of stars behind the logo at the top left of the sidebar.
+- **Dither band**: the pixel-dithered gradient band across the top panel of the page.
 - **Theme**: Dark or Light. Dark is the default. "System" follows the OS.
 - **Theme switch**: the small Dark / Light control always on screen in the main window.
 - **Panel**: a rounded, bordered container on a page. Everything on a page sits in a panel.
