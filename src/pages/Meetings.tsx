@@ -18,6 +18,7 @@ import {
   type MeetingRow,
 } from "../lib/meetings";
 import { durationLabel } from "../lib/meetingText";
+import { otherPeople } from "../lib/people";
 import { Button } from "../components/Button";
 import { Chip } from "../components/Chip";
 import { EmptyState, LoadError } from "../components/Empty";
@@ -63,8 +64,9 @@ function StatusChip({ m, active }: { m: MeetingRow; active: ActiveMeeting | null
   return null;
 }
 
-function MeetingItem({ m, active, onOpen }: { m: MeetingRow; active: ActiveMeeting | null; onOpen: () => void }) {
+function MeetingItem({ m, me, active, onOpen }: { m: MeetingRow; me: string; active: ActiveMeeting | null; onOpen: () => void }) {
   const live = active?.id === m.id;
+  const people = otherPeople(m.participants, me);
   // Live: how long so far ("12 min"), never a clock-like "12:02" that could pass for a second start time.
   const length = live ? durationLabel(active.elapsedMs) : m.status !== "recording" && m.status !== "paused" ? durationLabel(m.durationMs) : "";
   return (
@@ -80,9 +82,9 @@ function MeetingItem({ m, active, onOpen }: { m: MeetingRow; active: ActiveMeeti
         </span>
         {m.preview && <span className="meeting-card__preview">{m.preview}</span>}
       </span>
-      {m.participants.length > 0 && (
+      {people.length > 0 && (
         <span className="row__trail">
-          <Avatars names={m.participants} />
+          <Avatars names={people} />
         </span>
       )}
     </button>
@@ -156,7 +158,7 @@ function NoMeetings() {
   );
 }
 
-function MeetingList({ onOpen }: { onOpen: (id: string) => void }) {
+function MeetingList({ userName, onOpen }: { userName: string; onOpen: (id: string) => void }) {
   const toast = useToast();
   const constants = useConstants();
   const [rows, setRows] = useState<MeetingRow[] | null>(null);
@@ -259,7 +261,7 @@ function MeetingList({ onOpen }: { onOpen: (id: string) => void }) {
               <h2 className="day__label">{g.label}</h2>
               <RowList>
                 {g.rows.map((m) => (
-                  <MeetingItem key={m.id} m={m} active={active} onOpen={() => onOpen(m.id)} />
+                  <MeetingItem key={m.id} m={m} me={userName} active={active} onOpen={() => onOpen(m.id)} />
                 ))}
               </RowList>
             </section>
@@ -270,7 +272,8 @@ function MeetingList({ onOpen }: { onOpen: (id: string) => void }) {
   );
 }
 
-export default function Meetings({ onOpenSettings }: { onOpenSettings: () => void }) {
+/** `userName` is the meeting name from Settings: the user's own face is left off the list's rows. */
+export default function Meetings({ userName = "", onOpenSettings }: { userName?: string; onOpenSettings: () => void }) {
   const [openId, setOpenId] = useState<string | null>(lastOpen);
   const open = useCallback((id: string | null) => {
     lastOpen = id;
@@ -279,5 +282,5 @@ export default function Meetings({ onOpenSettings }: { onOpenSettings: () => voi
   if (openId) {
     return <MeetingView key={openId} id={openId} onBack={() => open(null)} onOpenSettings={onOpenSettings} />;
   }
-  return <MeetingList onOpen={open} />;
+  return <MeetingList userName={userName} onOpen={open} />;
 }

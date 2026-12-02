@@ -9,7 +9,8 @@ import { historyRecent, mainReady, onHistoryChanged, statsGet, subscribe } from 
 import { meetingGet, meetingList, onMeetingEvent, onNoteEvent } from "../lib/meetings";
 import { durationLabel } from "../lib/meetingText";
 import { formatNumber, retentionLabel } from "../lib/format";
-import { chartDay, greeting, hourParts, longDate, meetingWhen, otherPeople, savedContext, savedCountParts, savedPerDay, todayLine } from "../lib/home";
+import { chartDay, greeting, hourParts, longDate, meetingWhen, savedContext, savedCountParts, savedPerDay, todayLine } from "../lib/home";
+import { otherPeople } from "../lib/people";
 import { useDayGroups, useNewIds, useTranscriptActions } from "../lib/useTranscriptActions";
 import { useConstants } from "../lib/useConstants";
 import { Panel, PanelBody, PanelTotal } from "../components/Panel";

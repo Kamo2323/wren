@@ -13,7 +13,7 @@ import { meetingPeople, speakerLook } from "../src/pages/meeting/speakers.ts";
 import { buildManifest, computeVersion, stampCargoVersion } from "./ci-release-meta.mjs";
 import { emailHtml, pdfDocument, plainText, buildDocx, exportFileName } from "../src/lib/notesExport.ts";
 import { C2_NAME, C2_NOW, c2Dictionary, c2Meetings, c2Stats, c2Transcriptions } from "../src/lib/mockC2.ts";
-import { chartDay, greeting, hourParts, longDate, meetingWhen, otherPeople, savedContext, savedCountParts, savedParts, savedPerDay, todayLine } from "../src/lib/home.ts";
+import { chartDay, greeting, hourParts, longDate, meetingWhen, savedContext, savedCountParts, savedParts, savedPerDay, todayLine } from "../src/lib/home.ts";
 import { engineLine, engineWords, navCountLabel } from "../src/lib/sidebar.ts";
 import { dotFill, dotLayout, sparkHeights } from "../src/lib/dots.ts";
 import { ditherField, ditherPixels } from "../src/lib/dither.ts";
@@ -22,6 +22,7 @@ import { daySummary, historyDays, rowsOnDay } from "../src/lib/history.ts";
 import { currentSection, engineSpecs } from "../src/lib/settingsPage.ts";
 import { LOAD_IN, LOAD_IN_BAND, LOAD_IN_COUNT, LOAD_IN_MAX_MS, bandLevel, countProgress, createLoadInGate } from "../src/lib/loadIn.ts";
 import { MAC_LIGHTS, skyStars } from "../src/lib/starfield.ts";
+import { initials, isMe, otherPeople } from "../src/lib/people.ts";
 import vm from "node:vm";
 import JSZip from "jszip";
 import { readFileSync, readdirSync, statSync } from "node:fs";
@@ -370,6 +371,43 @@ test("meetingPeople: everyone in the meeting, you last, nobody twice", () => {
   assert.deepEqual(people(["Sarah Lee", "Tom Ng"], "Maximilian"), ["Sarah Lee SL", "Tom Ng TN", "Maximilian (you) M"]);
   assert.deepEqual(people(["Maximilian", "Sarah Lee", "Sarah Lee"], "Maximilian"), ["Sarah Lee SL", "Maximilian (you) M"], "Teams can list you, and a name twice");
   assert.deepEqual(people([], "Me"), ["Me (you) M"]);
+});
+// Code review #1 and #3: one initials helper and one "is this me?" rule, so a face reads the same on every page.
+test("initials: every avatar draws the same letters, skipping punctuation", () => {
+  assert.equal(initials("(Guest) Ben"), "GB", "Teams' guest prefix isn't a letter");
+  assert.equal(initials("“Sam” Lee"), "SL", "a quote mark is skipped");
+  assert.equal(initials("\u{1F600} Ana Ruiz"), "AR", "an emoji word is skipped");
+  assert.equal(initials("Mary Jane Watson"), "MJ", "the first two words");
+  assert.equal(initials("  "), "?");
+});
+test("initials: no component or page keeps its own copy of the helper", () => {
+  const root = fileURLToPath(new URL("../src/", import.meta.url));
+  const copies = [];
+  const walk = (dir) => {
+    for (const name of readdirSync(dir)) {
+      const p = join(dir, name);
+      if (statSync(p).isDirectory()) walk(p);
+      else if (/\.(ts|tsx)$/.test(name) && /(function|const)\s+initials\b/.test(readFileSync(p, "utf8")))
+        copies.push(relative(root, p).replaceAll("\\", "/"));
+    }
+  };
+  walk(root);
+  assert.deepEqual(copies, ["lib/people.ts"]);
+});
+test("isMe: Teams' spelling of your name is you, whatever its case or surrounding spaces", () => {
+  assert.equal(isMe("maximilian haskell", "Maximilian Haskell"), true);
+  assert.equal(isMe(" Maximilian Haskell ", "maximilian haskell"), true);
+  assert.equal(isMe("Sarah Lee", "Maximilian Haskell"), false);
+  assert.equal(isMe("", ""), false, "no meeting name set: nobody is you");
+});
+test("otherPeople: everyone but you, each once, in Teams' order", () => {
+  assert.deepEqual(otherPeople(["Sarah Lee", "maximilian haskell", "Tom Ng"], "Maximilian Haskell"), ["Sarah Lee", "Tom Ng"]);
+  assert.deepEqual(otherPeople(["Sarah Lee", "Sarah Lee", "sarah lee "], "Me"), ["Sarah Lee"]);
+  assert.deepEqual(otherPeople(["Sarah Lee"], ""), ["Sarah Lee"]);
+});
+test("meetingPeople: the header leaves out Teams' spelling of you, then adds you once", () => {
+  const people = (p, me) => meetingPeople(p, me).map((x) => `${x.name}${x.me ? " (you)" : ""}`);
+  assert.deepEqual(people(["maximilian haskell", "Sarah Lee"], "Maximilian Haskell"), ["Sarah Lee", "Maximilian Haskell (you)"]);
 });
 
 test("developer setup scripts pin the same runtime as the in-app setup", () => {

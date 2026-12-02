@@ -393,7 +393,7 @@ function AppShell() {
                   onFinish={finishSetup}
                 />
               )}
-              {page === "meetings" && <Meetings onOpenSettings={openMeetingSettings} />}
+              {page === "meetings" && <Meetings userName={savedSettings?.meetingName ?? ""} onOpenSettings={openMeetingSettings} />}
               {page === "history" && <History />}
               {page === "dictionary" && <Dictionary />}
               {page === "stats" && <Stats typingWpm={typingWpm} />}

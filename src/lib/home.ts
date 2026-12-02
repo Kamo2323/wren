@@ -109,9 +109,3 @@ export function chartDay(isoDate: string, today: boolean): string {
 export function meetingWhen(iso: string, now: number): string {
   return `${dayLabel(iso, new Date(now))}, ${formatClock(iso)}`;
 }
-
-/** The people in a meeting other than the user (by their meeting name), for the faces on the row. */
-export function otherPeople(participants: string[], me: string): string[] {
-  const self = me.trim().toLowerCase();
-  return participants.filter((p) => !self || p.trim().toLowerCase() !== self);
-}

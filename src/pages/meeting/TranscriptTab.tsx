@@ -10,7 +10,8 @@ import { clockAt, displayName, groupRuns, type Run } from "../../lib/meetingText
 import { EmptyState } from "../../components/Empty";
 import { useToast } from "../../components/Toast";
 import { ArrowDown, AudioLines, Pause, Play } from "../../components/Icon";
-import { initials, speakerLook } from "./speakers";
+import { initials } from "../../lib/people";
+import { speakerLook } from "./speakers";
 
 const NOT_TRANSCRIBED = "[not transcribed]";
 /** "At the bottom" if within this many pixels. */

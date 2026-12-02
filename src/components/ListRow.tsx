@@ -2,6 +2,7 @@
 // hides next to a hovered or focused row. A row has a title line and a quiet meta line, each with an
 // optional item on the right; clickable rows are buttons with hover, focus, pressed and disabled states.
 import { Children, Fragment, type ReactNode } from "react";
+import { initials } from "../lib/people";
 
 /** A list of rows. Each child (a ListRow, a TranscriptCard, anything) becomes one list item. */
 export function RowList({ label, className = "", children }: { label?: string; className?: string; children: ReactNode }) {
@@ -92,15 +93,6 @@ export function ListRow({ title, titleAside, meta, metaAside, leading, trailing,
     </div>
   );
 }
-
-const initials = (name: string) =>
-  name
-    .split(/\s+/)
-    .filter(Boolean)
-    .map((p) => p[0])
-    .join("")
-    .slice(0, 2)
-    .toUpperCase();
 
 /** Overlapping initials for the people in a meeting (up to `max`). */
 export function Avatars({ names, max = 3 }: { names: string[]; max?: number }) {

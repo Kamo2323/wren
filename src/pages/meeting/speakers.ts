@@ -3,6 +3,7 @@
 // Pure helpers, unit-tested in scripts/unit-tests.mjs.
 // The ".ts" lets Node load this file straight from the unit tests (type stripping keeps paths as written).
 import { displayName, type Run } from "../../lib/meetingText.ts";
+import { initials, otherPeople } from "../../lib/people.ts";
 
 export type SpeakerKind = "me" | "them" | "unknown";
 
@@ -19,18 +20,6 @@ export interface SpeakerLook {
   editable: boolean;
 }
 
-/** The first letter of the first two words: "Sarah Lee" → "SL", "(Guest) Ben" → "GB"; "?" with no letters. */
-export function initials(name: string): string {
-  const out = name
-    .split(/\s+/)
-    .map((p) => p.match(/[\p{L}\p{N}]/u)?.[0])
-    .filter(Boolean)
-    .join("")
-    .slice(0, 2)
-    .toUpperCase();
-  return out || "?";
-}
-
 export function speakerLook(run: Pick<Run, "source" | "speaker" | "lines">, meName: string): SpeakerLook {
   const name = displayName(run.lines[0], meName);
   const me = run.source === "me";
@@ -40,8 +29,8 @@ export function speakerLook(run: Pick<Run, "source" | "speaker" | "lines">, meNa
   return { name, initials: initials(name), kind: me ? "me" : "them", unsure, editable: !me };
 }
 
-/** The header's people: everyone Teams named, then you; nobody twice (Teams can list you too). */
+/** The header's people: everyone Teams named, then you; nobody twice (Teams can list you too, in any case). */
 export function meetingPeople(participants: string[], meName: string): Array<{ name: string; initials: string; me: boolean }> {
-  const others = [...new Set(participants)].filter((n) => n !== meName);
+  const others = otherPeople(participants, meName);
   return [...others.map((name) => ({ name, initials: initials(name), me: false })), { name: meName, initials: initials(meName), me: true }];
 }
