@@ -3,7 +3,6 @@
 // `?meeting=recording` (a live meeting), `?big=1` (2,500-line transcript), `?claude=nokey|error`,
 // `?mock=empty` (no meetings), `?mock=c2` (the C2 mock-up's four meetings, mockC2.ts).
 import { historyRecent, inTauri, notifyDataChanged } from "./api";
-import { c2Meetings } from "./mockC2";
 import type { ClaudeSpend } from "./meetingText";
 import type {
   ActiveMeeting,
@@ -49,6 +48,8 @@ export const onConfirmQuit = (h: () => void) => on<unknown>(CONFIRM_QUIT_EVENT, 
 // ---------------------------------------------------------------- mock
 
 const params = typeof location !== "undefined" ? new URLSearchParams(location.search) : new URLSearchParams();
+// The C2 mock-up's meetings: a chunk of its own, fetched only in the browser with ?mock=c2 (code review #11).
+const sampleC2 = !inTauri && params.get("mock") === "c2" ? await import("./mockC2") : null;
 const mockListeners = new Map<string, Set<(p: unknown) => void>>();
 const emit = (event: string, payload: unknown) => mockListeners.get(event)?.forEach((h) => h(payload));
 const later = <T,>(value: T, ms = 40) => new Promise<T>((r) => setTimeout(() => r(value), ms));
@@ -170,8 +171,8 @@ const mockStore: { meetings: MockMeeting[]; active: ActiveMeeting | null; key: b
   meetings:
     params.get("mock") === "empty"
       ? []
-      : params.get("mock") === "c2"
-        ? c2Meetings(Date.now()).map((d) => ({ row: d.meeting, segments: d.segments, notes: d.notes }))
+      : sampleC2
+        ? sampleC2.c2Meetings(Date.now()).map((d) => ({ row: d.meeting, segments: d.segments, notes: d.notes }))
         : [
             mockMeeting("m1", "Weekly sync with Sarah", 2 * 3_600_000, 32 * 60_000, big ? 2500 : 8, true),
             mockMeeting("m2", "Supplier call", 26 * 3_600_000, 48 * 60_000, 8, false),

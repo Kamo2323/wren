@@ -16,11 +16,14 @@ import "./styles/pages/stats.css";
 import "./styles/pages/settings.css";
 import "./styles/pages/setup.css";
 import "./styles/pages/meetings.css";
-import "./styles/mock.css";
 import App from "./App";
 import { inTauri, onMainShown } from "./lib/api";
 import { galleryPage } from "./lib/gallery";
 import { armLoadIn, markWindowShown } from "./lib/loadIn";
+
+// Browser mock mode's stand-ins (the Mac traffic lights in screenshots): never loaded inside Tauri (code
+// review #11), and in before the first render, so a screenshot never catches the page without them.
+if (!inTauri) await import("./styles/mock.css");
 
 // The shared-parts gallery: browser mock mode only (`?gallery`), loaded on demand, never inside Tauri.
 const gallery = galleryPage(inTauri, location.search);

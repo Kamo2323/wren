@@ -23,8 +23,6 @@ import type {
   UpdateStatus,
   WatcherStatus,
 } from "./types";
-import { emptyStats, mockDictionary, mockStats, mockTranscriptions } from "./mock";
-import { C2_NAME, c2Dictionary, c2Stats, c2Transcriptions } from "./mockC2";
 import { replaceWord, wordCount } from "./text";
 import { browserCopy, copyTextWith } from "./copy";
 import { markLoadInReady, markWindowShown } from "./loadIn";
@@ -38,6 +36,11 @@ export const inTauri: boolean =
 const mockParams = typeof location !== "undefined" ? new URLSearchParams(location.search) : new URLSearchParams();
 const mockEmpty = mockParams.get("mock") === "empty";
 const mockC2 = mockParams.get("mock") === "c2";
+
+// The browser mock's sample data (mock.ts; mockC2.ts for ?mock=c2) are chunks of their own, fetched only
+// outside Tauri, so the real app never downloads or parses them (code review #11).
+const sample = inTauri ? null : await import("./mock");
+const sampleC2 = inTauri || !mockC2 ? null : await import("./mockC2");
 
 async function call<T>(cmd: string, args?: Record<string, unknown>): Promise<T> {
   const { invoke } = await import("@tauri-apps/api/core");
@@ -64,8 +67,8 @@ export function changesData<T>(p: Promise<T>): Promise<T> {
 // Every mock read hands out copies, like the real IPC does, so the pages can't share objects with the store.
 
 const mock = {
-  history: mockEmpty ? [] : mockC2 ? c2Transcriptions(Date.now()) : mockTranscriptions(),
-  dictionary: mockEmpty ? [] : mockC2 ? c2Dictionary(Date.now()) : mockDictionary(),
+  history: !sample || mockEmpty ? [] : sampleC2 ? sampleC2.c2Transcriptions(Date.now()) : sample.mockTranscriptions(),
+  dictionary: !sample || mockEmpty ? [] : sampleC2 ? sampleC2.c2Dictionary(Date.now()) : sample.mockDictionary(),
   nextId: 100,
   settings: {
     version: 1,
@@ -93,7 +96,7 @@ const mock = {
     })(),
     // Off, like a new install; `?starfield=on` turns it on (`npm run shots -- --starfield`).
     starfield: mockParams.get("starfield") === "on",
-    meetingName: mockParams.get("name") ?? (mockC2 ? C2_NAME : ""),
+    meetingName: mockParams.get("name") ?? sampleC2?.C2_NAME ?? "",
     claudeModel: "claude-opus-5-5",
     saveCallDiagnostics: false,
   } as Settings,
@@ -252,7 +255,13 @@ export const historyDeleteAll = (): Promise<number> => {
 export const statsGet = (): Promise<Stats> =>
   inTauri
     ? call("stats_get")
-    : read(mockEmpty ? emptyStats() : mockC2 ? c2Stats(Date.now()) : mockStats(new Date(), mockParams.get("big") === "1"));
+    : read(
+        mockEmpty
+          ? sample!.emptyStats()
+          : sampleC2
+            ? sampleC2.c2Stats(Date.now())
+            : sample!.mockStats(new Date(), mockParams.get("big") === "1"),
+      );
 
 /** Replace `from` with `to` in a transcription and teach the dictionary (Task 4 `fix_word`). */
 export const historyFixWord = (id: string, from: string, to: string): Promise<FixWordResult> => {
