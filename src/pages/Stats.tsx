@@ -1,64 +1,96 @@
-// Stats in C2 (ticket 10), built from Home's shared parts: the page header, the totals (all time, this week,
-// today) as A-style stat tiles, the Words per day dot chart (last 7 or 30 days), then the time-of-day and
-// speaking-speed dot charts side by side. Every chart is the shared DotChart or Sparkline / DotRow: no axes,
-// a label on hover or keyboard focus. The pure parts are in src/lib/statsView.ts.
-import { useCallback, useEffect, useState } from "react";
+// Stats in C2 (ticket 10), built from Home's shared parts: the page header, the totals (all time as the lead, then
+// this week, today and the day streak small beside it, like Home's stats row D), the Words per day dot chart (last 7
+// or 30 days), then the time-of-day and speaking-speed dot charts side by side. Every chart is the shared DotChart or
+// Sparkline / DotRow: Home's dots, a few quiet labels under them, and a label with the value on hover or keyboard
+// focus. The pure parts are in src/lib/statsView.ts.
+import { useCallback, useEffect, useState, type ReactNode } from "react";
 import type { Stats as StatsData } from "../lib/types";
 import { onHistoryChanged, statsGet, subscribe } from "../lib/api";
 import { chartDay, formatNumber, formatSavedShort, hourLabel, plural } from "../lib/format";
-import { hourShare, hourSpan, speedTrend, todaySavedMs, weekDays } from "../lib/statsView";
+import { dayTicks, HOUR_TICKS, hourShare, hourSpan, speedReference, speedTrend, todaySavedMs, weekDays } from "../lib/statsView";
 import { useConstants } from "../lib/useConstants";
 import { LoadError } from "../components/Empty";
 import { PageHeader } from "../components/PageHeader";
 import { Panel, PanelBody, PanelTotal } from "../components/Panel";
-import { StatTile, StatTiles } from "../components/StatsRow";
 import { DotChart } from "../components/DotChart";
 import { DotRow, Sparkline } from "../components/Sparkline";
 import { Tabs } from "../components/Tabs";
 
 type Range = "7" | "30";
 
-const words = (n: number) => [{ value: formatNumber(n), unit: n === 1 ? "word" : "words" }];
+const wordsUnit = (n: number) => (n === 1 ? "word" : "words");
+
+/** One small total: its label, its number with an optional sparkline beside it, and a line under them. */
+function Total({ label, value, unit, viz, context }: { label: ReactNode; value: number; unit: string; viz?: ReactNode; context: ReactNode }) {
+  return (
+    <div className="stats-total">
+      <span className="stats-total__label">{label}</span>
+      <span className="stats-total__row">
+        <span className="stats-total__value num">
+          {formatNumber(value)} <span className="stats-total__unit">{unit}</span>
+        </span>
+        {viz}
+      </span>
+      <span className="stats-total__ctx">{context}</span>
+    </div>
+  );
+}
 
 function Totals({ s, typingWpm }: { s: StatsData; typingWpm: number }) {
   const week = weekDays(s.daily);
-  const savedToday = todaySavedMs(s.daily, typingWpm);
-  // The streak as round dots, a week to a line: 9 days lights 9 of 14. Three lines at most (all lit from
-  // 21 days), so the dots stay inside the tile's 24 px.
+  // The streak as round dots, a week to a line: 9 days lights 9 of 14. Three lines at most (all lit from 21 days).
   const streakDots = Math.min(21, Math.max(7, Math.ceil(s.streakDays / 7) * 7));
-  const streak = `${formatNumber(s.streakDays)}-day streak`;
 
   return (
-    <Panel label="Totals" className="stats-totals">
-      <StatTiles label="Words dictated">
-        <StatTile
-          label="All time"
-          value={words(s.wordsAll)}
-          context={
-            s.dictationsAll > 0
-              ? `${plural(s.dictationsAll, "dictation", "dictations")} · ${formatSavedShort(s.timeSavedMsAll)} saved`
-              : "Starts with your first dictation"
-          }
-        />
-        <StatTile
-          label="This week"
-          value={words(s.wordsWeek)}
-          viz={<Sparkline values={week.values} hi={week.today} className="stats-week" label="Words per day this week, Monday to Sunday" />}
-          context={s.wordsWeek > 0 ? `Since Monday · ${formatSavedShort(s.timeSavedMsWeek)} saved` : "Since Monday"}
-        />
-        <StatTile
-          label="Today"
-          value={words(s.wordsToday)}
-          viz={<DotRow total={streakDots} on={s.streakDays} label={`Day streak: ${s.streakDays} ${s.streakDays === 1 ? "day" : "days"}`} />}
-          context={
-            s.wordsToday > 0
-              ? `${formatSavedShort(savedToday)} saved · ${streak}`
-              : s.streakDays > 0
-                ? `${streak}, keep it going`
-                : "Start a streak today"
-          }
-        />
-      </StatTiles>
+    <Panel label="Totals">
+      <div className="stats-totals" role="group" aria-label="Words dictated">
+        <div className={`stats-lead ${s.wordsAll >= 1_000_000 ? "is-long" : ""}`}>
+          <span className="stats-lead__value num">
+            {formatNumber(s.wordsAll)} <span className="stats-lead__unit">{wordsUnit(s.wordsAll)}</span>
+          </span>
+          <span className="stats-lead__text">
+            <span className="stats-total__label">All time</span>
+            {s.dictationsAll > 0 ? (
+              <>
+                <span className="stats-total__ctx">{plural(s.dictationsAll, "dictation", "dictations")}</span>
+                <span className="stats-total__ctx">{formatSavedShort(s.timeSavedMsAll)} saved</span>
+              </>
+            ) : (
+              <span className="stats-total__ctx">Starts with your first dictation</span>
+            )}
+          </span>
+        </div>
+        <div className="stats-minor">
+          <Total
+            label={
+              <>
+                This week <span className="stats-total__since">since Monday</span>
+              </>
+            }
+            value={s.wordsWeek}
+            unit={wordsUnit(s.wordsWeek)}
+            viz={<Sparkline values={week.values} hi={week.today} className="stats-week" label="Words per day this week, Monday to Sunday" />}
+            context={s.wordsWeek > 0 ? `${formatSavedShort(s.timeSavedMsWeek)} saved` : "Nothing yet"}
+          />
+          <Total
+            label="Today"
+            value={s.wordsToday}
+            unit={wordsUnit(s.wordsToday)}
+            context={s.wordsToday > 0 ? `${formatSavedShort(todaySavedMs(s.daily, typingWpm))} saved` : "Nothing yet"}
+          />
+          <Total
+            label="Day streak"
+            value={s.streakDays}
+            unit={s.streakDays === 1 ? "day" : "days"}
+            context={
+              <>
+                <DotRow total={streakDots} on={s.streakDays} label={`Day streak: ${s.streakDays} ${s.streakDays === 1 ? "day" : "days"}`} />
+                {s.wordsToday === 0 && (s.streakDays > 0 ? "Keep it going" : "Start one today")}
+              </>
+            }
+          />
+        </div>
+      </div>
     </Panel>
   );
 }
@@ -75,7 +107,7 @@ function DailyChart({ s, range, onRange }: { s: StatsData; range: Range; onRange
   return (
     <Panel
       title="Words per day"
-      note={`Last ${range} days`}
+      note={`Last ${range} days${active > 0 ? ` · dictated on ${active}` : ""}`}
       className="stats-chart stats-chart--daily"
       aside={
         <div className="stats-head-aside">
@@ -104,18 +136,24 @@ function DailyChart({ s, range, onRange }: { s: StatsData; range: Range; onRange
                 : `Words per day, last ${range} days: none yet.`
             }
             emptyText="Your words per day show here after your first dictation."
-            reference={avg > 0 ? { value: avg, label: "Average" } : null}
+            reference={avg > 0 ? { value: avg, label: `Average ${formatNumber(avg)}` } : null}
+            homeDots
+            ticks={dayTicks(days)}
             className="stats-dots--daily"
           />
         </div>
-        {avg > 0 && (
-          <p className="stats-chart__foot">
-            <span className="num">{formatNumber(avg)}</span> words a day on average. You dictated on{" "}
-            <span className="num">{active}</span> of the last {days.length} days.
-          </p>
-        )}
       </PanelBody>
     </Panel>
+  );
+}
+
+/** "Last 30 days" in the two narrower panels; "30 days" to the eye in a small window, where the heads are full. */
+function LastDays({ range }: { range: Range }) {
+  return (
+    <>
+      <span className="stats-last">Last </span>
+      {range} days
+    </>
   );
 }
 
@@ -126,7 +164,7 @@ function HourChart({ s }: { s: StatsData }) {
   return (
     <Panel
       title="Time of day"
-      note="Last 30 days"
+      note={<LastDays range="30" />}
       className="stats-chart stats-chart--hour"
       aside={busiest != null ? <PanelTotal value={hourLabel(busiest)} unit="busiest" /> : undefined}
     >
@@ -137,6 +175,8 @@ function HourChart({ s }: { s: StatsData }) {
             highlight={busiest}
             label={hourSpan}
             step="hour"
+            homeDots
+            ticks={HOUR_TICKS}
             ariaLabel={busiest != null ? `Words by hour of day, last 30 days. Busiest from ${hourSpan(busiest)}, ${share}% of your words.` : "Words by hour of day: none yet."}
             emptyText="Your busiest hour shows here."
             className="stats-dots--hour"
@@ -154,7 +194,8 @@ function HourChart({ s }: { s: StatsData }) {
 
 function SpeedChart({ s, range, typingWpm }: { s: StatsData; range: Range; typingWpm: number }) {
   const days = s.daily.slice(-Number(range));
-  const { wpm, dots, floor } = speedTrend(days);
+  const trend = speedTrend(days);
+  const { wpm, dots } = trend;
   const last = days.length - 1;
   const spoken = wpm.filter((v): v is number => v != null).map(Math.round);
   const avg = s.wpmAll != null ? Math.round(s.wpmAll) : null;
@@ -163,17 +204,19 @@ function SpeedChart({ s, range, typingWpm }: { s: StatsData; range: Range; typin
     factor == null
       ? null
       : factor > 1.05
-        ? `On average ${factor.toFixed(1)}× your typing speed of ${typingWpm} wpm.`
+        ? `${factor.toFixed(1)}× your typing speed of ${typingWpm}`
         : factor < 0.95
-          ? `On average slower than your typing speed of ${typingWpm} wpm.`
-          : `On average about your typing speed of ${typingWpm} wpm.`;
+          ? `slower than your typing speed of ${typingWpm}`
+          : `about your typing speed of ${typingWpm}`;
+  const low = Math.min(...spoken);
+  const high = Math.max(...spoken);
 
   return (
     <Panel
       title="Speaking speed"
-      note={`Last ${range} days`}
+      note={<LastDays range={range} />}
       className="stats-chart stats-chart--speed"
-      aside={avg != null ? <PanelTotal value={avg} unit="wpm" /> : undefined}
+      aside={avg != null ? <PanelTotal value={avg} unit="wpm all time" /> : undefined}
     >
       <PanelBody className="stats-chart__body">
         <div className="stats-plot">
@@ -184,17 +227,21 @@ function SpeedChart({ s, range, typingWpm }: { s: StatsData; range: Range; typin
             valueText={(i) => (wpm[i] != null ? `${Math.round(wpm[i]!)} wpm` : "Nothing spoken")}
             ariaLabel={
               spoken.length
-                ? `Speaking speed per day, last ${range} days, from ${Math.min(...spoken)} to ${Math.max(...spoken)} words a minute. Your typing speed is ${typingWpm}.`
+                ? `Speaking speed per day, last ${range} days, from ${low} to ${high} words a minute. Your typing speed is ${typingWpm}.`
                 : "Speaking speed per day: none yet."
             }
             emptyText="Your speaking speed shows here."
-            // The dots count from a floor (speedTrend), so typing speed goes on the same scale. It's drawn only
-            // when it falls inside the chart; the line under the chart always says how the two compare.
-            reference={spoken.length ? { value: typingWpm - floor, label: `Typing ${typingWpm}` } : null}
+            reference={speedReference(trend, typingWpm, s.wpmAll)}
+            homeDots
+            ticks={dayTicks(days)}
             className="stats-dots--speed"
           />
         </div>
-        {compare && spoken.length > 0 && <p className="stats-chart__foot">{compare}</p>}
+        {spoken.length > 0 && (
+          <p className="stats-chart__foot">
+            {low === high ? `${low} wpm` : `From ${low} to ${high} wpm`}.{compare && ` All time, ${compare}.`}
+          </p>
+        )}
       </PanelBody>
     </Panel>
   );

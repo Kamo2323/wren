@@ -443,6 +443,29 @@ await page.getByRole("tab", { name: "7 days" }).click();
 check("Stats 7 days toggle narrows Words per day to 7 dot stacks", (await page.locator(".stats-dots--daily .dotchart__col").count()) === 7);
 await page.getByRole("tab", { name: "30 days" }).click();
 check("Stats 30 days toggle restores 30 dot stacks", (await page.locator(".stats-dots--daily .dotchart__col").count()) === 30);
+{
+  const size = page.viewportSize();
+  for (const [width, height] of [[1200, 800], [960, 640]]) {
+    await page.setViewportSize({ width, height });
+    await wait(300);
+    const at = await page.evaluate(() => {
+      const box = (el) => el.getBoundingClientRect();
+      const all = (sel) => [...document.querySelectorAll(sel)];
+      const plots = all(".stats-lower .dotchart__dots").map((d) => {
+        const dots = [...d.querySelectorAll(".dotchart__dot")].map(box);
+        return `${Math.min(...dots.map((r) => r.top)).toFixed(1)} to ${Math.max(...dots.map((r) => r.bottom)).toFixed(1)}`;
+      });
+      const week = box(all(".stats-week")[0]);
+      const bars = all(".stats-week i").map(box).filter((r) => r.left >= week.left - 0.5 && r.right <= week.right + 0.5).length;
+      const inner = box(all(".stats-totals")[0]).right - 20;
+      const past = all(".stats-total").filter((t) => box(t).right > inner + 0.5).length;
+      return { plots, bars, past, caption: Math.max(...all(".stats-chart__foot").map((f) => box(f).bottom)) };
+    });
+    check(`Stats ${width}: the lower charts' dot rows are level, all 7 days of the week show and the totals fit`, at.plots[0] === at.plots[1] && at.bars === 7 && at.past === 0, JSON.stringify(at));
+    if (width === 1200) check("Stats 1200x800: the lower charts' captions are inside the window", at.caption <= height, `${at.caption}`);
+  }
+  await page.setViewportSize(size);
+}
 
 check("no page errors or console errors", errors.length === 0, errors.join("; "));
 

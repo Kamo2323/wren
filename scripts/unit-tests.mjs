@@ -2,7 +2,7 @@
 // directly:  node scripts/unit-tests.mjs   (exit code 1 on any failure)
 import assert from "node:assert/strict";
 import { dayWpm } from "../src/lib/chart.ts";
-import { hourShare, hourSpan, speedTrend, todaySavedMs, weekDays } from "../src/lib/statsView.ts";
+import { dayTicks, hourShare, hourSpan, HOUR_TICKS, speedReference, speedTrend, todaySavedMs, weekDays } from "../src/lib/statsView.ts";
 import { replaceWord, wordCount, markMatches } from "../src/lib/text.ts";
 import { copyTextWith } from "../src/lib/copy.ts";
 import { appName, chartDay, computeTimeSavedMs, dayLabel, formatBytes, formatClock, formatSavedShort, hourLabel, whenLabel } from "../src/lib/format.ts";
@@ -606,6 +606,31 @@ test("Stats: the busiest hour is 3 pm with the mock-up's 13 % share; none before
   assert.equal(hourShare(s.hourly, s.busiestHour), 13);
   assert.equal(hourShare(s.hourly, null), 0);
   assert.equal(hourShare(Array(24).fill(0), 15), 0);
+});
+test("Stats: labels under the dots: first, middle and today over 30 days, every weekday over 7, three hours of the day", () => {
+  const daily = c2Stats(C2_NOW).daily;
+  assert.deepEqual(dayTicks(daily), [
+    { index: 0, text: "3 Nov" },
+    { index: 14, text: "17 Nov" },
+    { index: 29, text: "Today" },
+  ]);
+  assert.deepEqual(dayTicks(daily.slice(-7)).map((t) => t.text), ["Thu", "Fri", "Sat", "Sun", "Mon", "Tue", "Today"]);
+  assert.deepEqual(dayTicks(daily.slice(-1)), [{ index: 0, text: "Today" }]);
+  assert.deepEqual(dayTicks([]), []);
+  assert.deepEqual(HOUR_TICKS, [
+    { index: 6, text: "6 am" },
+    { index: 12, text: "12 pm" },
+    { index: 18, text: "6 pm" },
+  ]);
+});
+test("Stats: the speed chart's line is the typing speed when it's inside the chart, else the all-time average, else none", () => {
+  const day = (wpm) => ({ date: "2026-12-02", words: wpm, speakingMs: 60_000 });
+  const trend = speedTrend([day(120), day(150)]); // floor 105, best 150
+  assert.deepEqual(speedReference(trend, 52, 141), { value: 36, label: "All time 141" });
+  assert.deepEqual(speedReference(trend, 130, 141), { value: 25, label: "Typing 130" });
+  assert.equal(speedReference(trend, 52, 170), null);
+  assert.equal(speedReference(trend, 52, null), null);
+  assert.equal(speedReference(speedTrend([]), 52, 141), null);
 });
 test("Stats: chart labels read like the mock-up's (\"Mon 23 Nov\", \"Today, 2 Dec\", \"3 pm to 4 pm\")", () => {
   assert.equal(chartDay("2026-11-23", false), "Mon 23 Nov");
