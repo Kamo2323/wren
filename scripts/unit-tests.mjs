@@ -13,13 +13,14 @@ import { meetingPeople, speakerLook } from "../src/pages/meeting/speakers.ts";
 import { buildManifest, computeVersion, stampCargoVersion } from "./ci-release-meta.mjs";
 import { emailHtml, pdfDocument, plainText, buildDocx, exportFileName } from "../src/lib/notesExport.ts";
 import { C2_NAME, C2_NOW, c2Dictionary, c2Meetings, c2Stats, c2Transcriptions } from "../src/lib/mockC2.ts";
-import { chartDay, greeting, hourParts, longDate, meetingWhen, otherPeople, savedContext, savedParts, savedPerDay, todayLine } from "../src/lib/home.ts";
+import { chartDay, greeting, hourParts, longDate, meetingWhen, otherPeople, savedContext, savedCountParts, savedParts, savedPerDay, todayLine } from "../src/lib/home.ts";
 import { engineLine, engineWords, navCountLabel } from "../src/lib/sidebar.ts";
 import { dotFill, dotLayout, sparkHeights } from "../src/lib/dots.ts";
 import { ditherField, ditherPixels } from "../src/lib/dither.ts";
 import { GALLERY_SECTIONS, galleryPage } from "../src/lib/gallery.ts";
 import { daySummary, historyDays, rowsOnDay } from "../src/lib/history.ts";
 import { currentSection, engineSpecs } from "../src/lib/settingsPage.ts";
+import { LOAD_IN, LOAD_IN_BAND, LOAD_IN_COUNT, LOAD_IN_MAX_MS, bandLevel, countProgress, createLoadInGate } from "../src/lib/loadIn.ts";
 import vm from "node:vm";
 import JSZip from "jszip";
 import { readFileSync, readdirSync, statSync } from "node:fs";
@@ -1089,6 +1090,101 @@ test("Settings index: a section picked in the index stays current, even near the
   const bottom = SECTION_TOPS.map((s) => ({ ...s, top: s.top - 1000 }));
   assert.equal(currentSection(bottom, { line: 96, atEnd: true, picked: "dictation" }), "dictation");
   assert.equal(currentSection(SECTION_TOPS, { line: 96, atEnd: false, picked: "nonsense" }), "appearance");
+});
+
+// ---------- load-in (ticket 13) ----------
+test("Load-in: plays once the page is ready and the window is shown, in either order", () => {
+  let plays = 0;
+  const a = createLoadInGate(() => plays++);
+  a.ready();
+  assert.equal(plays, 0, "ready alone must wait for the window");
+  a.shown();
+  assert.equal(plays, 1);
+  const b = createLoadInGate(() => plays++);
+  b.shown();
+  assert.equal(plays, 1, "a shown window must wait for its page");
+  b.ready();
+  assert.equal(plays, 2);
+});
+test("Load-in: opening the window again (or the page painting again) doesn't replay it", () => {
+  let plays = 0;
+  const gate = createLoadInGate(() => plays++);
+  gate.ready();
+  gate.shown();
+  gate.shown(); // closed (hidden) and opened again from the tray
+  gate.ready();
+  gate.shown();
+  assert.equal(plays, 1);
+});
+// Literals from the locked mock-up's playLoadIn() and statsIn() (docs/design/redesign/directions/c2/home.js).
+test("Load-in: Home's steps start when the mock-up's do", () => {
+  assert.deepEqual(LOAD_IN.brand(), { delay: 0, duration: 360 });
+  assert.deepEqual([0, 1, 2].map((i) => LOAD_IN.nav(i).delay), [50, 84, 118]);
+  assert.deepEqual(LOAD_IN.foot(), { delay: 280, duration: 360 });
+  assert.deepEqual(LOAD_IN.head(), { delay: 0, duration: 360 });
+  // hero, Words per day, Recent meetings, Recent dictations
+  assert.deepEqual([0, 1, 2, 3].map((i) => LOAD_IN.block(i)), [30, 130, 190, 250].map((delay) => ({ delay, duration: 480 })));
+  // stats row D: the lead, then speed, streak and busiest hour, from 150 ms
+  assert.deepEqual([0, 1, 2, 3].map((i) => LOAD_IN.stat(30, i).delay), [150, 200, 250, 300]);
+  assert.equal(LOAD_IN.spark(30, 0).delay, 330); // base + 180
+  assert.equal(LOAD_IN.row(190, 0).delay, 290); // first meeting
+  assert.equal(LOAD_IN.row(250, 0).delay, 350); // first dictation
+  // dots: 230 + column × 9 + (row / rows) × 240, 150 ms each
+  assert.deepEqual(LOAD_IN.dot(130, 0, 30, 0, 10), { delay: 230, duration: 150 });
+  assert.deepEqual(LOAD_IN.dot(130, 10, 30, 5, 10), { delay: 230 + 90 + 120, duration: 150 });
+});
+test("Load-in: on any page, however long, every step has ended within 1 s", () => {
+  const ends = [];
+  const add = (s) => ends.push(s.delay + s.duration);
+  add(LOAD_IN.brand());
+  add(LOAD_IN.sky());
+  add(LOAD_IN.foot());
+  add(LOAD_IN.head());
+  for (let i = 0; i < 40; i++) {
+    add(LOAD_IN.nav(i));
+    const block = LOAD_IN.block(i);
+    add(block);
+    for (let j = 0; j < 200; j += 7) {
+      add(LOAD_IN.row(block.delay, j));
+      add(LOAD_IN.stat(block.delay, j));
+      add(LOAD_IN.spark(block.delay, j));
+    }
+    for (const cols of [7, 24, 30, 90]) for (let c = 0; c < cols; c++) add(LOAD_IN.dot(block.delay, c, cols, 11, 12));
+  }
+  add({ delay: LOAD_IN_COUNT.delay, duration: LOAD_IN_COUNT.duration });
+  add({ delay: LOAD_IN_BAND.delay, duration: LOAD_IN_BAND.duration });
+  assert.ok(ends.every((e) => e > 0 && e < 1000), `latest end ${Math.max(...ends)} ms`);
+  assert.ok(ends.every((e) => e <= LOAD_IN_MAX_MS), `latest end ${Math.max(...ends)} ms`);
+});
+test("Load-in: numbers count up from 0 between 170 and 790 ms, easing out; outside a load-in they show in full", () => {
+  assert.equal(countProgress(0), 0);
+  assert.equal(countProgress(170), 0);
+  assert.equal(countProgress(480), 0.875); // halfway: 1 - 0.5³
+  assert.equal(countProgress(790), 1);
+  assert.equal(countProgress(5000), 1);
+  assert.equal(countProgress(Infinity), 1); // no load-in playing (done, never armed, reduced motion)
+  assert.equal(bandLevel(60), 0);
+  assert.equal(bandLevel(420), 0.875);
+  assert.equal(bandLevel(780), 1);
+  assert.equal(bandLevel(Infinity), 1);
+});
+test("Load-in: Time saved counts up in minutes and keeps its final shape (9h 42m counts through 4h 51m and 0h 5m)", () => {
+  const c = savedCountParts((9 * 60 + 42) * 60_000);
+  assert.equal(c.to, 582);
+  assert.deepEqual(c.parts.map((p) => p.unit), ["h", "m"]);
+  assert.deepEqual(c.parts.map((p) => p.format(582)), ["9", "42"]);
+  assert.deepEqual(c.parts.map((p) => p.format(291)), ["4", "51"]);
+  assert.deepEqual(c.parts.map((p) => p.format(5)), ["0", "5"]);
+  assert.deepEqual(c.parts.map((p) => p.format(0)), ["0", "0"]);
+});
+test("Load-in: at the end of its count, Time saved reads exactly as it does without the load-in", () => {
+  const H = 3_600_000;
+  for (const ms of [0, 1500, 42_000, 59 * 60_000, H, 2 * H, 9.7 * H, 23 * H + 59 * 60_000, 1234 * H + 60_000, 4321 * H]) {
+    const c = savedCountParts(ms);
+    const shown = savedParts(ms);
+    assert.deepEqual(c.parts.map((p) => p.format(c.to)), shown.map((p) => p.value), `values for ${ms} ms`);
+    assert.deepEqual(c.parts.map((p) => p.unit), shown.map((p) => p.unit), `units for ${ms} ms`);
+  }
 });
 
 console.log(failed ? `${failed} test(s) failed` : "all unit tests passed");

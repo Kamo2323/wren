@@ -3,11 +3,6 @@
    track) so it reads as the same app as Home. Narrow-window rules are container queries on the frame's
    `main` container, like the shared parts': wide at 1200 × 800, narrow at the 960 × 640 minimum. */
 
-/* Entrance animation plays once per session (see .shell.is-settled in components.css). */
-.shell.is-settled .setgroup {
-  animation: none;
-}
-
 /* ---------- layout: the index beside the panels ---------- */
 .settings {
   display: grid;
@@ -62,9 +57,6 @@
   flex-direction: column;
   gap: var(--gap);
   min-width: 0;
-}
-.setgroup {
-  animation: rise-in 320ms var(--ease-out-far) both;
 }
 .setgroup__title {
   width: fit-content;

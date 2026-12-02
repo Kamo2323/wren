@@ -2,15 +2,12 @@
    than one page uses. The window frame (shell, sidebar, top strip, theme switch) is in frame.css. Each
    page's own styles live in styles/pages/. */
 
+/* Pages have no entrance of their own: the load-in brings the first page in once per launch, and a page
+   switch is a short fade of the whole page (both in src/lib/loadIn.ts). The identity transform is what the
+   old entrance fade (page-in, fill both) always left on every page: keeping it keeps the page its own
+   stacking context and renders it exactly as before (to the pixel, at the dither band's clipped corner). */
 .page {
-  animation: page-in 150ms var(--ease-out-far) both;
-}
-
-/* Entrance choreography plays once per session; revisits paint immediately.
-   Each page file lists its own entrance-animated parts the same way. */
-.shell.is-settled .empty,
-.shell.is-settled .tcard:not(.is-new, .is-copied) {
-  animation: none;
+  transform: translateY(0);
 }
 
 .page__title {
@@ -531,6 +528,11 @@
     box-shadow 160ms ease,
     transform 140ms ease,
     opacity 180ms ease;
+}
+
+/* A dictation that has just arrived rises in; so does one as it's copied. */
+.tcard.is-new,
+.tcard.is-copied {
   animation: rise-in 320ms var(--ease-out-far) both;
 }
 
@@ -812,7 +814,6 @@
     var(--panel-shadow);
   text-align: center;
   line-height: 1.4;
-  animation: rise-in 360ms var(--ease-out-far) both;
 }
 .empty--plain {
   padding: 28px 20px 30px;

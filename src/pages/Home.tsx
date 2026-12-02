@@ -9,11 +9,12 @@ import { historyRecent, mainReady, onHistoryChanged, statsGet, subscribe } from 
 import { meetingGet, meetingList, onMeetingEvent, onNoteEvent } from "../lib/meetings";
 import { durationLabel } from "../lib/meetingText";
 import { formatNumber, retentionLabel } from "../lib/format";
-import { chartDay, greeting, hourParts, longDate, meetingWhen, otherPeople, savedContext, savedParts, savedPerDay, todayLine } from "../lib/home";
+import { chartDay, greeting, hourParts, longDate, meetingWhen, otherPeople, savedContext, savedCountParts, savedPerDay, todayLine } from "../lib/home";
 import { useDayGroups, useNewIds, useTranscriptActions } from "../lib/useTranscriptActions";
 import { useConstants } from "../lib/useConstants";
 import { Panel, PanelBody, PanelTotal } from "../components/Panel";
-import { StatsRow } from "../components/StatsRow";
+import { StatsRow, type StatPart } from "../components/StatsRow";
+import { CountUp } from "../components/CountUp";
 import { Sparkline } from "../components/Sparkline";
 import { DotChart } from "../components/DotChart";
 import { DitherBand } from "../components/DitherBand";
@@ -50,6 +51,12 @@ async function withNotes(m: MeetingRow): Promise<RecentMeeting> {
     notesKnown.set(key, has);
   }
   return { ...m, hasNotes: has };
+}
+
+/** Time saved as the stats row's parts ("9h 42m"), counting up during the load-in. */
+function savedCounting(ms: number): StatPart[] {
+  const count = savedCountParts(ms);
+  return count.parts.map((p) => ({ unit: p.unit, value: <CountUp to={count.to} format={p.format} /> }));
 }
 
 function EmptyRecent({ kept, isMac }: { kept: string; isMac: boolean }) {
@@ -109,7 +116,6 @@ export default function Home({
     if (s) setStats(s);
     setRows(r);
     setNow(Date.now());
-    requestAnimationFrame(() => requestAnimationFrame(mainReady));
   }, []);
 
   const loadMeetings = useCallback(async () => {
@@ -129,8 +135,8 @@ export default function Home({
   }, [meetings]);
 
   useEffect(() => {
-    void load();
-    void loadMeetings();
+    // Painted with the stats, the dictations and the meetings: the window can show and the load-in play.
+    void Promise.all([load(), loadMeetings()]).finally(() => requestAnimationFrame(() => requestAnimationFrame(mainReady)));
     const unlisten = subscribe([
       onHistoryChanged(() => void load()),
       onMeetingEvent((e) => {
@@ -191,13 +197,13 @@ export default function Home({
           className={stats ? "" : "is-loading"}
           lead={{
             label: "Time saved",
-            value: stats ? savedParts(stats.timeSavedMsAll) : [{ value: "–" }],
+            value: stats ? savedCounting(stats.timeSavedMsAll) : [{ value: "–" }],
             context: stats ? savedContext(stats) : "",
             viz: stats && !fresh ? <Sparkline values={savedPerDay(stats, typingWpm)} size="lg" label="Minutes saved per day, last 14 days" /> : undefined,
           }}
           items={[
-            { label: "Speed", value: stats?.wpmAll != null ? [{ value: Math.round(stats.wpmAll), unit: "wpm" }] : [{ value: "–" }] },
-            { label: "Day streak", value: stats ? [{ value: stats.streakDays, unit: stats.streakDays === 1 ? "day" : "days" }] : [{ value: "–" }] },
+            { label: "Speed", value: stats?.wpmAll != null ? [{ value: <CountUp to={Math.round(stats.wpmAll)} />, unit: "wpm" }] : [{ value: "–" }] },
+            { label: "Day streak", value: stats ? [{ value: <CountUp to={stats.streakDays} />, unit: stats.streakDays === 1 ? "day" : "days" }] : [{ value: "–" }] },
             { label: "Busiest hour", value: hourParts(stats?.busiestHour ?? null) },
           ]}
         />
@@ -208,7 +214,7 @@ export default function Home({
           className="home-chart"
           title="Words per day"
           note="Last 30 days"
-          aside={stats ? <PanelTotal value={formatNumber(total30)} unit={total30 === 1 ? "word" : "words"} /> : undefined}
+          aside={stats ? <PanelTotal value={<CountUp to={total30} format={formatNumber} />} unit={total30 === 1 ? "word" : "words"} /> : undefined}
         >
           <PanelBody className="home-chart__body">
             {stats ? (

@@ -57,6 +57,32 @@ export function savedParts(ms: number): StatValue[] {
   return m ? [hours, { value: String(m), unit: "m" }] : [hours];
 }
 
+/** A number counted up from 0 to `to`, shown as parts that each format the running count. */
+export interface CountParts {
+  to: number;
+  parts: Array<{ unit?: string; format: (n: number) => string }>;
+}
+
+/**
+ * Time saved for the load-in's count-up: one count (minutes, or hours or seconds) drawn in the final
+ * value's parts, so 9h 42m counts 0h 0m → 4h 51m → 9h 42m without a part coming or going (as in the
+ * mock-up). At `to` each part reads exactly as savedParts() does.
+ */
+export function savedCountParts(ms: number): CountParts {
+  const totalMin = Math.floor(ms / 60_000);
+  if (ms <= 0) return { to: 0, parts: [{ unit: "m", format: () => "0" }] };
+  if (totalMin < 1) return { to: Math.round(ms / 1000), parts: [{ unit: "s", format: String }] };
+  if (totalMin < 60) return { to: totalMin, parts: [{ unit: "m", format: String }] };
+  if (totalMin % 60 === 0) return { to: totalMin / 60, parts: [{ unit: "h", format: formatNumber }] };
+  return {
+    to: totalMin,
+    parts: [
+      { unit: "h", format: (n) => formatNumber(Math.floor(n / 60)) },
+      { unit: "m", format: (n) => String(n % 60) },
+    ],
+  };
+}
+
 /** The line under "Time saved": "2h 18m this week" (Monday to today, as Rust counts the week). */
 export function savedContext(stats: Stats): string {
   if (stats.dictationsAll === 0) return "Starts when you dictate";

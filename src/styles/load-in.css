@@ -1,0 +1,22 @@
+/* The load-in (src/lib/loadIn.ts). Until it starts, the parts it brings in are hidden, so the window's first
+   frame is the frame alone (sidebar and page backgrounds), as in the C2 mock-up's `c-preload`. The class is
+   set before the first render and removed when the load-in starts; never with reduced motion. The window
+   chrome (the Mac drag strip and, in mock mode, the stand-in traffic lights) is never hidden. */
+html.is-preload .sidebar > :not(.sidebar__drag, .mock-traffic, .sidebar__nav, .sidebar__foot),
+html.is-preload .sidebar .nav-item,
+html.is-preload .sidebar__foot > *,
+html.is-preload .main-head__inner,
+html.is-preload .main-scroll > * {
+  opacity: 0;
+}
+
+/* The dot chart filling during the load-in: each lit dot pops in (fades up from a third of its size, easing
+   out) at its own time. loadIn.ts sets a dot's start (--load-in-d) once and moves the plot's clock
+   (--load-in-t) every frame, all in ms: one style change per frame instead of an animation per dot. The class
+   comes off at the end, which leaves the dots exactly as they are without the load-in. */
+.dotchart__dots.is-loading-in .dotchart__dot.is-on {
+  --load-in-p: clamp(0, (var(--load-in-t) - var(--load-in-d)) / var(--load-in-dur), 1);
+  --load-in-e: calc(var(--load-in-p) * (2 - var(--load-in-p)));
+  opacity: var(--load-in-e);
+  transform: scale(calc(0.3 + 0.7 * var(--load-in-e)));
+}
