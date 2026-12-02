@@ -161,6 +161,22 @@ check("Delete asks, then deletes", (await toast())?.startsWith("Deleted"));
 // Settings: typing speed saves and Stats uses it; invalid value is put back
 await page.goto(`${base}/index.html#settings`);
 await page.waitForSelector("#typing-wpm");
+{
+  const pill = await page.evaluate(() => {
+    const box = document.querySelector(".wpm__box").getBoundingClientRect();
+    const unit = document.querySelector(".wpm__unit").getBoundingClientRect();
+    const text = getComputedStyle(document.querySelector("#typing-wpm"));
+    return { gap: unit.left - document.querySelector("#typing-wpm").getBoundingClientRect().right, align: text.textAlign, unit: { x: unit.left + 4, y: unit.top + 4 }, left: { x: box.left + 4, y: box.top + 17 } };
+  });
+  check("the typing speed sits right beside its unit", pill.align === "right" && pill.gap > 0 && pill.gap <= 8, JSON.stringify(pill));
+  const focused = [];
+  for (const at of [pill.unit, pill.left]) {
+    await page.mouse.click(at.x, at.y);
+    focused.push(await page.evaluate(() => document.activeElement.id));
+    await page.evaluate(() => document.activeElement.blur());
+  }
+  check("pressing anywhere on the typing speed pill edits it", focused.join() === "typing-wpm,typing-wpm", focused.join());
+}
 await page.locator("#typing-wpm").fill("70");
 await page.keyboard.press("Enter");
 await wait(200);
@@ -180,6 +196,8 @@ await page.locator("#typing-wpm").fill("5");
 await page.keyboard.press("Tab");
 check("out-of-range speed is put back", (await page.locator("#typing-wpm").inputValue()) === "70");
 check("out-of-range speed is flagged", (await page.locator("#typing-wpm").getAttribute("aria-invalid")) === "true" && (await page.locator(".wpm__error").count()) === 1);
+const idleNote = await page.locator(".mictest__note").textContent();
+check("the idle mic test says what it will do", idleNote === "Ready to test how loud you are.", idleNote);
 await page.getByRole("button", { name: "Test microphone" }).click();
 await wait(300);
 check("mic test names the device it reads", (await page.locator(".mictest__note").textContent())?.includes("Listening to"));
@@ -250,6 +268,80 @@ await page.locator(".main-scroll").evaluate((el) => {
 });
 await wait(300);
 check("scrolled to Dictation, the index marks Dictation", (await markedSection()) === "Dictation");
+// At 960 the index is one row that scrolls sideways (hill climb, pass 2 round 3).
+await page.setViewportSize({ width: 960, height: 640 });
+await page.locator(".main-scroll").evaluate((el) => el.scrollTo({ top: 0 }));
+await wait(700);
+const indexRow = () =>
+  page.evaluate(() => {
+    const row = document.querySelector(".settings-index__row");
+    const view = row.getBoundingClientRect();
+    const items = [...row.children].map((b) => ({ name: b.textContent, box: b.getBoundingClientRect() }));
+    const panel = document.querySelector(".setgroup").getBoundingClientRect();
+    return {
+      oneRow: new Set(items.map((i) => i.box.top)).size === 1,
+      flush: Math.abs(view.left - panel.left) < 1 && Math.abs(view.right - panel.right) < 1,
+      noBar: row.offsetHeight === row.clientHeight,
+      shown: items.filter((i) => i.box.left >= view.left - 1 && i.box.right <= view.right + 1).map((i) => i.name),
+      more: document.querySelector(".settings-index").className.match(/has-\w+/g) ?? [],
+      pageTop: document.querySelector(".main-scroll").scrollTop,
+    };
+  });
+const rowStart = await indexRow();
+check(
+  "960: the Settings index is one row as wide as the panels, with no scroll bar and a fade where it goes on",
+  rowStart.oneRow && rowStart.flush && rowStart.noBar && rowStart.shown.includes("Appearance") && !rowStart.shown.includes("Updates") && rowStart.more.join() === "has-after",
+  JSON.stringify(rowStart),
+);
+await page.locator(".settings-index__row").hover();
+await page.locator(".settings-index__more--after").click();
+await wait(700);
+const rowArrow = await indexRow();
+check(
+  "960: the row's arrow brings the last items in with a plain mouse, without moving the page",
+  rowArrow.shown.includes("Updates") && rowArrow.more.join() === "has-before" && rowArrow.pageTop === 0,
+  JSON.stringify(rowArrow),
+);
+await page.locator(".settings-index__more--before").click();
+await wait(700);
+await page.locator(".settings-index").getByRole("button", { name: "Appearance" }).focus();
+const tabbed = ["Appearance"];
+for (let i = 0; i < 8; i++) {
+  await page.keyboard.press("Tab");
+  tabbed.push(await page.evaluate(() => document.activeElement.textContent));
+}
+await wait(700);
+const rowTabbed = await indexRow();
+await page.keyboard.press("Tab");
+check(
+  "960: Tab goes through all nine sections in order, scrolls the last one in, then moves on to the theme choice",
+  tabbed.join() === "Appearance,Microphone,Dictation,Learning,AI clean-up,Meeting notes,Speech engine,History,Updates" &&
+    rowTabbed.shown.includes("Updates") &&
+    (await page.evaluate(() => document.activeElement.dataset.themeOpt)) === "dark",
+  tabbed.join(),
+);
+await page.locator(".settings-index__row").evaluate((el) => el.scrollTo({ left: 0 }));
+await wait(200);
+{
+  // press on the visible sliver of the item cut off at the row's end
+  const at = await page.evaluate(() => {
+    const view = document.querySelector(".settings-index__row").getBoundingClientRect();
+    const cut = [...document.querySelectorAll(".settings-index__item")].find((b) => b.getBoundingClientRect().right > view.right + 1).getBoundingClientRect();
+    return { x: cut.left + 8, y: cut.top + cut.height / 2 };
+  });
+  await page.mouse.click(at.x, at.y, { delay: 120 });
+  await wait(900);
+  const picked = await markedSection();
+  const rowPicked = await indexRow();
+  check("960: clicking a partly hidden section opens it and scrolls it fully into the row", picked === "History" && rowPicked.shown.includes("History"), `${picked} ${JSON.stringify(rowPicked)}`);
+}
+await page.locator(".main-scroll").evaluate((el) => el.scrollTo({ top: 0 }));
+await page.mouse.move(700, 400);
+await page.mouse.wheel(0, 1);
+await wait(900);
+check("960: back at the top, Appearance is marked and scrolled into the row", (await markedSection()) === "Appearance" && (await indexRow()).shown.includes("Appearance"));
+await page.setViewportSize({ width: 1200, height: 800 });
+await wait(200);
 // Window frame (C2, ticket 04): nav counts, the theme switch that never scrolls away, the Mac top strip
 const navCounts = () =>
   page.evaluate(() =>
