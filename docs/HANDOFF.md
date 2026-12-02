@@ -1,5 +1,23 @@
 # Wren — handoff and decision log
 
+## Redesign: design fully locked in, C2 with stats row D (2026-12-02, night)
+
+- **The pick.** Maximilian picked **stats row D, lead stat**. Everything is now locked in, and the
+  review bar's stats default is D.
+- **Docs.**
+  - SPEC §11 "Look" and "Home" are rewritten as the C2 design rules. The old Willow light-theme rule is replaced.
+  - New decision record: `docs/adr/0001-dark-first-c2-design.md`.
+  - DECISIONS.md says "Everything is locked in".
+- **The design reference** is `docs/design/redesign/directions/c2/home.html`, with these defaults: dark,
+  Inter for both fonts, A's dotted tiles, dither band on, starfield off, stats row D.
+- **Not started.** Building C2 into the app. No app source has changed on this branch.
+- **Next step.** Plan and build every main-window page in C2: Home, Meetings and the open-meeting view,
+  History, Dictionary, Stats, Settings, Setup. The popup gets the new accent, and the starfield becomes a
+  real setting. After that, run Maximilian's council hill climb on the result.
+  - The scope is DECISIONS §7. The title bar decision is §8.
+  - SPEC §11 says what the pages hold.
+  - The C2 mock-up's `home.css` has the colour values to copy into `src/styles/tokens.css`.
+
 ## Redesign: C2 options locked in, four stats-row versions built (2026-12-02, evening)
 
 - **Locked in** (DECISIONS.md, "Locked in after reviewing C2"):

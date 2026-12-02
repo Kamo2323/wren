@@ -74,5 +74,10 @@ Maximilian picked these in the review bar:
 - **Tiles.** A's style: thin bar sparklines, and round dots for the streak.
 - **Dither band.** On.
 - **Starfield.** Off in the mock-up. In the real app it is a setting in Wren, off by default, so you can turn it on.
-- **Stats row.** He finds the four stat tiles under the greeting "a bit too bloated". C2 gets four
-  stats-row versions to switch between in the review bar, with A being today's version. He picks one.
+- **Stats row.** He found the four stat tiles under the greeting "a bit too bloated". Four
+  stats-row versions were built, and **he picked D, lead stat**. Time saved is large, with its context
+  line and sparkline. Speed, day streak and busiest hour sit small beside it. D is now C2's default.
+
+**Everything is locked in (2026-12-02).** SPEC §11 is rewritten to match, and the decision is
+recorded in `docs/adr/0001-dark-first-c2-design.md`. Next: build every main-window page in C2
+(scope in §7 of the main decisions above), then run Maximilian's council hill climb on it.

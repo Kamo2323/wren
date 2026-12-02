@@ -67,7 +67,7 @@
     starfield: { label: "Starfield", values: [["on", "On"], ["off", "Off"]], def: "off" },
     dither: { label: "Dither band", values: [["on", "On"], ["off", "Off"]], def: "on" },
     tiles: { label: "Tiles", values: [["a", "A dots"], ["c", "C strips"]], def: "a" },
-    stats: { label: "Stats row", values: [["a", "A"], ["b", "B"], ["c", "C"], ["d", "D"]], def: "a" },
+    stats: { label: "Stats row", values: [["a", "A"], ["b", "B"], ["c", "C"], ["d", "D"]], def: "d" },
   };
   const switchKeys = (html.dataset.reviewSwitches || "")
     .split(",")
