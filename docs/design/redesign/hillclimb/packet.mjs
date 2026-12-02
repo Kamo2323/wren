@@ -40,6 +40,18 @@ for (const f of readdirSync(shotDir).filter((f) => f.startsWith("sheet-") || f =
   copyFileSync(join(shotDir, f), join(runDir, f === "contact-sheet.png" ? "sheet-all.png" : f));
 }
 
+// Pass 2 judges score C6 and C7 from one sheet each. The screenshot tool's own sheets shrink every shot too far to
+// judge, so the packet's sheets hold full-size shots: light at 1200x800, and dark at 960x640.
+if (pass === "2") {
+  for (const [name, theme, size] of [["sheet-light.png", "light", "1200x800"], ["sheet-960.png", "dark", "960x640"]]) {
+    const r = spawnSync("python", [join(import.meta.dirname, "judge-sheet.py"), shotDir, theme, size, join(runDir, name), ...pages], { stdio: "inherit" });
+    if (r.status !== 0) {
+      console.error(`judge sheet failed: ${name}`);
+      process.exit(1);
+    }
+  }
+}
+
 rmSync(packet, { recursive: true, force: true });
 mkdirSync(packet, { recursive: true });
 const copy = (from, name) => copyFileSync(from, join(packet, name));
@@ -49,8 +61,8 @@ if (pass === "1") {
 } else {
   for (const p of OTHER_PAGES) copy(join(shotDir, `${p}-dark-1200x800.png`), `${p}-dark-1200x800.png`);
   copy(join(shotDir, "home-dark-1200x800.png"), "Home-dark-1200.png");
-  copy(join(shotDir, "sheet-light.png"), "sheet-light.png");
-  copy(join(shotDir, "sheet-960.png"), "sheet-960.png");
+  copy(join(runDir, "sheet-light.png"), "sheet-light.png");
+  copy(join(runDir, "sheet-960.png"), "sheet-960.png");
 }
 
 const refs = ["quarra-final-frame.jpg", "quarra-load-in-sheet.jpg", "t3-code.png", "nightshift-all-four.jpg", "nightshift-prompt.jpg", "fulcrum.jpg"];
