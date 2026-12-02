@@ -1,19 +1,19 @@
 # Wren — handoff and decision log
 
-## Hill climb pass 2 paused after round 5, waiting for Maximilian (2026-12-02, evening)
+## Hill climb finished: pass 2 stopped after round 5 (2026-12-02, evening)
 
-- **Branch:** `redesign/c2-build`. Nothing pushed, merged or released. The installed Wren is untouched.
-- **Decided:** Maximilian approved Home as it is. It stays pixel-identical, and the other pages are matched to it.
-- **Scores:** 8.4412, 8.7486, 9.0231, 9.0769, 9.2653, 9.1519. Round 5 is lower and stays in until he decides.
-- **Read first:** the top of `docs/design/redesign/hillclimb/MORNING.md`, then `runs/pass2/r05/summary.md`.
-- **Not done:** the 9.5 target, a real-app run of the hill climb changes, the Mac half of ticket 15.
+- **Branch:** `redesign/c2-build`. Nothing pushed, merged into main or released. The installed Wren is untouched.
+- **Done:** Home approved as finished. Pass 2 rounds 0 to 5: 8.4412, 8.7486, 9.0231, 9.0769, 9.2653, 9.1519. Round 5 is kept. After it, the
+  "In short" box was made as wide as the text (`d0cd990`). That fix wasn't scored.
+- **Decided:** see "Maximilian's decisions" at the top of `docs/design/redesign/hillclimb/MORNING.md`.
+- **Not done:** the 9.5 target, a real-app run of the hill climb changes on Windows, a real dictation, the Mac half of ticket 15, and the one
+  unexplained Rust test failure.
+- **Uncertain:** GPT Sol's open flags 1 and 3 in MORNING.md (how judges read the gates, very long meeting titles).
 - **Costly to rediscover:**
-  - Identical pixels scored 0.12 lower in the next round, so one round's small change can be noise.
   - `check-pages` fails its load-in and recording-timer checks while builders run. Run it on a quiet PC.
   - T3 returns judge answers through `task_status`. `collect.mjs` reads them from the session transcript.
-  - Judges reverse earlier requests. Each round's summary lists what went back and forth.
-- **To revert round 5:** revert its merges after `f53f765` with `git revert`, never a reset. That also removes the long-title fix.
-- **Next step:** his answers to the questions in MORNING.md.
+  - Judges reverse earlier requests, and can score identical pixels 0.12 apart.
+- **Next step:** Maximilian's answer on the "Hands-free" pill, then testing in the real app, when he says so.
 
 ## C2 build done, hill climb paused after pass 1 round 6 (2026-12-02, afternoon)
 

@@ -95,3 +95,10 @@ the other pages are matched to it. Where it differs from the C2 mock-up, the app
 - The stats row has a divider between the lead and the three small stats.
 - The top panel is shorter, and the hotkey pill moved to fit.
 - Home shows the 6 latest dictations.
+
+### After pass 2 (Maximilian, 2026-12-02)
+
+- Pass 2 is stopped after round 5, with round 5 kept. The other pages are finished as they stand.
+- Red and amber are allowed for real errors and warnings. Lavender stays the only accent everywhere else.
+- A maximised window keeps the 1320 px content cap.
+- Setup says "Your voice never leaves this Mac" (or PC).

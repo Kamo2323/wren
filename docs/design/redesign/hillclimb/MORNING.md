@@ -1,8 +1,9 @@
-# Report: hill climb pass 2, paused after round 5 (2026-12-02)
+# Report: hill climb pass 2, stopped after round 5 (2026-12-02)
 
 ## Where it stopped and why
-Round 5 scored lower than round 4. Maximilian's rule is to keep the changes and ask him, so the run is paused with round 5 in.
-Nothing is reverted, pushed, merged, released or installed. The 9.5 target isn't met.
+Round 5 scored lower than round 4, so Maximilian was asked. He said: keep round 5, stop pass 2, fix the "In short" box. The 9.5 target isn't met.
+The fix is commit `d0cd990`, made after the last scoring. Nothing is reverted, pushed, merged into main, released or installed. Builders'
+branches were merged locally into `redesign/c2-build`.
 
 ## Before and after
 `report/pass2-before-after-dark-1200.png`: every page at round 0 on the left and round 5 on the right.
@@ -22,8 +23,8 @@ Rounds: 6 (baseline plus 5)
 All three seats answered in every round. Every seat's score per criterion and page, with gate fails, is in `runs/pass2/seat-scores.md`.
 What each round changed and why is in `runs/pass2/r00` to `r05/summary.md`.
 
-**Judge variation.** History is pixel-identical in rounds 4 and 5, and its score still fell 0.12. The round fell 0.11. So the score can't say
-whether round 5 is worse.
+**Judge variation.** History is pixel-identical in rounds 4 and 5, and its score still fell 0.12. The round fell 0.11. Judges can vary by that
+much on one page, but one page can't show how much of the round's drop was variation (Attention, flag 5).
 
 ## Gates
 G2 and G8 failed by majority in the baseline and have passed since. GPT alone fails G7 in every round (Setup says "Set up speech", which is the
@@ -61,15 +62,32 @@ unexplained Rust test failure from before the hill climb. No Rust has changed in
 - After round 3 the orchestrator said the climb was flattening and recommended stopping. Round 4 then gained 0.19.
 - Pass 2 judge sheets hold light at 1200x800 and dark at 960x640, so judges never saw light at 960.
 
-## Open questions for Maximilian
-1. Keep round 5, or revert it?
-2. Carry on, or stop pass 2?
-3. Should the lavender "Hands-free" pill become plain text, on Home and History? Claude asked in every round.
-4. The Setup wording above.
-5. From pass 1: the remaining behaviour changes, red and amber for errors, and the space beside a maximised window.
+## Maximilian's decisions (2026-12-02)
+- Keep round 5. Stop pass 2. Fix the "In short" box.
+- The Setup wording ("Your voice never leaves this Mac") is right.
+- Pass 1's questions: "go with your recommendations". Red and amber stay for real errors and warnings, which was the stated recommendation.
+  For the other two, no recommendation had been given, so they stay as they are: the five behaviour changes are kept, and a maximised
+  window keeps its 1320 px content cap.
+
+## Open question for Maximilian
+Should the lavender "Hands-free" pill become plain text, on Home and History? He asked what it means.
 
 ## Attention
-GPT Sol's review of this trail is pending. Its flags go here.
+reviewed by gpt-6.2-sol. It recomputed all 1,296 scores, every average and the majority gates, and they match. Home is pixel-identical to the
+approved pass 1 images in all six rounds. It didn't rerun builds or tests. Its flags:
+
+1. **Judges read the gates differently.** Two seats accept Setup's pre-install state, GPT doesn't. GPT's round 5 G7 fail also says Setup shows no
+   sidebar counts, which this report had left out. Gemini described a bullet clipped across its letters at 960 and still passed G8. Open.
+2. **The test-limit list was incomplete.** Round 2 also lets Stats dots shrink to 2 px. Round 5 replaced the "In short" panel-edge check with a
+   prose-edge check.
+3. **The long-title check only tests that the title is detected.** It doesn't measure contrast or how much of the band is left. One long title was
+   looked at by eye, in both themes at both sizes. A title that reaches the far right hides most of the band. Open.
+4. **Changes this report left out.** Meetings shows note readiness and refreshes when Claude finishes. The whole typing-speed pill focuses the
+   number. The notes editor keeps the typed line above the fade. Time of day's last "12 am" tick sits under the 11 pm column.
+5. **"Judge variation" was overstated.** One identical page shows that judges can vary, not how much of the round's drop that explains. Every
+   other page fell too.
+6. **Differences from the run rules.** HILLCLIMB.md says one builder per page, and rounds 3 to 5 grouped pages. It says never merge, and 21
+   builder merges were made locally. Complete build and test output isn't stored in the trail.
 
 ---
 
