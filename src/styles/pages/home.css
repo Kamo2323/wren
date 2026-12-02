@@ -20,8 +20,8 @@
   align-items: flex-start;
   justify-content: space-between;
   gap: 20px;
-  min-height: 140px;
-  padding: 24px var(--panel-x) 26px;
+  min-height: 130px;
+  padding: 24px var(--panel-x) 19px;
 }
 .home-top__text {
   min-width: 0;
@@ -70,9 +70,11 @@
   margin-left: -0.07em;
 }
 
-/* the hotkey hint: a glass pill beside the brightest part of the band (lib/dither.ts HOME_GLOW) */
+/* the hotkey hint: a glass pill beside the brightest part of the band (lib/dither.ts homeGlow), centred on the
+   greeting's line, which starts 25.5 px down and is about as tall as the pill */
 .home-hotkey {
   flex: none;
+  margin-top: 25px;
   display: flex;
   align-items: center;
   gap: 8px;
@@ -129,12 +131,16 @@
 .home-meetings .panel__body {
   padding-bottom: 11px;
 }
-/* A status is an outline and its text: no fill, so the titles lead. */
+/* A status has no fill, so the titles lead. */
 .home-meetings .chip {
   background: none;
 }
-
-/* The lavender is only in its small sparkle. */
+/* The usual one has no outline either: quiet text, with the lavender only in its small sparkle. */
+.home-meetings .home-notes {
+  padding: 0;
+  box-shadow: none;
+  font-weight: 400;
+}
 .home-notes > svg {
   color: var(--accent-text);
 }
@@ -156,7 +162,10 @@
   }
   .home-top__band {
     min-height: 110px;
-    padding: 16px var(--panel-x) 14px;
+    padding: 16px var(--panel-x);
+  }
+  .home-hotkey {
+    margin-top: 0;
   }
   .home-top__date {
     margin-bottom: 6px;
@@ -176,15 +185,11 @@
   .home-chart__wait {
     min-height: 108px;
   }
-  .home-meetings .panel__head {
-    min-height: 52px;
-    padding-bottom: 8px;
+  .home-row .panel__head {
+    min-height: 49px;
+    padding-block: 12px 9px;
   }
   .home-meetings .row {
     padding-block: 7px 8px;
-  }
-  /* The wide row keeps the chip with its time and duration, not at the far end. */
-  .home-meetings .row__meta-aside {
-    margin-left: 4px;
   }
 }

@@ -281,7 +281,7 @@
 }
 
 /* ---------- chips (the mock-up's pills) ----------
-   plain (an outline, no fill) by default; app (an app's name and icon), soft (secondary states), accent (on, new),
+   plain (the default) and app (an app's name and icon) are one outline, no fill; soft (secondary states), accent (on, new),
    warn and danger (problems only). `quiet` is accent's old name. */
 .chip {
   display: inline-flex;
@@ -303,7 +303,8 @@
   width: 13px;
   height: 13px;
 }
-.chip--plain {
+.chip--plain,
+.chip--app {
   background: none;
   box-shadow: inset 0 0 0 1px var(--row-line);
 }
@@ -1143,10 +1144,11 @@
   margin-left: 1px; /* 2 to 3 px with the digit's own side bearing */
   font-size: 18px;
   letter-spacing: 0;
-  color: var(--text-3);
+  color: var(--text-2);
 }
+/* Close enough that "9h 42m" reads as one number */
 .statrow__lead .statrow__part + .statrow__part {
-  margin-left: 10px;
+  margin-left: 6px;
 }
 .statrow__text {
   display: flex;
@@ -1204,7 +1206,7 @@
   margin: 0;
   font-size: 17px;
   line-height: 20px;
-  font-weight: 600;
+  font-weight: 500; /* as the lead's: one weight for every figure */
   letter-spacing: -0.01em;
   color: var(--text-1);
   white-space: nowrap;
@@ -1229,6 +1231,9 @@
   }
   .statrow__lead .statrow__unit {
     font-size: 15px;
+  }
+  .statrow__lead .statrow__part + .statrow__part {
+    margin-left: 5px;
   }
   .statrow__text {
     margin-left: 12px;

@@ -70,10 +70,10 @@
   --viz-off: rgba(214, 204, 255, 0.065);
   --viz-on: #6c6976;
   --dot-off: rgba(214, 204, 255, 0.08);
-  --dot-on: rgba(226, 220, 255, 0.4);
+  --dot-on: rgba(226, 220, 255, 0.46);
   --dot-hi: rgba(240, 237, 255, 0.9);
   --dot-hover-off: rgba(214, 204, 255, 0.14);
-  --spark: rgba(226, 220, 255, 0.4);
+  --spark: rgba(226, 220, 255, 0.46);
 
   --tip-bg: #1c1a22;
   --tip-line: rgba(214, 204, 255, 0.12);
@@ -174,11 +174,11 @@
 
   --viz-off: rgba(30, 18, 56, 0.07);
   --viz-on: #a09cab;
-  --dot-off: rgba(30, 18, 56, 0.05);
-  --dot-on: rgba(30, 18, 56, 0.36);
+  --dot-off: rgba(30, 18, 56, 0.075);
+  --dot-on: rgba(30, 18, 56, 0.47);
   --dot-hi: rgba(30, 18, 56, 0.78);
-  --dot-hover-off: rgba(30, 18, 56, 0.09);
-  --spark: rgba(30, 18, 56, 0.36);
+  --dot-hover-off: rgba(30, 18, 56, 0.13);
+  --spark: rgba(30, 18, 56, 0.47);
 
   --tip-bg: #1c1a22;
   --tip-line: rgba(0, 0, 0, 0.2);
@@ -198,7 +198,7 @@
   --wc-hover: rgba(0, 0, 0, 0.055);
 
   /* ---------- Beyond the mock-up, light ---------- */
-  --panel-line: rgba(30, 18, 56, 0.14);
+  --panel-line: rgba(30, 18, 56, 0.12);
   --danger: #b3373f;
   --danger-soft: rgba(179, 55, 63, 0.08);
   --danger-line: rgba(179, 55, 63, 0.28);

@@ -116,10 +116,12 @@
   color: var(--text-1);
   box-shadow: inset 0 0 0 1px var(--line);
 }
-/* Light: the crisp white fill the theme switch's own pill has, instead of a grey block with an outline. */
+/* Light: the theme switch's own pill, a crisp white fill in a 1 px outline. */
 :root[data-theme="light"] .nav-item.is-active {
   background: #fff;
-  box-shadow: var(--shadow-raised);
+  box-shadow:
+    inset 0 0 0 1px var(--line-strong),
+    var(--shadow-raised);
 }
 /* One accent for every page: the active page's icon takes it. */
 .nav-item.is-active .nav-item__icon {
