@@ -19,6 +19,7 @@ import {
   runtimeSetupStatus,
   saveSettings,
   setWindowTheme,
+  showMainAfter,
   subscribe,
   updateCheck,
   updateInstall,
@@ -31,6 +32,7 @@ import {
   applyDomTheme,
   normalizeThemePreference,
   readCachedTheme,
+  themeGuess,
   toSettingsTheme,
   urlThemeOverride,
   type ResolvedTheme,
@@ -106,8 +108,13 @@ function AppShell() {
   const setupShownRef = useRef(false);
   const [update, setUpdate] = useState<UpdateStatus>({ state: "idle" });
   const [typingWpm, setTypingWpm] = useState<number | undefined>(undefined);
-  const [themeChoice, setThemeChoice] = useState<ThemeChoice>(() => readCachedTheme());
-  const [resolvedTheme, setResolvedTheme] = useState<ResolvedTheme>(() => applyDomTheme(readCachedTheme(), false));
+  const [themeChoice, setThemeChoice] = useState<ThemeChoice>(() => themeGuess(readCachedTheme()));
+  /** False while the theme is only the pre-paint's guess (nothing cached: a new install, or the first launch
+   *  after updating from a version that cached System by removing the key). A guess is never cached and never
+   *  sent to the native title bar, which Rust coloured from the saved settings at startup (code review #9). */
+  const [themeKnown, setThemeKnown] = useState(() => readCachedTheme() !== null);
+  const themeKnownAtStart = useRef(themeKnown);
+  const [resolvedTheme, setResolvedTheme] = useState<ResolvedTheme>(() => applyDomTheme(themeGuess(readCachedTheme()), false));
   const constants = useConstants();
   const [others, setOthers] = useState<string[]>([]);
   const [bannerHiddenFor, setBannerHiddenFor] = useState<string | null>(null);
@@ -139,9 +146,9 @@ function AppShell() {
 
   // Keep DOM + native Windows caption synced with themeChoice and OS theme changes.
   useEffect(() => {
-    const resolved = applyDomTheme(themeChoice, true);
+    const resolved = applyDomTheme(themeChoice, themeKnown);
     setResolvedTheme(resolved);
-    void setWindowTheme(toSettingsTheme(themeChoice)).catch(() => {});
+    if (themeKnown) void setWindowTheme(toSettingsTheme(themeChoice)).catch(() => {});
 
     if (themeChoice !== "system" || !window.matchMedia) return;
     const mq = window.matchMedia("(prefers-color-scheme: dark)");
@@ -151,7 +158,7 @@ function AppShell() {
     };
     mq.addEventListener("change", onChange);
     return () => mq.removeEventListener("change", onChange);
-  }, [themeChoice]);
+  }, [themeChoice, themeKnown]);
 
   // Home says when it has painted with its data; any other first page once it has painted.
   useEffect(() => {
@@ -180,16 +187,25 @@ function AppShell() {
   useEffect(() => {
     void engineStatus().then(setEngine).catch(() => setEngine({ state: "unknown" }));
     void updateStatus().then(setUpdate).catch(() => {});
-    void getSettings()
+    const settings = getSettings();
+    // Nothing cached: the pre-paint could only guess the theme, so the window stays hidden until the saved
+    // settings say which it is (Rust still shows it after its fallback). Home's main_ready comes later than
+    // this effect: it waits on its own reads.
+    if (!themeKnownAtStart.current) showMainAfter(settings);
+    void settings
       .then((s) => {
         settingsRef.current = s;
         setSavedSettings(s);
         setTypingWpm(s.typingWpm);
         if (!urlThemeOverride()) {
           setThemeChoice(normalizeThemePreference(s.theme));
+          setThemeKnown(true);
         }
       })
-      .catch(() => {});
+      .catch(() => {
+        // No settings: keep the guess on screen, but never cache it. The title bar follows the page.
+        if (!themeKnownAtStart.current) void setWindowTheme(toSettingsTheme(themeGuess(null))).catch(() => {});
+      });
     void runtimeSetupStatus()
       .then((s) => {
         setSetup(s);
@@ -260,11 +276,13 @@ function AppShell() {
     setSavedSettings(s);
     setTypingWpm(s.typingWpm);
     setThemeChoice(normalizeThemePreference(s.theme));
+    setThemeKnown(true);
   }, []);
 
   const switchTheme = useCallback(async (next: ThemeChoice) => {
     fadeThemeChange();
     setThemeChoice(next);
+    setThemeKnown(true);
     const stored = settingsRef.current ?? (await getSettings().catch(() => null));
     if (!stored) return;
     const updated: SettingsData = { ...stored, theme: toSettingsTheme(next) };

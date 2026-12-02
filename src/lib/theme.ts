@@ -31,23 +31,26 @@ export function urlThemeOverride(): "dark" | "light" | null {
   return p === "dark" || p === "light" ? p : null;
 }
 
-/** The choice the pre-paint cache holds. Nothing cached means a new install, which starts on Dark
- *  (the same default as Rust's settings), so "System" is cached as the word "system". */
-export function cachedThemeChoice(raw: string | null): ThemeChoice {
-  return raw === "light" || raw === "system" ? raw : "dark";
+/** The choice the pre-paint cache holds ("System" is cached as the word "system"), or null when nothing is
+ *  cached. Nothing cached is a new install (Dark, Rust's default) or the first launch after updating from a
+ *  version that cached System by removing the key: only the saved settings can tell which. */
+export function cachedThemeChoice(raw: string | null): ThemeChoice | null {
+  return raw === "dark" || raw === "light" || raw === "system" ? raw : null;
 }
 
-export function themeCacheValue(choice: ThemeChoice): string {
-  return choice;
+/** What to paint before the saved settings answer: the cached choice, or a new install's Dark. */
+export function themeGuess(cached: ThemeChoice | null): ThemeChoice {
+  return cached ?? "dark";
 }
 
-export function readCachedTheme(): ThemeChoice {
+/** The `?theme=` override or the cached choice; null when nothing is cached (see cachedThemeChoice). */
+export function readCachedTheme(): ThemeChoice | null {
   const fromUrl = urlThemeOverride();
   if (fromUrl) return fromUrl;
   try {
     return cachedThemeChoice(localStorage.getItem(THEME_STORAGE_KEY));
   } catch {
-    return "dark";
+    return null;
   }
 }
 
@@ -58,7 +61,7 @@ export function applyDomTheme(choice: ThemeChoice, persistCache = true): Resolve
   }
   if (persistCache && !urlThemeOverride()) {
     try {
-      localStorage.setItem(THEME_STORAGE_KEY, themeCacheValue(choice));
+      localStorage.setItem(THEME_STORAGE_KEY, choice);
     } catch {
       /* storage unavailable */
     }

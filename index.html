@@ -7,7 +7,8 @@
     <title>Wren</title>
     <script>
       // Pre-paint theme, before React loads (same rules as src/lib/theme.ts; scripts/unit-tests.mjs checks both).
-      // Nothing cached yet means a new install, which opens Dark. "system" follows the OS.
+      // "system" follows the OS. Nothing cached is only a guess (a new install's Dark): App waits for the
+      // saved settings before it caches anything or shows the window (themeGuess in theme.ts).
       (function () {
         try {
           var p = new URLSearchParams(location.search).get("theme");

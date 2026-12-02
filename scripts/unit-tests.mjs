@@ -6,7 +6,7 @@ import { chartDay as statsChartDay, hourShare, hourSpan, speedTrend, todaySavedM
 import { replaceWord, wordCount, markMatches } from "../src/lib/text.ts";
 import { copyTextWith } from "../src/lib/copy.ts";
 import { appName, computeTimeSavedMs, dayLabel, formatBytes, formatClock, formatSavedShort, hourLabel, whenLabel } from "../src/lib/format.ts";
-import { THEME_STORAGE_KEY, cachedThemeChoice, normalizeThemePreference, resolveTheme, themeCacheValue, toSettingsTheme } from "../src/lib/theme.ts";
+import { THEME_STORAGE_KEY, cachedThemeChoice, normalizeThemePreference, resolveTheme, themeGuess, toSettingsTheme } from "../src/lib/theme.ts";
 import { dismissMsFor } from "../src/popup/dismiss.ts";
 import { assignColours, speakerColour, groupRuns, formatElapsed, displayName, captureNote, footerLabel, spendLine, durationLabel } from "../src/lib/meetingText.ts";
 import { meetingPeople, speakerLook } from "../src/pages/meeting/speakers.ts";
@@ -206,14 +206,16 @@ test("theme helpers resolve dark, light and system preferences", () => {
   assert.equal(resolveTheme("system", false), "light");
 });
 
-test("theme cache: a new install paints Dark first; a saved choice, System included, is kept", () => {
-  assert.equal(cachedThemeChoice(null), "dark"); // nothing cached yet: a new install
+test("theme cache: a saved choice, System included, is kept; nothing cached is unknown, not Dark", () => {
+  // Nothing cached: a new install (Dark), or the first launch after updating from a version that cached
+  // System by removing the key (code review #9). Only the saved settings can tell, so it stays unknown.
+  assert.equal(cachedThemeChoice(null), null);
+  assert.equal(cachedThemeChoice("nonsense"), null);
   assert.equal(cachedThemeChoice("dark"), "dark");
   assert.equal(cachedThemeChoice("light"), "light");
   assert.equal(cachedThemeChoice("system"), "system");
-  assert.equal(cachedThemeChoice("nonsense"), "dark");
-  assert.equal(themeCacheValue("system"), "system"); // stored, so it isn't mistaken for "nothing cached"
-  assert.equal(themeCacheValue("light"), "light");
+  assert.equal(themeGuess(null), "dark", "until the settings answer, the pre-paint guesses a new install's Dark");
+  assert.equal(themeGuess("system"), "system");
 });
 
 test("theme cache: index.html's pre-paint script agrees with theme.ts", () => {
@@ -232,7 +234,7 @@ test("theme cache: index.html's pre-paint script agrees with theme.ts", () => {
   };
   for (const osDark of [false, true]) {
     for (const cached of [null, "dark", "light", "system"])
-      assert.equal(paint(cached, osDark), resolveTheme(cachedThemeChoice(cached), osDark), `cached ${cached}, OS dark ${osDark}`);
+      assert.equal(paint(cached, osDark), resolveTheme(themeGuess(cachedThemeChoice(cached)), osDark), `cached ${cached}, OS dark ${osDark}`);
     assert.equal(paint("dark", osDark, "?theme=light"), "light");
   }
   assert.equal(paint(null, false), "dark", "a new install on a light OS still opens Dark");

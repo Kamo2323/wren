@@ -324,6 +324,18 @@ export const popupHitRect = (r: { x: number; y: number; w: number; h: number }):
   inTauri ? call("popup_hit_rect", r) : Promise.resolve();
 
 let readySent = false;
+let showAfter: Promise<void> = Promise.resolve();
+
+/** Keeps the window hidden until `p` settles, even once the page has painted. App uses it while the theme is
+ *  only the pre-paint's guess, so the window never opens in the wrong theme. Rust still shows the window
+ *  after MAIN_SHOW_FALLBACK_MS. Call it before mainReady(). */
+export function showMainAfter(p: Promise<unknown>): void {
+  showAfter = p.then(
+    () => undefined,
+    () => undefined,
+  );
+}
+
 /** The main window has painted its first screen: Rust shows the window (once), and the load-in can start
  *  once the window is on screen (`main_ready` answers whether it is; with `--hidden` it isn't yet, and
  *  `main://shown` follows when it opens). Safe to call often. */
@@ -331,7 +343,8 @@ export function mainReady(): void {
   markLoadInReady();
   if (readySent || !inTauri) return;
   readySent = true;
-  void call<boolean>("main_ready")
+  void showAfter
+    .then(() => call<boolean>("main_ready"))
     .then((visible) => {
       if (visible) markWindowShown();
     })
