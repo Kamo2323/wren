@@ -26,7 +26,7 @@ import { EmptyState, LoadError } from "../components/Empty";
 import { Avatars, RowList } from "../components/ListRow";
 import { MeetingStatus } from "../components/MeetingStatus";
 import { PageHeader } from "../components/PageHeader";
-import { Panel } from "../components/Panel";
+import { Panel, PanelBody, PanelTotal } from "../components/Panel";
 import { useToast } from "../components/Toast";
 import { FIX_PERMISSIONS_HINT, FixPermissionsButton } from "../components/FixPermissions";
 import { AudioLines, CircleAlert, NotebookPen, Sparkles, Users } from "../components/Icon";
@@ -48,7 +48,9 @@ function MeetingItem({ m, me, active, onOpen }: { m: MeetingRow; me: string; act
   return (
     <button type="button" className={`row meeting-card ${live ? "is-live" : ""}`} onClick={onOpen}>
       <span className="meeting-card__when num">
-        <span className="meeting-card__time">{timeOf(m.startedAtUtc)}</span>
+        <span className="meeting-card__time">
+          <span>{timeOf(m.startedAtUtc)}</span>
+        </span>
         {length && <span className="meeting-card__length">{length}</span>}
       </span>
       <span className="row__body">
@@ -85,30 +87,23 @@ function SystemAudioCard({ onFixed }: { onFixed: () => void }) {
   );
 }
 
-/** The list's total in History's style: quiet words, brighter numbers. */
-function ListTotal({ text }: { text: string }) {
-  return (
-    <p className="meetings-total num">
-      {text.split(/([\d,]+)/).map((part, i) => (i % 2 ? <strong key={i}>{part}</strong> : part))}
-    </p>
-  );
-}
-
 /** Shown only if the list takes a moment (it fades in after a short delay, so a quick load never flashes it). */
 function ListSkeleton() {
   return (
-    <div className="meetings-skeleton" aria-busy="true" aria-label="Loading meetings">
-      <Panel label="Loading meetings" className="meetings-list">
-        <div className="meetings-skeleton__day" />
-        {[0, 1, 2].map((i) => (
-          <div key={i} className="meetings-skeleton__row" aria-hidden="true">
-            <span className="sk sk--time" />
-            <span className="meetings-skeleton__lines">
-              <span className="sk sk--title" />
-              <span className="sk sk--text" />
-            </span>
-          </div>
-        ))}
+    <div className="meetings-skeleton" role="group" aria-busy="true" aria-label="Loading meetings">
+      <Panel title="All meetings" className="meetings-list">
+        <PanelBody flush>
+          <div className="meetings-skeleton__day" />
+          {[0, 1, 2].map((i) => (
+            <div key={i} className="meetings-skeleton__row" aria-hidden="true">
+              <span className="sk sk--time" />
+              <span className="meetings-skeleton__lines">
+                <span className="sk sk--title" />
+                <span className="sk sk--text" />
+              </span>
+            </div>
+          ))}
+        </PanelBody>
       </Panel>
     </div>
   );
@@ -245,18 +240,23 @@ function MeetingList({ userName, onOpen }: { userName: string; onOpen: (id: stri
       {failed && rows === null && <LoadError what="your meetings" onRetry={load} />}
       {rows && rows.length === 0 && <NoMeetings />}
       {groups.length > 0 && (
-        <Panel label="All meetings" className={`meetings-list ${hasLong ? "has-long" : ""}`}>
-          <ListTotal text={meetingsTotal(rows ?? [], active)} />
-          {groups.map((g) => (
-            <section className="day meetings-day" key={g.label} aria-label={g.label}>
-              <h2 className="day__label">{g.label}</h2>
-              <RowList>
-                {g.rows.map((m) => (
-                  <MeetingItem key={m.id} m={m} me={userName} active={active} onOpen={() => onOpen(m.id)} />
-                ))}
-              </RowList>
-            </section>
-          ))}
+        <Panel
+          title="All meetings"
+          aside={<PanelTotal {...meetingsTotal(rows ?? [], active)} />}
+          className={`meetings-list ${hasLong ? "has-long" : ""}`}
+        >
+          <PanelBody flush>
+            {groups.map((g) => (
+              <section className="day meetings-day" key={g.label} aria-label={g.label}>
+                <h3 className="day__label">{g.label}</h3>
+                <RowList>
+                  {g.rows.map((m) => (
+                    <MeetingItem key={m.id} m={m} me={userName} active={active} onOpen={() => onOpen(m.id)} />
+                  ))}
+                </RowList>
+              </section>
+            ))}
+          </PanelBody>
         </Panel>
       )}
     </div>

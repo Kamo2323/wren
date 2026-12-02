@@ -48,32 +48,21 @@
   --page-gap: var(--gap);
   gap: var(--page-gap);
 }
-.meetings-list {
-  padding: 0 8px 12px;
+/* With the last row's own 8 px, its text ends 20 px above the panel's edge. */
+.meetings-list .panel__body {
+  padding-bottom: 12px;
 }
-/* A day heads the rows under it: larger and brighter than their times, and clearly nearer to them than to the
-   hairline above. */
+/* Home's quiet day label (.day__label, as above Home's dictations): 8 px under the panel's head, and 13 px above its
+   rows' text like there (5 px here, 8 px in the row). Its line is a whole 17 px (Home's is 16.8), so every row below
+   sits on whole pixels. */
 .meetings-list .day__label {
   margin: 0;
-  padding: 20px 12px 1px;
-  font-size: 13.5px;
-  font-weight: 550;
-  line-height: 16px;
-  color: var(--text-1);
+  padding: 8px 12px 5px;
+  line-height: 17px;
 }
-/* The list's total, on the first day heading's line and ending at the rows' right edge. */
-.meetings-total {
-  position: absolute;
-  top: 20px;
-  right: var(--panel-x);
-  font-size: 13.5px;
-  line-height: 16px;
-  white-space: nowrap;
-  color: var(--text-3);
-}
-.meetings-total strong {
-  font-weight: 500;
-  color: var(--text-1);
+/* Clearly nearer to its own rows than to the hairline above: 20 px, as much as the first label has under the head. */
+.meetings-list .meetings-day + .meetings-day .day__label {
+  padding-top: 20px;
 }
 /* Home's hairline between days, hidden next to a hovered or focused row like the ones between rows. */
 .meetings-day + .meetings-day {
@@ -109,10 +98,15 @@
 .has-long .meeting-card__when {
   width: 66px;
 }
+/* The line is the title's (14 px on 20 px), so the smaller time inside it sits on the title's baseline. */
 .meeting-card__time {
-  font-size: 12.5px;
+  font-size: 14px;
   line-height: 20px;
   color: var(--text-2);
+}
+.meeting-card__time > span {
+  font-size: 12.5px;
+  line-height: 1;
 }
 .meeting-card__length {
   font-size: 12.5px;
@@ -160,7 +154,7 @@
 .meetings-skeleton__day {
   width: 52px;
   height: 10px;
-  margin: 23px 12px 4px;
+  margin: 11px 12px 8px;
   border-radius: 5px;
   background: var(--chip);
 }

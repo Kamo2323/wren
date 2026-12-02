@@ -1585,21 +1585,27 @@ test("history: the header total says which time it covers: the kept days, or the
 
 const mRow = (id, minutes, status = "ended") => ({ id, status, durationMs: minutes * 60_000 });
 test("meetings: the total counts the meetings and adds up their lengths", () => {
-  assert.equal(meetingsTotal([mRow("a", 32), mRow("b", 47), mRow("c", 58), mRow("d", 24)], null), "4 meetings · 2 h 41 min");
-  assert.equal(meetingsTotal([mRow("a", 32)], null), "1 meeting · 32 min");
-  assert.equal(meetingsTotal([mRow("a", 32), mRow("b", 10, "interrupted")], null), "2 meetings · 42 min");
+  assert.deepEqual(meetingsTotal([mRow("a", 32), mRow("b", 47), mRow("c", 58), mRow("d", 24)], null), { value: "2h 41m", unit: "in 4 meetings" });
+  assert.deepEqual(meetingsTotal([mRow("a", 32)], null), { value: "32m", unit: "in 1 meeting" });
+  assert.deepEqual(meetingsTotal([mRow("a", 32), mRow("b", 10, "interrupted")], null), { value: "42m", unit: "in 2 meetings" });
+});
+test("meetings: the total rounds to the minute like the rows do", () => {
+  const ms = (n) => [{ id: "a", status: "ended", durationMs: n }];
+  assert.deepEqual(meetingsTotal(ms(32 * 60_000 + 40_000), null), { value: "33m", unit: "in 1 meeting" });
+  assert.deepEqual(meetingsTotal(ms(20_000), null), { value: "1m", unit: "in 1 meeting" });
+  assert.deepEqual(meetingsTotal(ms(59 * 60_000 + 40_000), null), { value: "1h", unit: "in 1 meeting" });
 });
 test("meetings: the total leaves its time out when no meeting has one", () => {
-  assert.equal(meetingsTotal([mRow("a", 0), mRow("b", 0)], null), "2 meetings");
-  assert.equal(meetingsTotal([mRow("a", 0, "recording")], null), "1 meeting");
+  assert.deepEqual(meetingsTotal([mRow("a", 0), mRow("b", 0)], null), { value: "2", unit: "meetings" });
+  assert.deepEqual(meetingsTotal([mRow("a", 0, "recording")], null), { value: "1", unit: "meeting" });
 });
 test("meetings: the live meeting counts its time so far, never its stored length", () => {
   const live = { id: "a", elapsedMs: 12 * 60_000 };
   assert.equal(meetingMs(mRow("a", 500, "recording"), live), 12 * 60_000);
   assert.equal(meetingMs(mRow("a", 500, "recording"), null), null);
   assert.equal(meetingMs(mRow("a", 500, "paused"), null), null);
-  assert.equal(meetingsTotal([mRow("a", 500, "recording"), mRow("b", 47)], live), "2 meetings · 59 min");
-  assert.equal(meetingsTotal([mRow("a", 500, "recording"), mRow("b", 47)], null), "2 meetings · 47 min");
+  assert.deepEqual(meetingsTotal([mRow("a", 500, "recording"), mRow("b", 47)], live), { value: "59m", unit: "in 2 meetings" });
+  assert.deepEqual(meetingsTotal([mRow("a", 500, "recording"), mRow("b", 47)], null), { value: "47m", unit: "in 2 meetings" });
 });
 
 // ---------- Settings (ticket 11): the speech engine's facts and the section index ----------
