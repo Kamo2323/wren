@@ -1,6 +1,6 @@
 /* Dictionary (C2): the page header, then one panel. Its head holds the tabs and the list's order; under it
-   sit the tab's add form (Learned: a short note), a hairline, and the list. Words is an A-to-Z index in
-   columns. Replacements and Learned rows share one column grid (`.dict-grid`) with the add form above them,
+   sit a hairline, the tab's add form (Learned: a short note), another hairline, and the list. Words is an
+   A-to-Z index in columns. Replacements and Learned rows share one column grid (`.dict-grid`) with the add form above them,
    so heard → written lines up from the two fields down the whole list. On every tab the form, the hairlines
    and the last thing in each row end at the panel's 20 px edge. */
 
@@ -16,8 +16,13 @@
 :root[data-theme="light"] .dict-panel {
   --row-line: var(--line-strong);
 }
+/* The open meeting's toolbar: the same height, and a hairline from edge to edge (1 px in, so it meets the
+   panel's own edge without crossing it). */
 .dict-panel__head {
-  padding-bottom: 10px;
+  min-height: 54px;
+  margin-inline: 1px;
+  padding: 10px calc(var(--panel-x) - 1px);
+  border-bottom: 1px solid var(--row-line);
 }
 
 /* A tab switch is a short fade (nothing moves with reduced motion; see components.css). */
@@ -41,7 +46,7 @@
 .addbar,
 .dict-intro {
   margin: 0 var(--panel-x);
-  padding: 10px 0 16px;
+  padding: 16px 0;
   border-bottom: 1px solid var(--row-line);
 }
 .addbar {
@@ -170,8 +175,9 @@
   }
 }
 @container dict (max-width: 799.98px) {
-  .addbar--word {
-    padding-bottom: 12px;
+  .addbar,
+  .dict-intro {
+    padding-block: 12px;
   }
   .dict-words {
     padding-block: 6px;
@@ -188,7 +194,7 @@
   color: var(--text-1);
   overflow-wrap: anywhere;
 }
-.wordchip .dict-uses {
+.wordchip :is(.dict-uses, .dict-new) {
   line-height: 19px;
 }
 .wordchip.is-muted .wordchip__text {
@@ -207,6 +213,13 @@
   color: var(--text-3);
   white-space: nowrap;
 }
+/* "New" in the accent, until the first use */
+.dict-new {
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--accent-text);
+  white-space: nowrap;
+}
 .dict-uses__n {
   font-size: 13.5px;
   font-weight: 500;
@@ -216,6 +229,7 @@
   color: var(--text-2);
 }
 :root[data-theme="light"] .is-muted .dict-uses,
+.is-muted .dict-new,
 .is-muted .dict-uses__n {
   color: var(--text-3);
 }
