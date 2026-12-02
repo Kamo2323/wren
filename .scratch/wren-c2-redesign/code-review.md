@@ -207,3 +207,107 @@ Severity:
 - **Spec:** about 10 findings. Worst: Home polling the meeting list every second while recording (#4), and the Mac frame untested on a Mac (#6).
 - **Correctness pass:** it confirmed #1–#5 and added #9 and #18. It found no crash-level bugs in the Rust, settings, load-in or theme paths.
 - **Totals:** 3 bugs, 7 risks, 8 cleanups.
+
+## Fixes (implementer)
+
+Done 2026-12-02 on branch `worktree-agent-a2b655c7be74cdaca`, from `redesign/c2-build` at `73d9605` (8 fix
+commits, `ea5d22b`..`5205422`, then this note). Failing tests were written first for the initials helper, the
+"is this me?" helper, the Dictionary count, the polling filter, `has_notes` / `nav_counts` (Rust), the theme
+cache, the time-saved phrase and the reference-line maths.
+
+### One line per finding
+
+1. **Initials: fixed.** One `initials()` in `src/lib/people.ts`; ListRow's copy is gone, and a unit test fails
+   if any other file defines one. "(Guest) Ben" reads "GB" on Home, the Meetings list and the open meeting.
+2. **Dictionary count: fixed.** The page's Words / Replacements / Learned derivation moved to
+   `src/lib/dictionary.ts` (`dictionaryShown`); the sidebar counts its rows. The C2 mock gained three hand-added
+   words, so the page still lists the mock-up's 38 (41 entries, 3 learned pairs merged).
+3. **"Is this me?": fixed.** One `isMe()` / `otherPeople()` in `src/lib/people.ts` (ignores case and surrounding
+   spaces, each name once), used by Home, the Meetings list (which now leaves the user out; App passes
+   `userName`) and the open meeting's header.
+4. **Home polling: fixed.** `src/lib/activeMeeting.ts` `whenActiveMeetingChanges` reloads only when a meeting
+   starts, pauses, resumes or ends (test: an hour of 1 s ticks → 4 reloads). Home and `useNavCounts` share it.
+5. **Four meeting reads before the window shows: fixed.** `meeting_list` / `meeting_get` return `has_notes`
+   (Rust, `EXISTS` on `meeting_notes`, tested); Home's `withNotes` / `meetingGet` calls are gone.
+6. **Mac frame never run on a Mac: not fixed.** Nothing in the code is clearly wrong; where macOS draws the
+   traffic lights and whether the strip drags can only be seen on a Mac. Ticket 15's Mac half still needs
+   Maximilian at his Mac.
+7. **Stats average and typing speed: fixed.** DotChart takes a `reference` (a dashed grey line with a short
+   label, placed by `dotReference` in `src/lib/dots.ts`). Words per day draws "Average" and says under the dots
+   "794 words a day on average. You dictated on 26 of the last 30 days." Speaking speed draws "Typing N" on the
+   same scale when it falls inside the chart; with the C2 data it doesn't (typing 52 is below the chart's floor
+   of about 115 wpm, which keeps the trend readable), and the existing line under the chart says how the two
+   compare. No locked decision is broken: DECISIONS' "header and dots only" is Home's Words per day card, and
+   SPEC §11 only asks for round dot charts.
+8. **Unrequested behaviour changes: partly fixed.** Home no longer imports from the Meetings page
+   (`src/lib/meetingNav.ts`). The six behaviour changes are kept, since none removes a behaviour; **they need
+   Maximilian's yes or no** (listed under "For Maximilian" below).
+9. **System users flashed Dark: fixed (Windows build only, not run live).** Nothing cached is now "unknown"
+   (`cachedThemeChoice` → null). The pre-paint still guesses a new install's Dark, but App never caches the guess
+   or sends it to the native title bar (Rust coloured that from the saved settings at startup), and `mainReady`
+   waits for the settings (`showMainAfter`), so the window opens in the saved theme.
+10. **Starfield under the Windows title bar: not fixed.** Running the patch behind the title area needs the page
+    to draw in the title bar, which DECISIONS §8 rules out (native Windows frame, keeps Snap Layouts). The
+    current fade over the page's top 16 px stays: `after-fixes/windows/starfield-on-home-dark-1200x800.png`.
+11. **Mock data in the bundle: fixed.** `mock.ts`, `mockC2.ts` and `mock.css` load with a top-level
+    `await import()` only outside Tauri. Main chunk 703 kB → 648 kB. Loaded with a stand-in
+    `__TAURI_INTERNALS__`, the page fetches none of the mock chunks. (meetings.ts keeps its own small inline mock,
+    as on main.)
+12. **Dead CSS: fixed.** All the listed rules are gone from `components.css`.
+13. **Dead helpers: fixed.** `formatSaved`, `formatSavedText`, `niceTicks` (and its tests), `savedParts`
+    (tests moved onto `savedCountParts`), DitherBand's `strength` prop and `themeCacheValue` are gone.
+14. **Copies: fixed.** One each of `chartDay` + date parsing (`format.ts`), `plural`, the time-saved breakdown
+    (`format.ts savedUnits`: the copies had drifted, 1,234h vs 1234h), the dictation keys (`Chip.tsx
+    dictationKeys`, used by KeyChord hints and ChordKeys), `HISTORY_ALL` (`lib/history.ts`), and the scripts'
+    `wait` / `settle` / argument helpers (`scripts/lib/util.mjs`). KeyChord and ChordKeys both stay: one is the
+    small inline hint, the other the big empty-state keycaps.
+15. **Counts fetched whole lists: fixed.** Rust `nav_counts` counts meetings and dictations (tested against
+    `meeting_list` / `recent`). The Dictionary count still reads the list, because it must merge learned pairs
+    like the page does (#2).
+16. **"Sky": fixed.** `StarfieldBox`, `starfieldStars`, `.starfield`, `LOAD_IN.starfield`. The `--sky-a` /
+    `--sky-b` tokens keep the locked mock-up's names, because a test checks tokens.css against it.
+17. **`"dark" | "light"`: fixed.** `ResolvedTheme` everywhere.
+18. **Lock race: fixed.** `scripts/lib/live-lock.ps1` `Enter-LiveLock` takes the lock with `cmd /c mkdir`
+    (atomic); live-check.ps1 and live-load-in.ps1 (same race) both use it. Two jobs racing on a scratch lock: one
+    took it at once, the other only after it was released.
+
+### Ticket 15's list (items 1, 3, 4)
+
+1. **Arrow scrollbars in Transcript / Enhanced: fixed in code, not seen in the real app.** `.mdoc__scroll` no
+   longer sets `scrollbar-width` / `scrollbar-color`, so base.css's pill applies (computed `scrollbar-width` is
+   now `auto`). A unit test keeps every stylesheet free of both. Headless Edge hides scrollbars, so the bar
+   itself needs the next live check.
+3. **Page name twice: fixed** with the suggested approach. While a page's own title is on screen the strip
+   leaves the name out (`PageHeader`'s `usePageTitleRef`, an IntersectionObserver on the scroll area); once the
+   title scrolls away the name fades in (160 ms, none with reduced motion). It hides at once, so a new page's
+   name never fades out on arrival. Home keeps "Home", Setup's heading counts as its title, and an open meeting's
+   strip says "Meetings" over the meeting's own title. Why this over the alternatives: removing the strip names
+   loses the page name on long scrolled pages, and removing the big headings loses their descriptions and
+   actions. check-pages covers all of it.
+4. **"saved." alone at 960: fixed.** "about 14 minutes saved." is one unbreakable phrase (`Phrase.keep`), so the
+   line breaks at the comma: `after-fixes/windows/home-light-960x640.png`.
+
+### Checks (raw, last lines)
+
+- `npm run build`: `✓ built in 960ms` (exit 0; the `__dirname` config warning and the 500 kB chunk warning were
+  already there).
+- `node scripts/unit-tests.mjs`: 109 PASS, 0 FAIL, `all unit tests passed`, exit 0.
+- `node scripts/check-pages.mjs --no-build`: 228 PASS, 0 FAIL, `all checks passed`, exit 0.
+- `cargo test` (src-tauri, shared target): `test result: ok. 512 passed; 0 failed; 16 ignored`.
+- `npm run shots`: `64 of 64 shots clean` (Mac layout) and `64 of 64 shots clean` (`--windows`). Looked at every
+  page in both themes. Kept in `docs/design/redesign/after-fixes/` (Windows page shots and contact sheet, Mac
+  contact sheet, Windows starfield).
+
+### Not verified
+
+- The real app (no live run): the Windows scrollbar (ticket 15 #1), the theme hold on a first launch after
+  updating (#9), and `scripts/live-walk.mjs`, whose `settle` now comes from `scripts/lib/util.mjs`.
+- Anything on a Mac (#6).
+
+### For Maximilian
+
+- **Six behaviour changes nobody asked for (#8), kept:** Meeting Delete is a popover that closes on Escape or a
+  click outside; a failed re-read keeps the meeting on screen; the Dictionary add form highlights the row that
+  already matches; the Settings index marks the section being read; the theme switch cross-fades; Home shows 6
+  recent dictations instead of 8 (as the mock-up does). Yes or no to each.
+- Still his from ticket 15: item 2 (the maximised content cap) and item 5 (red and amber against gate G2).
