@@ -352,7 +352,7 @@ function MicSection({
             aria-valuenow={mic.state === "on" ? Math.round(mic.level * 100) : 0}
           >
             {Array.from({ length: METER_DOTS }, (_, i) => (
-              <span key={i} className={`mictest__dot ${i < lit ? "is-lit" : ""}`} />
+              <span key={i} className={`mictest__dot ${i < lit ? "is-lit" : ""} ${i >= METER_DOTS - 4 ? "is-hot" : ""}`} />
             ))}
           </div>
           <span className="mictest__note">

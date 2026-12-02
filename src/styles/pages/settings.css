@@ -301,6 +301,10 @@
 .mictest__dot.is-lit {
   background: var(--accent-graph);
 }
+/* the top four: too loud */
+.mictest__dot.is-lit.is-hot {
+  background: var(--warn);
+}
 .mictest__note {
   flex: 1;
   min-width: 190px;
