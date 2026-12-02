@@ -2,6 +2,7 @@
 // directly:  node scripts/unit-tests.mjs   (exit code 1 on any failure)
 import assert from "node:assert/strict";
 import { niceTicks, dayWpm } from "../src/lib/chart.ts";
+import { chartDay, hourShare, hourSpan, speedTrend, todaySavedMs, weekDays } from "../src/lib/statsView.ts";
 import { replaceWord, wordCount, markMatches } from "../src/lib/text.ts";
 import { copyTextWith } from "../src/lib/copy.ts";
 import { appName, computeTimeSavedMs, dayLabel, formatBytes, formatClock, formatSavedShort, hourLabel, whenLabel } from "../src/lib/format.ts";
@@ -409,6 +410,59 @@ test("C2 mock: words per hour follow the mock-up's dictations per hour and add u
     for (let j = 0; j < 24; j++) if (C2.byHour[i] < C2.byHour[j]) assert.ok(h[i] < h[j], `hour ${i} below hour ${j}`);
   }
   assert.equal(h.indexOf(Math.max(...h)), 15);
+});
+
+// ---------- Stats page (ticket 10): what it reads off the stats, checked against the C2 mock-up ----------
+test("Stats: this week runs Monday to Sunday, the days still to come are empty, today is marked", () =>
+  inLondon(() => {
+    const w = weekDays(c2Stats(C2_NOW).daily);
+    // Wednesday 2 Dec: Monday 30 Nov and Tuesday 1 Dec, then today; Thursday to Sunday are still to come.
+    assert.deepEqual(w.values, [...C2.words30.slice(-3), 0, 0, 0, 0]);
+    assert.equal(w.today, 2);
+    assert.equal(sum(w.values), 4_210);
+  }));
+test("Stats: today's time saved is the mock-up's \"about 14 minutes\" at 52 wpm typing, nothing on a day off", () =>
+  inLondon(() => {
+    const s = c2Stats(C2_NOW);
+    assert.equal(Math.round(todaySavedMs(s.daily, 52) / 60_000), Math.round(C2.minutesSaved30[29]));
+    assert.equal(formatSavedShort(todaySavedMs(s.daily, 52)), "14m");
+    // typing at 100 wpm: 1,160 words is 11.6 min typed, minus about 8.2 min spoken
+    assert.equal(formatSavedShort(todaySavedMs(s.daily, 100)), "3m");
+    assert.equal(todaySavedMs([...s.daily.slice(0, 29), { date: "2026-12-02", words: 0, speakingMs: 0 }], 52), 0);
+    assert.equal(todaySavedMs([], 52), 0);
+  }));
+test("Stats: the speed trend keeps each day's real wpm, and its dots show the climb from 126 to 146 wpm", () => {
+  const t = speedTrend(c2Stats(C2_NOW).daily);
+  assert.deepEqual(t.wpm.map((v) => (v === null ? 0 : Math.round(v))), C2.wpm30);
+  C2.wpm30.forEach((w, i) => {
+    assert.equal(t.dots[i] === 0, w === 0, `day ${i}: no dots only on a day nothing was spoken`);
+    C2.wpm30.forEach((v, j) => {
+      if (w && v && w < v) assert.ok(t.dots[i] < t.dots[j], `day ${i} (${w} wpm) below day ${j} (${v} wpm)`);
+    });
+  });
+  // Stacks from zero would all be 86 % to 100 % full; the slowest day should read at most half the fastest.
+  const spoken = t.dots.filter((d) => d > 0);
+  assert.ok(Math.min(...spoken) <= Math.max(...spoken) / 2, `${Math.min(...spoken)} vs ${Math.max(...spoken)}`);
+  // One spoken day still shows; nothing spoken shows nothing.
+  const one = speedTrend([{ date: "2026-12-01", words: 0, speakingMs: 0 }, { date: "2026-12-02", words: 150, speakingMs: 60_000 }]);
+  assert.deepEqual(one.wpm, [null, 150]);
+  assert.ok(one.dots[0] === 0 && one.dots[1] > 0);
+  assert.deepEqual(speedTrend([{ date: "2026-12-02", words: 0, speakingMs: 0 }]).dots, [0]);
+});
+test("Stats: the busiest hour is 3 pm with the mock-up's 13 % share; none before any words", () => {
+  const s = c2Stats(C2_NOW);
+  assert.equal(hourLabel(s.busiestHour), "3 pm");
+  assert.equal(hourShare(s.hourly, s.busiestHour), Math.round((100 * C2.byHour[15]) / sum(C2.byHour)));
+  assert.equal(hourShare(s.hourly, s.busiestHour), 13);
+  assert.equal(hourShare(s.hourly, null), 0);
+  assert.equal(hourShare(Array(24).fill(0), 15), 0);
+});
+test("Stats: chart labels read like the mock-up's (\"Mon 23 Nov\", \"Today, 2 Dec\", \"3 pm to 4 pm\")", () => {
+  assert.equal(chartDay("2026-11-23", false), "Mon 23 Nov");
+  assert.equal(chartDay("2026-12-02", true), "Today, 2 Dec");
+  assert.equal(hourSpan(15), "3 pm to 4 pm");
+  assert.equal(hourSpan(23), "11 pm to 12 am");
+  assert.equal(hourSpan(11), "11 am to 12 pm");
 });
 
 test("C2 mock: History holds the mock-up's six recent dictations first, then six older ones", () =>
