@@ -27,9 +27,9 @@ export interface Cross {
 }
 
 /** Where the real Mac's traffic lights sit, in the sidebar's coordinates (= the patch's on the Mac). The
- *  native buttons aren't in the page, so they can't be measured. tauri.conf.json puts them 18 px in; ticket
- *  04 reasons their centre lands 19 to 24 px down. This box holds both, inside the 48 px top strip. */
-export const MAC_LIGHTS: StarfieldBox = { left: 16, top: 10, right: 74, bottom: 34 };
+ *  native buttons aren't in the page, so they can't be measured there. On a real Mac, tauri.conf.json's
+ *  x 18, y 26 puts them 18 to 78 px in, with their centre 24 px down, level with the page name. */
+export const MAC_LIGHTS: StarfieldBox = { left: 16, top: 10, right: 78, bottom: 38 };
 
 /** Space kept clear around each box: 6 px left and right, 5 px above and below (the mock-up's). */
 const PAD_X = 6;

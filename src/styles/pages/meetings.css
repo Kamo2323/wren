@@ -257,6 +257,26 @@
   height: calc(100vh - var(--head-h, 48px) - 30px);
   min-height: 440px;
 }
+/* With a banner above it, the open meeting takes what is left, so the page doesn't get a scrollbar beside the
+   meeting's own. A window too short for 440 px still scrolls. */
+.main-scroll:has(> .banner-wrap):has(.meeting-view) {
+  display: flex;
+  flex-direction: column;
+}
+.main-scroll:has(> .banner-wrap):has(.meeting-view) > .banner-wrap {
+  flex: none;
+}
+.main-scroll:has(> .banner-wrap):has(.meeting-view) > .stage-inner {
+  box-sizing: border-box;
+  flex: 1 0 auto;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+}
+.main-scroll:has(> .banner-wrap) .meeting-view:not(.meeting-view--gone) {
+  flex: 1 1 440px;
+  height: auto;
+}
 .meeting-view--gone {
   align-items: flex-start;
   height: auto;
@@ -634,6 +654,11 @@
 /* Mac: WebKit reserves no gutter (frame.css). */
 .shell--mac .mdoc__scroll {
   overflow-y: scroll;
+}
+/* Mac: WebKit paints long Inter text about 1.5 px wider than it lays it out, so the space before bold text looked
+   narrow. Any letter-spacing at all makes the two agree (checked in the real Mac app). */
+.shell--mac .enh-body {
+  letter-spacing: 0.001px;
 }
 /* An empty state is centred in the panel, not over the text column. */
 .transcript.is-empty,

@@ -27,6 +27,16 @@ Mac, and the hill climb doesn't depend on it.
 
 ## Comments
 
+**Mac fixes checked, second subagent (2026-12-02, night).** On `c0a0be0`, in the real Mac app:
+- **Passed:** page edges and scrollbars, popup letters, engine line, banner gap, meeting date, the Setup page. Unit tests passed, Rust 566 passed, 0 failed.
+- **Measured:** `trafficLightPosition.y` 26 puts the lights' centre at 24.00 pt, the page name's is at 23.75. At 22 it was 20.00. The lights end at x 78.
+- **Since then, on the Windows PC (not looked at on the Mac):** `y` 26, the starfield's kept-clear box to x 78, "Undo" on the same baseline as
+  "Learned", one scrollbar instead of two under a banner (two banners at 960x640 still scroll), and a 0.001 px letter-spacing on the Mac's
+  Enhanced notes for the narrow space before bold text. The subagent saw that spacing fix work in the app. Its cause is a guess.
+- **Wren Test:** `/Users/maximilian/Code/Wren/.live-test/mac-real/`, own bundle ID `com.maximilian.wren.c2test`, built from `c0a0be0` with `y` 26. It doesn't
+  have the other fixes above. Start and Stop scripts are beside it. Clean-up afterwards: run Stop, remove the "Wren Test" permission rows,
+  delete the folder and `com.maximilian.wren.c2test` in `~/Library/WebKit` and `~/Library/Caches`.
+
 **Mac half, agent part (2026-12-02, late evening).** A T3 subagent on Maximilian's MacBook tested commit `8b59556` in a separate test app (own bundle
 ID, made-up data). The boxes above stay open until Maximilian has used the redesign on the Mac himself.
 - **Checks:** build ok, unit tests passed, `cargo test --lib --bins --tests` 566 passed, 0 failed, 16 ignored. Plain `cargo test` doesn't compile on

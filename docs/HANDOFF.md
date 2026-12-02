@@ -16,13 +16,12 @@
 - **Real-app test on Windows:** passed, both halves. Results: `docs/design/redesign/after-hillclimb/REAL-APP-TEST.md`. The Rust failure didn't come back
   in 37 runs, and its cause is unknown. Microphone overrun warnings are older than the redesign, and 15 in a 14 second meeting is unexplained.
 - **Mac half of ticket 15:** the subagent's part is done, see the top comment in `.scratch/wren-c2-redesign/issues/15-live-check.md`. Five display
-  problems are fixed in `6f6bd69`, pushed. Two are open: the traffic lights' height and a narrow space before bold text.
+  problems are fixed in `6f6bd69`, pushed.
 - **Maximilian's Mac dictations (2026-12-02, 22:19) went through the installed 0.1.15,** so the redesign is untested by him there.
 - **Permissions cleanup:** Maximilian ran the `tccutil` command, and his installed Mac Wren still pastes (he confirmed both, 2026-12-02).
-- **Running:** a T3 subagent on the MacBook (thread "Wren C2: check Mac fixes, build test Wren") checks the fixes, measures
-  `trafficLightPosition.y` and builds "Wren Test" in `.live-test/mac-real/` with start and stop scripts. It doesn't launch it.
-- **Next step:** put the measured `y` in `src-tauri/tauri.conf.json`, then Maximilian's dictations and Teams call in Wren Test. Then, each with
-  his yes, a PR into main with PR #10 brought in, and a release.
+- **Wren Test is ready on the Mac** (`.live-test/mac-real/`, never launched by an agent). Maximilian has the steps for his dictations and a Teams call.
+- **Not pushed:** the second round of Mac fixes (top comment in ticket 15). Not looked at on a Mac yet, except the bold spacing and `y` 26.
+- **Next step:** Maximilian's result from Wren Test, then the clean-up. Then, each with his yes: push, a PR into main with PR #10 brought in, a release.
 
 ## C2 build done, hill climb paused after pass 1 round 6 (2026-12-02, afternoon)
 

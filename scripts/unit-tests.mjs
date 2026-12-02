@@ -1875,10 +1875,10 @@ test("starfield: no star or cross sits on the logo, the name or the traffic ligh
   }
   assert.deepEqual(starfieldStars(0, 96, MOCK_KEEP_OUT), { stars: [], crosses: [] });
 });
-test("starfield: the real Mac's traffic lights are kept clear wherever ticket 04 reasons they land", () => {
-  // tauri.conf.json trafficLightPosition {x: 18, y: 22}: lights start at x 18; their centre lands near y 19 or 24.
-  for (const centre of [19, 24]) {
-    const lights = { left: 18, top: centre - 6, right: 70, bottom: centre + 6 };
+test("starfield: the real Mac's traffic lights are kept clear where they were measured", () => {
+  // tauri.conf.json trafficLightPosition {x: 18, y: 26}, measured on the MacBook: x 18 to 78, centred at y 24.
+  for (const centre of [24]) {
+    const lights = { left: 18, top: centre - 7, right: 78, bottom: centre + 7 };
     assert.ok(
       MAC_LIGHTS.left <= lights.left && MAC_LIGHTS.top <= lights.top && MAC_LIGHTS.right >= lights.right && MAC_LIGHTS.bottom >= lights.bottom,
       `lights centred at ${centre} stick out of ${JSON.stringify(MAC_LIGHTS)}`,

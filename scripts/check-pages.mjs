@@ -236,6 +236,12 @@ check("banner can be hidden", (await page.locator(".banner").count()) === 0);
 await page.goto(`${base}/index.html#home`);
 await page.waitForSelector(".tcard");
 check("no banner when nothing else runs", (await page.locator(".banner").count()) === 0);
+// An open meeting under a banner fills what is left of the window: one scrollbar, not two.
+await page.goto(`${base}/index.html?mock=c2&others=Glaido#meetings`);
+await page.getByText("Weekly sync with Sarah").first().click();
+await page.waitForSelector(".mdoc__scroll");
+const overBanner = await page.evaluate(() => { const s = document.querySelector(".main-scroll"); return [document.querySelectorAll(".banner").length, s.scrollHeight - s.clientHeight]; });
+check("an open meeting under a banner does not make the page scroll", overBanner[0] === 1 && overBanner[1] <= 1, JSON.stringify(overBanner));
 
 // UX polish (Task 11): plain engine words; when something is wrong the footer opens Settings at the engine
 await page.goto(`${base}/index.html#home`);
