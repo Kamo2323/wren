@@ -1,0 +1,121 @@
+{
+ "gates": {
+  "G1": {
+   "result": "pass",
+   "where": "All four shots. Dark has a near-black page with faintly purple panels. Light has a cool grey page, near-white panels, its own dot and border strengths and a pale dither."
+  },
+  "G2": {
+   "result": "pass",
+   "where": "Lavender appears only on the band, logo, active nav icon, today's dots, last sparkline bar and notes sparkle. Green is only on the Ready dot. The traffic lights are system controls."
+  },
+  "G3": {
+   "result": "pass",
+   "where": "Inter in the greeting, figures, panel titles and rows. No serif and no monospace caps labels in any shot."
+  },
+  "G4": {
+   "result": "pass",
+   "where": "Words per day uses round dots. Time saved uses a thin bar sparkline. There are no solid bar or line charts."
+  },
+  "G5": {
+   "result": "pass",
+   "where": "The order is top panel, stats row D, Words per day with header and dots only, Recent meetings, Recent dictations. At 960 Recent dictations is below the fold, and src/pages/Home.tsx places it after Recent meetings."
+  },
+  "G6": {
+   "result": "pass",
+   "where": "The dither band in the top panel is the only decoration. There is no starfield behind the logo and no photo."
+  },
+  "G7": {
+   "result": "pass",
+   "where": "The theme switch is at the top right. The sidebar has nav with counts for Meetings, History and Dictionary, Settings and Ready at the bottom, and the traffic lights inside it."
+  },
+  "G8": {
+   "result": "pass",
+   "where": "All four shots. No text overlaps, no panel is clipped and there is no horizontal scrollbar. Content cut at the bottom edge is the normal page scroll."
+  }
+ },
+ "scores": {
+  "home": {
+   "C1": {
+    "score": 8.9,
+    "why": "In the top panel, the 30 px greeting, the bright beam and the 38 px '9h 42m' are close in strength, so the time saved figure does not lead as firmly as Quarra's numerals do. In Recent meetings, 'Enhanced notes ready' repeats on three of four rows and adds a second text column to scan."
+   },
+   "C2": {
+    "score": 8.9,
+    "why": "At 1200 the sparkline ends near x=617 and the divider is at x=790, which leaves about 170 px empty in the lead half while the three small stats fill theirs. In Recent dictations the text wraps near x=950, which leaves about 200 px empty on the right of the panel."
+   },
+   "C3": {
+    "score": 9,
+    "why": "Secondary text uses several near-identical sizes, 12, 12.5, 13 and 14 px, across the date, stat labels, context line and row details. The steps are too small to read as a deliberate scale. The small stats at 17 px are also a big drop from the 38 px lead."
+   },
+   "C4": {
+    "score": 9.1,
+    "why": "In dark, the brightest part of the band near x=860 is close to white-lavender and is cut hard by the panel's top edge, so it is the strongest spot on the page. The panel fill and border are so close to the page colour that the lower panels look slightly flat beside Quarra's."
+   },
+   "C5": {
+    "score": 8.8,
+    "why": "At 1200 the Words per day stacks are about 5 px apart with 2 px between dots, so busy neighbouring days merge into one grey block around x=500 to 560 and x=620 to 680. Single days are harder to pick out than in Fulcrum's chart. The sparkline has no visible cue that it covers 14 days."
+   },
+   "C6": {
+    "score": 8.9,
+    "why": "The unlit dots in Words per day are almost invisible on the near-white panel, so the grid that gives Fulcrum's chart its finish is nearly lost. The lit dots are a flat mid-grey that looks heavy at 1200. The dither fades to a pale wash at the right side of the band."
+   },
+   "C7": {
+    "score": 8.9,
+    "why": "At 960x640 the third meeting row is cut just under its title, so the fold lands in the middle of a row. The sparkline is squeezed to about 70 px with bars nearly touching. The summary wraps to two lines, which makes the text block crowded above the divider."
+   },
+   "C8": {
+    "score": 9.1,
+    "why": "Panel headers share one pattern, but their right sides differ: a 20 px total in Words per day and 13 px links in the other two. The app label in Recent dictations is a filled chip, while the meeting statuses are bare icon and text and the avatars are outlined circles, so small labels have three treatments."
+   }
+  }
+ },
+ "fixes": {
+  "home": [
+   {
+    "criterion": "C5",
+    "change": "Widen the gap between day stacks to about 7 px by using slightly smaller dots (4 px, 2 px apart), so each day reads as its own column.",
+    "where": "Words per day dots at 1200x800, both themes"
+   },
+   {
+    "criterion": "C2",
+    "change": "Let the sparkline grow to fill the lead half, ending about 27 px before the divider, with the same 14 thin bars spaced wider.",
+    "where": "Stats row, between 'Time saved' and the divider at 1200x800"
+   },
+   {
+    "criterion": "C1",
+    "change": "Raise the '9h 42m' digits to about 44 px at 1200 and 36 px at 960, and keep the greeting at its current size, so time saved clearly leads.",
+    "where": "Stats row lead figure"
+   },
+   {
+    "criterion": "C6",
+    "change": "Raise the light theme's unlit dots from 3.8% to about 6% opacity so the full grid shows behind the stacks.",
+    "where": "Words per day, light theme, --dot-off"
+   },
+   {
+    "criterion": "C4",
+    "change": "Lower the peak brightness of the beam by about 15% and let it fade over the last few pixels before the panel's top border.",
+    "where": "Dither band near x=860, dark theme at 1200x800"
+   },
+   {
+    "criterion": "C7",
+    "change": "Trim about 12 px from the chart's height and tighten the meeting rows, so the third row shows whole with its date line.",
+    "where": "Words per day and Recent meetings at 960x640"
+   },
+   {
+    "criterion": "C3",
+    "change": "Reduce secondary text to two sizes, 13 px for labels and dates and 12 px for context lines, and drop 12.5 px.",
+    "where": "Date line, hotkey hint and stat labels"
+   },
+   {
+    "criterion": "C8",
+    "change": "Give the app label the same treatment as the meeting status: icon and text with no fill.",
+    "where": "'Claude' chip in Recent dictations"
+   },
+   {
+    "criterion": "C2",
+    "change": "Raise the maximum line width of dictation text so it wraps about 100 px later, closer to the panel's right padding.",
+    "where": "Recent dictations text at 1200x800"
+   }
+  ]
+ }
+}
