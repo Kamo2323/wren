@@ -343,17 +343,25 @@ function MicSection({
           >
             {testing ? "Stop test" : "Test microphone"}
           </Button>
-          <div
-            className="mictest__meter"
-            role="meter"
-            aria-label="Microphone level"
-            aria-valuemin={0}
-            aria-valuemax={100}
-            aria-valuenow={mic.state === "on" ? Math.round(mic.level * 100) : 0}
-          >
-            {Array.from({ length: METER_DOTS }, (_, i) => (
-              <span key={i} className={`mictest__dot ${i < lit ? "is-lit" : ""} ${i >= METER_DOTS - 4 ? "is-hot" : ""}`} />
-            ))}
+          <div className="mictest__scale">
+            <span className="mictest__end" aria-hidden="true">
+              Quiet
+            </span>
+            <div
+              className="mictest__meter"
+              role="meter"
+              aria-label="Microphone level"
+              aria-valuemin={0}
+              aria-valuemax={100}
+              aria-valuenow={mic.state === "on" ? Math.round(mic.level * 100) : 0}
+            >
+              {Array.from({ length: METER_DOTS }, (_, i) => (
+                <span key={i} className={`mictest__dot ${i < lit ? "is-lit" : ""} ${i >= METER_DOTS - 4 ? "is-hot" : ""}`} />
+              ))}
+            </div>
+            <span className="mictest__end mictest__end--loud" aria-hidden="true">
+              Loud
+            </span>
           </div>
           <span className="mictest__note">
             {mic.state === "error" ? (
