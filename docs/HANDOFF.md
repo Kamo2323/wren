@@ -1,5 +1,26 @@
 # Wren — handoff and decision log
 
+## Redesign: hill climb set up, not run (2026-12-02, late)
+
+- **Written.**
+  - `docs/design/redesign/SCORING.md`: 8 gates (pass or fail, from DECISIONS.md), 8 criteria scored 1 to 10,
+    and the four references with Maximilian's notes.
+  - `docs/design/redesign/HILLCLIMB.md`: the overnight rules.
+- **His correction.** The C2 mock-up does NOT outrank the references. Judges never see it. Home is judged
+  against the references and SCORING.md like every other page.
+- **Council seats.** All three answered a test task on 2026-12-02: Claude Opus 5.5, GPT 6.2 Sol and
+  Gemini 4 Neon at xhigh.
+- **My additions, pending his OK** (in HILLCLIMB.md):
+  - round caps of 6 rounds in pass 1 and 8 in pass 2
+  - a plateau stop after 3 rounds with no new best
+  - no new round after 06:00
+  - up to 3 changes per round in pass 1, and up to 2 per page in pass 2
+  - Home frozen in pass 2
+  - a failed gate reverts the round
+  - rounds compare with the last kept round
+- **Not done.** The build (tickets 01 to 15) and the hill climb itself.
+- **Next step.** Maximilian reviews SCORING.md and HILLCLIMB.md. Then start the build at ticket 01.
+
 ## Redesign: 15 build tickets published (2026-12-02, night)
 
 - **Setup.** The Matt Pocock skills are set up for Wren. `CLAUDE.md` is new and has an "Agent skills" section.
