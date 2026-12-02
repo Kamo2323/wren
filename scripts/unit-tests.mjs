@@ -17,6 +17,7 @@ import { greeting, hourParts, longDate, meetingWhen, savedContext, savedCountPar
 import { engineLine, engineWords, navCountLabel } from "../src/lib/sidebar.ts";
 import { dotFill, dotLayout, dotReference, homeDotLayout, sparkFit, sparkHeights } from "../src/lib/dots.ts";
 import { ditherField, ditherPixels, homeGlow, meetingGlow, setupGlow } from "../src/lib/dither.ts";
+import { spaceVerdict } from "../src/lib/setupSpace.ts";
 import { GALLERY_SECTIONS, galleryPage } from "../src/lib/gallery.ts";
 import { daySummary, historyDays, rowsOnDay } from "../src/lib/history.ts";
 import { currentSection, engineSpecs } from "../src/lib/settingsPage.ts";
@@ -471,6 +472,15 @@ test("wordSpot: words run down even columns, extra words in the first ones", () 
     for (let n = 0; n < 40; n++) assert.deepEqual(columns(n, cols).flat(), Array.from({ length: n }, (_, i) => i), `${n} words in ${cols}`);
 });
 
+test("setup: says enough or not enough space only when both figures are known", () => {
+  const gb = 1e9;
+  assert.equal(spaceVerdict({ neededBytes: 2.62 * gb, freeBytes: 212.4 * gb }), "enough");
+  assert.equal(spaceVerdict({ neededBytes: 6.21 * gb, freeBytes: 6.21 * gb }), "enough");
+  assert.equal(spaceVerdict({ neededBytes: 6.21 * gb, freeBytes: 6.21 * gb - 1 }), "short");
+  assert.equal(spaceVerdict({ neededBytes: 6.21 * gb, freeBytes: 0 }), "short");
+  assert.equal(spaceVerdict({ neededBytes: 6.21 * gb, freeBytes: null }), null);
+  assert.equal(spaceVerdict({ neededBytes: 0, freeBytes: 212.4 * gb }), null);
+});
 test("developer setup scripts pin the same runtime as the in-app setup", () => {
   const root = fileURLToPath(new URL("..", import.meta.url));
   const manifest = JSON.parse(readFileSync(join(root, "sidecar", "runtime-manifest.json"), "utf8"));
@@ -1449,10 +1459,10 @@ const OTHER_BANDS = [
   // the title and the date under it (the people chips beside the date are opaque), and the Delete button
   { name: "meeting", glow: meetingGlow, w: 929, h: 100, texts: [[55, 308, 19, 48], [55, 228, 59, 83]], button: [819, 910, 15, 53], text: 0.05 },
   { name: "meeting", glow: meetingGlow, w: 722, h: 94, texts: [[53, 277, 19, 44], [53, 226, 57, 81]], button: [616, 707, 13, 51], text: 0.05 },
-  // the heading and the two lines under it; at 960 they reach further across, where the mock-up's glow has 0.18.
+  // the heading and the two lines under it, which are narrower at 960 since round 2
   // Round 2: the streaks end before the panel's right edge (`edge`: the most light in its last 12 px).
   { name: "setup", glow: setupGlow, w: 931, h: 140, texts: [[20, 361, 22, 58], [20, 556, 68, 106]], text: 0.03, edge: 0.02 },
-  { name: "setup", glow: setupGlow, w: 724, h: 124, texts: [[20, 317, 19, 50], [20, 533, 59, 95]], text: 0.12, edge: 0.06 },
+  { name: "setup", glow: setupGlow, w: 724, h: 124, texts: [[20, 317, 19, 50], [20, 461, 59, 95]], text: 0.05, edge: 0.06 },
   // Setup once it's done, with the hotkey pill: Home's glow. The boxes fit the longest text, on the processor.
   { name: "setup ready", glow: homeGlow, w: 931, h: 159, texts: [[20, 183, 49, 83], [20, 431, 91, 133]], text: 0.1 },
   { name: "setup ready", glow: homeGlow, w: 724, h: 145, texts: [[20, 165, 45, 75], [20, 416, 83, 123]], text: 0.1 },
