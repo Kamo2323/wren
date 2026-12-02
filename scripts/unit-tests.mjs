@@ -2,7 +2,7 @@
 // directly:  node scripts/unit-tests.mjs   (exit code 1 on any failure)
 import assert from "node:assert/strict";
 import { niceTicks, dayWpm } from "../src/lib/chart.ts";
-import { chartDay, hourShare, hourSpan, speedTrend, todaySavedMs, weekDays } from "../src/lib/statsView.ts";
+import { chartDay as statsChartDay, hourShare, hourSpan, speedTrend, todaySavedMs, weekDays } from "../src/lib/statsView.ts";
 import { replaceWord, wordCount, markMatches } from "../src/lib/text.ts";
 import { copyTextWith } from "../src/lib/copy.ts";
 import { appName, computeTimeSavedMs, dayLabel, formatBytes, formatClock, formatSavedShort, hourLabel, whenLabel } from "../src/lib/format.ts";
@@ -494,8 +494,8 @@ test("Stats: the busiest hour is 3 pm with the mock-up's 13 % share; none before
   assert.equal(hourShare(Array(24).fill(0), 15), 0);
 });
 test("Stats: chart labels read like the mock-up's (\"Mon 23 Nov\", \"Today, 2 Dec\", \"3 pm to 4 pm\")", () => {
-  assert.equal(chartDay("2026-11-23", false), "Mon 23 Nov");
-  assert.equal(chartDay("2026-12-02", true), "Today, 2 Dec");
+  assert.equal(statsChartDay("2026-11-23", false), "Mon 23 Nov");
+  assert.equal(statsChartDay("2026-12-02", true), "Today, 2 Dec");
   assert.equal(hourSpan(15), "3 pm to 4 pm");
   assert.equal(hourSpan(23), "11 pm to 12 am");
   assert.equal(hourSpan(11), "11 am to 12 pm");
@@ -1032,6 +1032,8 @@ test("history: a day's note counts its dictations and words, or its matches whil
   assert.equal(daySummary([hRow("big", "2026-12-02T08:00:00Z", 1234)], false), "1 dictation · 1,234 words");
   assert.equal(daySummary([H_ROWS[0]], true), "1 match");
   assert.equal(daySummary(H_ROWS, true), "5 matches");
+});
+
 // ---------- Settings (ticket 11): the speech engine's facts and the section index ----------
 
 test("Settings engine facts: a ready graphics card shows its model, where it runs and its memory", () => {
