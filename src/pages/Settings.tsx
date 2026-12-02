@@ -1,6 +1,6 @@
 // Settings in C2 (ticket 11): a page header, a section index (sticky beside the panels at full width, a row
-// above them in the 960 window) and one panel per section: Appearance (Dark / Light / System; ticket 14
-// adds the Starfield switch here), Microphone + live level test, Dictation, Learning, AI clean-up, Meeting
+// above them in the 960 window) and one panel per section: Appearance (Dark / Light / System, and the
+// Starfield switch from ticket 14), Microphone + live level test, Dictation, Learning, AI clean-up, Meeting
 // notes, Speech engine, History, Other dictation apps, Updates, then the app version.
 import { useCallback, useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import type { EngineStatus, Settings as SettingsData, UpdateStatus, WatcherStatus } from "../lib/types";
@@ -231,10 +231,14 @@ function AppearanceSection({
   choice,
   onSelect,
   isMac,
+  starfield,
+  onStarfield,
 }: {
   choice: ThemeChoice;
   onSelect: (next: ThemeChoice) => void;
   isMac: boolean;
+  starfield: boolean;
+  onStarfield: (on: boolean) => void;
 }) {
   const icon = { size: 14, strokeWidth: 1.5, "aria-hidden": true } as const;
   return (
@@ -256,7 +260,11 @@ function AppearanceSection({
           />
         }
       />
-      {/* Ticket 14 adds the Starfield switch here, as a second row (a SetRow with a Toggle). */}
+      <SetRow
+        title="Starfield"
+        desc="A small patch of stars behind the Wren logo, at the top of the sidebar."
+        control={<Toggle checked={starfield} onChange={onStarfield} label="Starfield" />}
+      />
     </Group>
   );
 }
@@ -1098,6 +1106,12 @@ export default function Settings({
     window.setTimeout(() => document.getElementById("claude-key")?.focus({ preventScroll: true }), 350);
   }, [scrollToGroup]);
 
+  // The top strip's Dark / Light switch saves the theme itself. Keep this page's copy in step, so the next
+  // change saved here (a switch, a field) doesn't write the old theme back.
+  useEffect(() => {
+    if (latest.current) latest.current = { ...latest.current, theme: toSettingsTheme(themeChoice) };
+  }, [themeChoice]);
+
   const update = useCallback(
     async (patch: Partial<SettingsData>) => {
       const before = latest.current;
@@ -1142,6 +1156,8 @@ export default function Settings({
             <AppearanceSection
               choice={themeChoice}
               isMac={isMac}
+              starfield={settings.starfield}
+              onStarfield={(on) => void update({ starfield: on })}
               onSelect={(next) => {
                 if (latest.current) {
                   latest.current = { ...latest.current, theme: toSettingsTheme(next) };

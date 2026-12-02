@@ -1,0 +1,60 @@
+/* The starfield (GLOSSARY "Starfield"), Settings → Appearance → Starfield, off by default: one small patch
+   of stars and soft purple glow behind the logo at the top left of the sidebar. Copied from the C2 mock-up
+   (docs/design/redesign/directions/c2/home.css, "Starfield"); components/Starfield.tsx draws the stars and
+   keeps them off the logo, the name and the Mac's traffic lights. Colours: --star, --sky-a, --sky-b (tokens.css). */
+.sky {
+  --cy: 30px; /* the centre of the logo row, in the patch's coordinates */
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 100%;
+  height: 96px;
+  pointer-events: none;
+  background:
+    radial-gradient(130px 58px at 61px var(--cy), var(--sky-a), rgba(0, 0, 0, 0) 100%),
+    radial-gradient(230px 84px at 73px calc(var(--cy) - 26px), var(--sky-b), rgba(0, 0, 0, 0) 100%);
+  /* Fades out at the bottom and towards the right, so the patch has no edges. */
+  -webkit-mask-image:
+    linear-gradient(to bottom, #000 calc(100% - 30px), rgba(0, 0, 0, 0) 100%),
+    linear-gradient(to right, #000 45%, rgba(0, 0, 0, 0) 100%);
+  -webkit-mask-composite: source-in;
+  mask-image:
+    linear-gradient(to bottom, #000 calc(100% - 30px), rgba(0, 0, 0, 0) 100%),
+    linear-gradient(to right, #000 45%, rgba(0, 0, 0, 0) 100%);
+  mask-composite: intersect;
+}
+
+/* Mac: the patch fills the strip the traffic lights sit in (frame.css --mac-top, 48 px) and the logo row. */
+.shell--mac .sky {
+  --cy: 66px;
+}
+
+/* Windows: the mock-up runs the patch 32 px up behind its drawn title bar. The real title bar is native
+   (DECISIONS "Title bar": coloured the page's colour, no drawing behind it), so those 32 px sit above the
+   page, under the title bar, and the patch fades in over the page's top 16 px instead of stopping in a line
+   where the page meets the title bar. Below that it's the mock-up's patch, star for star. */
+.shell:not(.shell--mac) .sky {
+  top: -32px;
+  height: 92px;
+  --cy: 62px;
+  -webkit-mask-image:
+    linear-gradient(to bottom, rgba(0, 0, 0, 0) 32px, #000 48px),
+    linear-gradient(to bottom, #000 calc(100% - 30px), rgba(0, 0, 0, 0) 100%),
+    linear-gradient(to right, #000 45%, rgba(0, 0, 0, 0) 100%);
+  mask-image:
+    linear-gradient(to bottom, rgba(0, 0, 0, 0) 32px, #000 48px),
+    linear-gradient(to bottom, #000 calc(100% - 30px), rgba(0, 0, 0, 0) 100%),
+    linear-gradient(to right, #000 45%, rgba(0, 0, 0, 0) 100%);
+}
+
+.sky svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  fill: var(--star);
+}
+.sky svg path {
+  stroke: var(--star);
+  fill: none;
+}

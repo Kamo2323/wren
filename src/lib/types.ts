@@ -66,6 +66,9 @@ export interface Settings {
   willowSeedImported: boolean;
   /** Colour theme preference: `null` / omitted follows the OS, or `"dark"` / `"light"`. New installs start on `"dark"`. */
   theme?: "dark" | "light" | null;
+  /** Settings → Appearance → Starfield: the patch of stars behind the sidebar's logo. Off by default
+   *  (src-tauri/src/settings.rs). */
+  starfield: boolean;
   /** Name on the user's own meeting lines. */
   meetingName: string;
   /** "claude-opus-5-5" | "claude-sonnet-5-5" */

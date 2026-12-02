@@ -1,0 +1,66 @@
+{
+  "layout": "windows",
+  "starfield": true,
+  "clock": "2026-12-02T09:30:00.000Z",
+  "timezone": "Europe/London",
+  "data": "?mock=c2 (src/lib/mockC2.ts, from docs/design/redesign/directions/shared/data.js)",
+  "scale": 1,
+  "commit": "d019cd8",
+  "shots": [
+    {
+      "page": "home",
+      "theme": "dark",
+      "size": "1200x800",
+      "file": "home-dark-1200x800.png"
+    },
+    {
+      "page": "home",
+      "theme": "dark",
+      "size": "960x640",
+      "file": "home-dark-960x640.png"
+    },
+    {
+      "page": "home",
+      "theme": "light",
+      "size": "1200x800",
+      "file": "home-light-1200x800.png"
+    },
+    {
+      "page": "home",
+      "theme": "light",
+      "size": "960x640",
+      "file": "home-light-960x640.png"
+    },
+    {
+      "page": "settings",
+      "theme": "dark",
+      "size": "1200x800",
+      "file": "settings-dark-1200x800.png"
+    },
+    {
+      "page": "settings",
+      "theme": "dark",
+      "size": "960x640",
+      "file": "settings-dark-960x640.png"
+    },
+    {
+      "page": "settings",
+      "theme": "light",
+      "size": "1200x800",
+      "file": "settings-light-1200x800.png"
+    },
+    {
+      "page": "settings",
+      "theme": "light",
+      "size": "960x640",
+      "file": "settings-light-960x640.png"
+    }
+  ],
+  "sheets": [
+    "contact-sheet.png",
+    "sheet-dark.png",
+    "sheet-light.png",
+    "sheet-1200.png",
+    "sheet-960.png"
+  ]
+}

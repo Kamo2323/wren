@@ -21,6 +21,7 @@ import { GALLERY_SECTIONS, galleryPage } from "../src/lib/gallery.ts";
 import { daySummary, historyDays, rowsOnDay } from "../src/lib/history.ts";
 import { currentSection, engineSpecs } from "../src/lib/settingsPage.ts";
 import { LOAD_IN, LOAD_IN_BAND, LOAD_IN_COUNT, LOAD_IN_MAX_MS, bandLevel, countProgress, createLoadInGate } from "../src/lib/loadIn.ts";
+import { MAC_LIGHTS, skyStars } from "../src/lib/starfield.ts";
 import vm from "node:vm";
 import JSZip from "jszip";
 import { readFileSync, readdirSync, statSync } from "node:fs";
@@ -1185,6 +1186,73 @@ test("Load-in: at the end of its count, Time saved reads exactly as it does with
     assert.deepEqual(c.parts.map((p) => p.format(c.to)), shown.map((p) => p.value), `values for ${ms} ms`);
     assert.deepEqual(c.parts.map((p) => p.unit), shown.map((p) => p.unit), `units for ${ms} ms`);
   }
+});
+
+// ---------- starfield (ticket 14) ----------
+// Expected stars are the locked mock-up's own output (docs/design/redesign/directions/c2/home.js, drawSky),
+// read from its .sky svg in Edge with ?starfield=on, dark, at 1200 and 960 wide, Mac layout. The boxes kept
+// clear are the ones home.js measured there: traffic lights, logo, name (in the patch's coordinates).
+const MOCK_KEEP_OUT = [
+  { left: 18, top: 18, right: 70, bottom: 30 },
+  { left: 20, top: 53, right: 46, bottom: 79 },
+  { left: 56, top: 55.15625, right: 94.96875, bottom: 76.84375 },
+];
+const MOCK_STARS_1200 =
+  "0.0,39.3,0.42,0.64 90.3,45.5,0.57,0.41 182.7,33.7,0.48,0.59 130.9,48.8,0.48,0.42 176.0,1.0,0.60,0.59 3.0,33.8,1.01,0.74 " +
+  "134.9,84.4,0.72,0.31 158.6,71.1,0.94,0.77 176.7,83.4,0.75,0.62 95.3,22.4,0.41,0.68 183.8,30.9,0.85,0.97 210.2,48.4,0.58,0.64 " +
+  "112.2,19.8,0.42,0.63 204.4,8.7,1.15,1.01 124.9,32.5,1.04,0.90 67.6,46.9,0.74,0.53 201.2,12.9,0.74,0.58 112.5,20.3,0.68,0.65 " +
+  "0.2,1.8,0.60,0.42 178.6,27.9,0.75,0.50 167.3,15.2,0.57,0.40 58.6,43.7,0.56,0.42 108.6,44.8,0.62,0.63 109.7,49.3,0.67,0.45 " +
+  "203.8,34.7,0.69,0.63 160.5,21.2,0.48,0.42 203.0,60.8,0.55,0.51 4.1,69.0,0.62,0.30 186.7,85.8,0.92,0.77 81.3,41.8,1.08,0.89 " +
+  "18.7,40.9,1.10,0.73 127.9,63.7,0.57,0.45 192.7,71.1,0.46,0.38 164.9,68.2,0.65,0.64 83.6,30.3,0.47,0.33 116.0,69.5,1.01,1.08 " +
+  "195.1,32.6,0.99,0.96 153.9,73.7,0.71,0.31 72.2,87.1,0.73,0.61 1.4,0.9,0.40,0.50 131.5,44.7,0.49,0.38 176.4,10.2,0.71,0.46 " +
+  "204.5,31.0,0.71,0.41 104.7,37.2,0.74,0.55 27.5,48.0,0.63,0.34 29.5,11.0,0.69,0.57 3.8,44.1,0.61,0.68 26.1,36.4,1.05,1.00";
+const starText = (s) => [s.x.toFixed(1), s.y.toFixed(1), s.r.toFixed(2), s.opacity.toFixed(2)].join(",");
+const crossPath = (c) => `M${c.x - c.arm} ${c.y}h${c.arm * 2}M${c.x} ${c.y - c.arm}v${c.arm * 2}`;
+
+test("starfield: the 221 × 96 patch (1200 wide, Mac) has the mock-up's 48 stars and 2 crosses, star for star", () => {
+  // At 1200 the patch is 220.8 px wide on screen and 221 units in its viewBox; home.js scales the boxes to match.
+  const sx = 221 / 220.796875;
+  const scaled = MOCK_KEEP_OUT.map((k) => ({ left: k.left * sx, top: k.top * sx, right: k.right * sx, bottom: k.bottom * sx }));
+  const sky = skyStars(221, 96, scaled);
+  assert.equal(sky.stars.map(starText).join(" "), MOCK_STARS_1200);
+  assert.deepEqual(sky.crosses.map(crossPath), [
+    "M129.6 19.200000000000003h6M132.6 16.200000000000003v6",
+    "M174.4 59.519999999999996h4.8M176.8 57.12v4.8",
+  ]);
+});
+test("starfield: the 196 px patch (960 wide) has the mock-up's 46 stars, the same sky squeezed", () => {
+  const sky = skyStars(196, 96, MOCK_KEEP_OUT);
+  assert.equal(sky.stars.length, 46);
+  assert.deepEqual(sky.stars.slice(0, 3).map(starText), ["0.0,39.3,0.42,0.64", "80.1,45.5,0.57,0.41", "162.0,33.7,0.48,0.59"]);
+  assert.equal(starText(sky.stars.at(-1)), "23.1,36.4,1.05,1.00");
+  assert.equal(sky.crosses.length, 2);
+});
+test("starfield: no star or cross sits on the logo, the name or the traffic lights, at any sidebar width", () => {
+  // home.js keeps 6 px clear left and right of each box and 5 px above and below.
+  const near = (x, y) => MOCK_KEEP_OUT.some((k) => x > k.left - 6 && x < k.right + 6 && y > k.top - 5 && y < k.bottom + 5);
+  for (const w of [150, 196, 210, 221, 300]) {
+    const sky = skyStars(w, 96, MOCK_KEEP_OUT);
+    const all = [...sky.stars, ...sky.crosses];
+    assert.ok(all.length > 20, `${w}: only ${all.length} shapes`);
+    for (const s of all) {
+      assert.ok(!near(s.x, s.y), `${w}: a shape at ${s.x.toFixed(1)}, ${s.y.toFixed(1)} sits on a kept-clear box`);
+      assert.ok(s.x >= 0 && s.x <= w && s.y >= 0 && s.y <= 96, `${w}: a shape outside the patch`);
+    }
+    assert.deepEqual(skyStars(w, 96, MOCK_KEEP_OUT), sky, `${w}: the same sky every time`);
+  }
+  assert.deepEqual(skyStars(0, 96, MOCK_KEEP_OUT), { stars: [], crosses: [] });
+});
+test("starfield: the real Mac's traffic lights are kept clear wherever ticket 04 reasons they land", () => {
+  // tauri.conf.json trafficLightPosition {x: 18, y: 22}: lights start at x 18; their centre lands near y 19 or 24.
+  for (const centre of [19, 24]) {
+    const lights = { left: 18, top: centre - 6, right: 70, bottom: centre + 6 };
+    assert.ok(
+      MAC_LIGHTS.left <= lights.left && MAC_LIGHTS.top <= lights.top && MAC_LIGHTS.right >= lights.right && MAC_LIGHTS.bottom >= lights.bottom,
+      `lights centred at ${centre} stick out of ${JSON.stringify(MAC_LIGHTS)}`,
+    );
+  }
+  // and it stays inside the 48 px strip above the logo row (frame.css --mac-top)
+  assert.ok(MAC_LIGHTS.bottom <= 48);
 });
 
 console.log(failed ? `${failed} test(s) failed` : "all unit tests passed");
