@@ -1,5 +1,5 @@
 /* Stats in C2 (ticket 10): the page header, the totals row, the Words per day dot chart, then the time-of-day
-   and speaking-speed dot charts side by side. The panel, dot chart, sparkline, dot row and tabs are the shared
+   and speaking-speed dot charts, side by side or stacked in a small window. The panel, dot chart, sparkline, dot row and tabs are the shared
    ones in components.css. The totals row is laid out here, in the sizes of Home's stats row D (.statrow). */
 
 .page--stats {
@@ -10,10 +10,11 @@
 }
 
 /* ---------- totals: all time as the lead, then three small totals behind a divider ----------
-   Every block has three lines of text on the same three baselines, and all the numbers share the second. */
+   Every block's lines sit on the same three baselines: the labels, then all the numbers with the lead's second line,
+   then the small totals' bars, dots and time saved. */
 .stats-totals {
   display: grid;
-  grid-template-columns: max-content minmax(0, 1fr);
+  grid-template-columns: minmax(min-content, max-content) minmax(max-content, 1fr);
   padding: 16px var(--panel-x);
   white-space: nowrap;
 }
@@ -31,11 +32,6 @@
   font-weight: 500;
   letter-spacing: -0.026em;
   color: var(--text-1);
-}
-.stats-lead__unit {
-  font-size: 18px;
-  letter-spacing: 0;
-  color: var(--text-2);
 }
 .stats-lead__text,
 .stats-total {
@@ -60,12 +56,6 @@
   font-size: 12px;
   color: var(--text-3);
 }
-.stats-total__row {
-  display: flex;
-  align-items: flex-end;
-  gap: 12px;
-  height: 20px;
-}
 .stats-total__value {
   font-size: 17px;
   line-height: 20px;
@@ -89,20 +79,40 @@
   line-height: 17px;
   color: var(--text-3);
 }
-/* the lead's second line, as tall as the small totals' numbers beside it */
-.stats-lead__text .stats-total__ctx:nth-child(2) {
-  align-items: flex-end;
-  height: 20px;
+/* The lead's second line, as tall as the small totals' numbers beside it: its baseline is the big number's. When years of
+   dictations leave no room for "412 dictations · 9h 42m saved", the time saved moves whole to the third line. */
+.stats-lead__ctx {
+  --dot: 11px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 0;
+  margin-left: calc(-1 * var(--dot));
+  padding-top: 3px;
+  clip-path: inset(0 0 0 var(--dot)); /* hides the dot of whatever starts a line */
+  font-size: 12px;
+  line-height: 17px;
+  color: var(--text-3);
 }
-/* Seven bars, Monday to Sunday, standing on the number's baseline. */
+.stats-lead__ctx span {
+  position: relative;
+  padding-left: var(--dot);
+}
+.stats-lead__ctx span::before {
+  content: "·" / "";
+  position: absolute;
+  left: 0;
+  width: var(--dot);
+  text-align: center;
+}
+/* Seven bars, Monday to Sunday, as wide and as tall as the streak's two lines of dots and level with them. */
 .stats-week {
   flex: none;
-  height: 16px;
-  gap: 3px;
-  margin-bottom: 4px;
+  height: 12px;
+  gap: 2px;
+  margin-bottom: 1px;
 }
 .stats-week i {
-  width: 4px;
+  width: 5px;
 }
 
 /* ---------- a chart panel: the head, then dots filling a fixed-height plot ---------- */
@@ -119,10 +129,10 @@
 .stats-plot {
   display: flex;
   flex-direction: column;
-  height: 153px; /* 22 rows of Home's 4 px dots, then 23 px of labels */
+  height: 160px; /* 18 rows of Home's 4 px dots, and 54 px of labels: the scale's two ends and the days */
 }
 .stats-plot--daily {
-  height: 183px; /* 27 rows */
+  height: 190px; /* 23 rows */
 }
 .stats-head-aside {
   display: flex;
@@ -130,10 +140,12 @@
   gap: 16px;
   min-width: 0;
 }
-/* centred in the head like the total, 1 px down: the tabs' text onto the total's baseline */
+/* centred in the head like the total, 1 px down: the tabs' text onto the total's baseline. The margin keeps this head as
+   tall as the others. */
 .stats-head-aside .tabs {
   position: relative;
   top: 1px;
+  margin-block: -4px;
 }
 .stats-chart__foot {
   margin-top: 14px;
@@ -172,9 +184,6 @@
     margin-top: calc(37.7px - 0.864em);
     font-size: 32px;
   }
-  .stats-lead__unit {
-    font-size: 15px;
-  }
   /* from a million words: room for the small totals beside it */
   .stats-lead.is-long {
     padding-right: 18px;
@@ -189,23 +198,28 @@
   .stats-minor {
     padding-left: 24px;
   }
+  /* no words yet today: "Keep it going" takes the dots' place, under the same number of days */
+  .stats-streak--idle {
+    position: absolute;
+    clip-path: inset(50%);
+  }
   .stats-total__value {
     font-size: 16px;
   }
+  /* the two lower charts in one column, like Home's middle row */
+  .stats-lower {
+    grid-template-columns: minmax(0, 1fr);
+  }
   .stats-plot {
-    height: 112px; /* 13 rows of 5 px dots */
+    height: 157px; /* 15 rows of 5 px dots, then the labels */
   }
   .stats-plot--daily {
-    height: 119px; /* 14 rows */
+    height: 171px; /* 17 rows */
   }
   .stats-plot .dotchart__plot {
     min-height: 0;
   }
   .stats-head-aside {
     gap: 12px;
-  }
-  .stats-last {
-    position: absolute;
-    clip-path: inset(50%);
   }
 }

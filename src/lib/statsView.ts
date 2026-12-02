@@ -1,7 +1,7 @@
 // What the Stats page reads off the stats (ticket 10): this week's days, today's time saved, the speaking
 // speed trend and the busiest hour's share. Pure; scripts/unit-tests.mjs loads it straight into Node.
 import type { DayPoint } from "./types";
-import { computeTimeSavedMs, hourLabel, localDay } from "./format.ts";
+import { computeTimeSavedMs, formatNumber, hourLabel, localDay, plural } from "./format.ts";
 import { dayWpm } from "./chart.ts";
 
 /**
@@ -26,8 +26,8 @@ export function todaySavedMs(daily: DayPoint[], typingWpm: number): number {
  * Speaking speed per day (null when nothing was spoken) and the dot chart's values for its trend. Speeds
  * sit in a narrow band (about 125 to 150 wpm), so stacks counted from zero would all look full. The dots
  * count from a floor below the slowest day instead, half the spread lower (at least 5 wpm), rounded down
- * to 5. The chart has no value axis, and its label shows each day's real wpm. `floor` is that starting point, so a
- * reference such as the typing speed goes on the same scale (`typingWpm - floor`).
+ * to 5. The chart labels that starting value and its top one, and its label shows each day's real wpm. `floor` is the
+ * starting point, so a reference such as the typing speed goes on the same scale (`typingWpm - floor`).
  */
 export function speedTrend(daily: DayPoint[]): { wpm: Array<number | null>; dots: number[]; floor: number } {
   const wpm = daily.map((d) => dayWpm(d.words, d.speakingMs));
@@ -70,8 +70,34 @@ export function dayTicks(daily: DayPoint[]): { index: number; text: string }[] {
   }));
 }
 
-/** The labels under the time-of-day chart. */
-export const HOUR_TICKS = [6, 12, 18].map((index) => ({ index, text: hourLabel(index) }));
+/** The labels under the time-of-day chart, midnight to midnight: the last hour's column ends at the day's other 12 am. */
+export const HOUR_TICKS = [...[0, 6, 12, 18].map((index) => ({ index, text: hourLabel(index) })), { index: 23, text: hourLabel(0) }];
+
+/** Words a day over the range, days off included, for the panel's head: "794", "0", or "Under 1" for a word or two a month. */
+export function dailyAverage(total: number, days: number): string {
+  const avg = days > 0 ? Math.round(total / days) : 0;
+  return avg === 0 && total > 0 ? "Under 1" : formatNumber(avg);
+}
+
+/** The note beside Words per day: "Last 30 days · 23,820 words on 26 days". `used` is the days with any words. */
+export function dailyNote(range: string, total: number, used: number): string {
+  return `Last ${range} days · ${total > 0 ? `${plural(total, "word", "words")} on ${plural(used, "day", "days")}` : "no words"}`;
+}
+
+/** Keeps the top label's line when a chart has nothing to show, so that two charts side by side stay level. */
+const NO_TOP = "\u00a0";
+
+/** A words chart's scale labels: its best value, and 0. */
+export function wordsScale(values: number[]): { top: string; base: string } {
+  const top = Math.max(0, ...values);
+  return { top: top > 0 ? plural(top, "word", "words") : NO_TOP, base: "0" };
+}
+
+/** The speaking-speed chart's scale labels: the fastest day, and the floor the dots count from. */
+export function speedScale({ wpm, floor }: { wpm: Array<number | null>; floor: number }): { top: string; base: string } {
+  const top = Math.max(0, ...wpm.map((v) => v ?? 0));
+  return { top: top > 0 ? `${Math.round(top)} wpm` : NO_TOP, base: `${floor} wpm` };
+}
 
 /** The busiest hour's share of all the words by hour, in whole percent; 0 with no hour or no words. */
 export function hourShare(hourly: number[], hour: number | null): number {

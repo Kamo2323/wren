@@ -451,17 +451,29 @@ check("Stats 30 days toggle restores 30 dot stacks", (await page.locator(".stats
     const at = await page.evaluate(() => {
       const box = (el) => el.getBoundingClientRect();
       const all = (sel) => [...document.querySelectorAll(sel)];
-      const plots = all(".stats-lower .dotchart__dots").map((d) => {
+      const edges = all(".stats-lower .dotchart__dots").map((d) => {
         const dots = [...d.querySelectorAll(".dotchart__dot")].map(box);
-        return `${Math.min(...dots.map((r) => r.top)).toFixed(1)} to ${Math.max(...dots.map((r) => r.bottom)).toFixed(1)}`;
+        return [Math.min(...dots.map((r) => r.top)), Math.max(...dots.map((r) => r.bottom))];
       });
+      const plots = edges.map(([top, bottom]) => `${top.toFixed(1)} to ${bottom.toFixed(1)}`);
+      const heights = edges.map(([top, bottom]) => (bottom - top).toFixed(1));
+      const [hour, speed] = all(".stats-lower .panel").map(box);
+      // Two dots across every column: its first dots sit in two places.
+      const across = all(".page--stats .dotchart__dots").map((d) => new Set([...d.querySelector(".dotchart__col").children].map((i) => box(i).left.toFixed(1))).size);
       const week = box(all(".stats-week")[0]);
       const bars = all(".stats-week i").map(box).filter((r) => r.left >= week.left - 0.5 && r.right <= week.right + 0.5).length;
       const inner = box(all(".stats-totals")[0]).right - 20;
       const past = all(".stats-total").filter((t) => box(t).right > inner + 0.5).length;
-      return { plots, bars, past, caption: Math.max(...all(".stats-chart__foot").map((f) => box(f).bottom)) };
+      const stacked = hour.left === speed.left && hour.width === speed.width && speed.top >= hour.bottom;
+      return { plots, heights, stacked, across, bars, past, caption: Math.max(...all(".stats-chart__foot").map((f) => box(f).bottom)) };
     });
-    check(`Stats ${width}: the lower charts' dot rows are level, all 7 days of the week show and the totals fit`, at.plots[0] === at.plots[1] && at.bars === 7 && at.past === 0, JSON.stringify(at));
+    // Side by side the two lower charts' dot rows are level; stacked in the small window they're the same height.
+    const level = width === 1200 ? !at.stacked && at.plots[0] === at.plots[1] : at.stacked && at.heights[0] === at.heights[1];
+    check(
+      `Stats ${width}: the lower charts are ${width === 1200 ? "side by side with level dot rows" : "stacked at one height"}, every column is two dots wide, all 7 days of the week show and the totals fit`,
+      level && at.across.join() === "2,2,2" && at.bars === 7 && at.past === 0,
+      JSON.stringify(at),
+    );
     if (width === 1200) check("Stats 1200x800: the lower charts' captions are inside the window", at.caption <= height, `${at.caption}`);
   }
   await page.setViewportSize(size);
