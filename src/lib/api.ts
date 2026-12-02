@@ -26,6 +26,7 @@ import { emptyStats, mockDictionary, mockStats, mockTranscriptions } from "./moc
 import { C2_NAME, c2Dictionary, c2Stats, c2Transcriptions } from "./mockC2";
 import { replaceWord, wordCount } from "./text";
 import { browserCopy, copyTextWith } from "./copy";
+import { markLoadInReady, markWindowShown } from "./loadIn";
 
 export { replaceWord } from "./text";
 
@@ -320,11 +321,18 @@ export const popupHitRect = (r: { x: number; y: number; w: number; h: number }):
   inTauri ? call("popup_hit_rect", r) : Promise.resolve();
 
 let readySent = false;
-/** The main window has painted its first screen: Rust shows the window (once). Safe to call often. */
+/** The main window has painted its first screen: Rust shows the window (once), and the load-in can start
+ *  once the window is on screen (`main_ready` answers whether it is; with `--hidden` it isn't yet, and
+ *  `main://shown` follows when it opens). Safe to call often. */
 export function mainReady(): void {
+  markLoadInReady();
   if (readySent || !inTauri) return;
   readySent = true;
-  void call("main_ready").catch(() => {});
+  void call<boolean>("main_ready")
+    .then((visible) => {
+      if (visible) markWindowShown();
+    })
+    .catch(() => {});
 }
 
 /** Accepts the Rust `EngineStatus` however serde tags it (unit strings, external or internal tags). */
@@ -639,6 +647,8 @@ export const onUpdateStatus = (h: (s: UpdateStatus) => void): Promise<Unlisten> 
   });
 };
 export const onOpenUpdates = (h: () => void) => on<unknown>("tray://open-updates", () => h());
+/** Rust has shown the main window (the first show, the tray, the dock, a second launch). */
+export const onMainShown = (h: () => void) => on<unknown>("main://shown", () => h());
 
 // ---------- helpers ----------
 

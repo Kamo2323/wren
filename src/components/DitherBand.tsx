@@ -1,13 +1,15 @@
 // The purple dither band (GLOSSARY "Dither band"): a pixel-dithered glow behind the content at the top of a
 // panel, as on Home's greeting. It sizes itself to its box and follows the theme (a short crossfade when the
-// theme switches, none with reduced motion). The pixels come from src/lib/dither.ts.
+// theme switches, none with reduced motion). During the load-in its light comes up from dark (src/lib/loadIn.ts).
+// The pixels come from src/lib/dither.ts.
 import { useEffect, useRef, type ReactNode } from "react";
 import { DITHER_PX, ditherField, ditherPixels, type DitherField } from "../lib/dither";
+import { bandLevel, loadInElapsed, subscribeLoadIn } from "../lib/loadIn";
 
 const themeNow = (): "dark" | "light" => (document.documentElement.dataset.theme === "light" ? "light" : "dark");
 
 export interface DitherBandProps {
-  /** Light strength, 0 to 1 (the load-in can raise it). Default 1. */
+  /** Light strength, 0 to 1. Default 1. (The load-in brings the light up by itself.) */
   strength?: number;
   className?: string;
   children?: ReactNode;
@@ -26,12 +28,13 @@ export function DitherBand({ strength = 1, className = "", children }: DitherBan
     let field: DitherField | null = null;
     let front = a;
     let theme = themeNow();
+    let level = bandLevel(loadInElapsed());
 
     const paint = (canvas: HTMLCanvasElement) => {
       const ctx = canvas.getContext("2d");
       if (!ctx || !field) return;
       const img = ctx.createImageData(field.cols, field.rows);
-      img.data.set(ditherPixels(field, theme, strength));
+      img.data.set(ditherPixels(field, theme, strength * level));
       ctx.putImageData(img, 0, 0);
     };
     const show = () => {
@@ -70,9 +73,17 @@ export function DitherBand({ strength = 1, className = "", children }: DitherBan
     ro.observe(box);
     const mo = new MutationObserver(retheme);
     mo.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
+    // The load-in: repaint the shown canvas as the light comes up (ends on full strength).
+    const offLoadIn = subscribeLoadIn(() => {
+      const next = bandLevel(loadInElapsed());
+      if (next === level) return;
+      level = next;
+      paint(front);
+    });
     return () => {
       ro.disconnect();
       mo.disconnect();
+      offLoadIn();
     };
   }, [strength]);
 

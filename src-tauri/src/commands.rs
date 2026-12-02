@@ -401,10 +401,12 @@ pub fn popup_hit_rect(x: f64, y: f64, w: f64, h: f64) {
     crate::popup::set_hit_rect(crate::popup::HitRect { x, y, w, h });
 }
 
-/// The main window's page has painted its first screen: show the window now (once).
+/// The main window's page has painted its first screen: show the window now (once). Answers whether
+/// the window is on screen, so the page knows to play its load-in (not yet when Wren started hidden).
 #[tauri::command]
-pub fn main_ready(app: AppHandle) {
+pub fn main_ready(app: AppHandle) -> bool {
     crate::tray::first_show(&app);
+    crate::tray::main_visible(&app)
 }
 
 /// Error popup click: open Wren.

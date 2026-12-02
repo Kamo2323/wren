@@ -338,7 +338,7 @@ async function shoot(spec, theme, size) {
   let cdp = null;
   try {
     await page.goto(`${base}/index.html?${query}${spec.hash ? `#${spec.hash}` : ""}`);
-    // past the shell's once-per-launch entrance (App.tsx SETTLE_MS = 1400)
+    // past the load-in (src/lib/loadIn.ts: under 1 s, plays on every shot, as each is a fresh launch)
     let settled = await settle(page, { minMs: 1600 });
     if (spec.tab) {
       await press(page.getByText(OPEN_MEETING, { exact: true }), `the "${OPEN_MEETING}" meeting`);

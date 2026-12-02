@@ -3,11 +3,6 @@
    (docs/design/redesign/directions/c2/home.css: .hero, .row-2, .chart, .dict-group). The parts
    themselves (panel, stats row, dot chart, rows, dictation rows) are in components.css. */
 
-/* Entrance animation plays once per session (see .shell.is-settled in components.css). */
-.shell.is-settled .home-top {
-  animation: none;
-}
-
 .page--home {
   display: flex;
   flex-direction: column;
@@ -18,7 +13,6 @@
 .home-top {
   overflow: hidden;
   isolation: isolate;
-  animation: rise-in 380ms var(--ease-out-far) both;
 }
 .home-top__band {
   display: flex;

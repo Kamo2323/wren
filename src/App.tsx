@@ -1,7 +1,7 @@
 // Main window shell (the C2 window frame): the sidebar, the main area's top strip with the page name and
 // the Dark / Light switch (it never scrolls), the scrolling page below, toasts, and the app-wide banner
 // when another dictation app (Willow, Glaido) is running. Styles: styles/frame.css.
-import { Fragment, useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import type { EngineStatus, Settings as SettingsData, SetupStatus, UpdateStatus } from "./lib/types";
 import {
   accessibilityStatus,
@@ -26,6 +26,7 @@ import {
 } from "./lib/api";
 import { useConstants } from "./lib/useConstants";
 import { useNavCounts } from "./lib/useNavCounts";
+import { fadePage } from "./lib/loadIn";
 import {
   applyDomTheme,
   normalizeThemePreference,
@@ -49,9 +50,6 @@ import Dictionary from "./pages/Dictionary";
 import Stats from "./pages/Stats";
 import Settings from "./pages/Settings";
 import Setup from "./pages/Setup";
-
-/** The entrance choreography plays once per app session; after this, pages switch instantly. */
-const SETTLE_MS = 1400;
 
 /** How long the theme switch's colour cross-fade class stays on (frame.css `html.theme-anim`). */
 const THEME_FADE_MS = 260;
@@ -87,6 +85,19 @@ function fadeThemeChange(): void {
   themeFadeTimer = window.setTimeout(() => html.classList.remove("theme-anim"), THEME_FADE_MS);
 }
 
+/** A short fade whenever the stage gets a new page: a switch in the sidebar, or Meetings opening a meeting or
+ *  going back to the list (lib/loadIn.ts fadePage). Watched on the stage itself, so the fade is in place
+ *  before the new page's first frame. */
+function usePageFade(stage: RefObject<HTMLDivElement | null>) {
+  useLayoutEffect(() => {
+    const el = stage.current;
+    if (!el) return;
+    const mo = new MutationObserver(() => fadePage(el));
+    mo.observe(el, { childList: true });
+    return () => mo.disconnect();
+  }, [stage]);
+}
+
 function AppShell() {
   const [page, setPage] = useState<PageId>(initialPage);
   const [engine, setEngine] = useState<EngineStatus>({ state: "unknown" });
@@ -102,7 +113,6 @@ function AppShell() {
   const [bannerHiddenFor, setBannerHiddenFor] = useState<string | null>(null);
   const [accessibilityOk, setAccessibilityOk] = useState(true);
   const [accessibilityDismissed, setAccessibilityDismissed] = useState(false);
-  const [settled, setSettled] = useState(false);
   const [settingsFocus, setSettingsFocus] = useState<{ group: "engine" | "updates" | "meetings"; at: number } | null>(null);
   const [meetingLive, setMeetingLive] = useState(false);
   const [confirmQuit, setConfirmQuit] = useState(false);
@@ -143,10 +153,9 @@ function AppShell() {
     return () => mq.removeEventListener("change", onChange);
   }, [themeChoice]);
 
+  // Home says when it has painted with its data; any other first page once it has painted.
   useEffect(() => {
-    const t = window.setTimeout(() => setSettled(true), SETTLE_MS);
     if (initialPage() !== "home") requestAnimationFrame(() => requestAnimationFrame(mainReady));
-    return () => window.clearTimeout(t);
   }, []);
 
   const checkForUpdate = useCallback(async () => {
@@ -237,6 +246,8 @@ function AppShell() {
   }, [page]);
 
   const scrollRef = useRef<HTMLDivElement>(null);
+  const stageRef = useRef<HTMLDivElement>(null);
+  usePageFade(stageRef);
   const [scrolled, setScrolled] = useState(false);
   useEffect(() => {
     scrollRef.current?.scrollTo(0, 0);
@@ -317,7 +328,7 @@ function AppShell() {
   );
 
   return (
-    <div className={`shell${mac ? " shell--mac" : ""}${settled ? " is-settled" : ""}`}>
+    <div className={`shell${mac ? " shell--mac" : ""}`}>
       <Sidebar
         page={page}
         onSelect={select}
@@ -360,7 +371,7 @@ function AppShell() {
               onMore={page === "settings" ? undefined : () => select("settings")}
             />
           )}
-          <div className="stage-inner">
+          <div className="stage-inner" ref={stageRef}>
             <Fragment key={page}>
               {page === "home" && (
                 <Home

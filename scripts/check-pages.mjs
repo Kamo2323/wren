@@ -731,6 +731,7 @@ await hp.clock.install({ time: Date.UTC(2026, 11, 2, 9, 30) });
 await hp.goto(`${base}/index.html?mock=c2&platform=macos#home`);
 await hp.waitForSelector(".home-meetings .row");
 await hp.waitForSelector(".home-meetings .chip");
+await wait(1200); // the load-in (under 1 s) counts the numbers up first
 const homeText = (sel) => hp.locator(sel).first().textContent();
 check("Home greets Maximilian over the date", (await homeText(".home-top__title")) === "Good morning, Maximilian" && (await homeText(".home-top__date")) === "Wednesday 2 December");
 check("Home's line is the mock-up's", (await homeText(".home-top__sub")) === "1,160 words across 23 dictations so far today, about 14 minutes saved.");
@@ -847,6 +848,133 @@ for (const theme of ["light", "dark"]) {
   }
 }
 await page.setViewportSize({ width: 1200, height: 800 });
+
+// ---------- the load-in and the page fade (ticket 13, src/lib/loadIn.ts) ----------
+{
+  const lctx = await browser.newContext({ viewport: { width: 1200, height: 800 } });
+  const lp = await lctx.newPage();
+  lp.on("pageerror", (e) => errors.push(e.message));
+  // Did the page ever hide its parts for the load-in, and what did the stats row show while it played?
+  await lctx.addInitScript(() => {
+    window.__preloadSeen = false;
+    window.__wpmSeen = new Set();
+    new MutationObserver(() => {
+      if (document.documentElement.classList.contains("is-preload")) window.__preloadSeen = true;
+      const dd = document.querySelector(".statrow__item dd");
+      if (dd) window.__wpmSeen.add(dd.textContent);
+    }).observe(document, { subtree: true, childList: true, attributes: true, characterData: true });
+  });
+  await lp.goto(`${base}/index.html?mock=c2&platform=macos#home`);
+  await lp.waitForFunction(() => performance.getEntriesByName("wren:load-in").length > 0, null, { timeout: 5000 }).catch(() => {});
+  const first = await lp.evaluate(() => ({
+    ms: performance.getEntriesByName("wren:load-in").map((m) => Math.round(m.duration)),
+    preloadSeen: window.__preloadSeen,
+    preloadNow: document.documentElement.classList.contains("is-preload"),
+    wpm: [...window.__wpmSeen],
+  }));
+  check("load-in: plays when the window first opens, in under 1 s", first.preloadSeen && first.ms.length === 1 && first.ms[0] < 1000, `${first.ms[0]} ms`);
+  check("load-in: ends with nothing hidden", !first.preloadNow);
+  check("load-in: Speed counts up from 0 to 141", first.wpm.includes("0wpm") && first.wpm.at(-1) === "141wpm" && first.wpm.length > 3, `${first.wpm.length} values`);
+
+  // Shown again (closed to the tray and reopened), and a revisit: no second load-in.
+  await lp.evaluate(() => {
+    document.dispatchEvent(new Event("visibilitychange"));
+    window.dispatchEvent(new Event("focus"));
+  });
+  await lp.locator(".nav-item", { hasText: "Stats" }).click();
+  await lp.waitForSelector(".stats-foot");
+  await lp.locator(".nav-item", { hasText: "Home" }).click();
+  await wait(400);
+  const again = await lp.evaluate(() => ({
+    plays: performance.getEntriesByName("wren:load-in").length,
+    moving: [...document.querySelectorAll(".panel, .nav-item, .rows__item")].filter((el) => el.getAnimations().length > 0).length,
+  }));
+  check("load-in: opening the window again or revisiting Home doesn't replay it", again.plays === 1 && again.moving === 0, JSON.stringify(again));
+
+  // A page switch fades the page in: from transparent to opaque, one animation on the stage.
+  const fade = await lp.evaluate(async () => {
+    const stage = document.querySelector(".stage-inner");
+    [...document.querySelectorAll(".nav-item")].find((b) => b.textContent.includes("History")).click();
+    await new Promise((r) => requestAnimationFrame(r));
+    const anims = stage.getAnimations();
+    const start = { anims: anims.length, from: anims[0]?.effect.getKeyframes()[0]?.opacity };
+    await new Promise((r) => setTimeout(r, 400));
+    return { start, end: Number(getComputedStyle(stage).opacity), left: stage.getAnimations().length };
+  });
+  check("page switch: the new page fades in", fade.start.anims === 1 && fade.start.from === "0" && fade.end === 1 && fade.left === 0, JSON.stringify(fade));
+
+  // Rapid switching: never more than one fade, and never back towards empty once it has started.
+  const rapid = await lp.evaluate(async () => {
+    const stage = document.querySelector(".stage-inner");
+    const nav = (name) => [...document.querySelectorAll(".nav-item")].find((b) => b.textContent.includes(name));
+    const samples = [];
+    let on = true;
+    const sample = () => {
+      samples.push([Number(getComputedStyle(stage).opacity), stage.getAnimations().length]);
+      if (on) requestAnimationFrame(sample);
+    };
+    const pages = ["Stats", "Dictionary", "Meetings", "History", "Home", "Stats", "Home"];
+    nav(pages[0]).click();
+    requestAnimationFrame(sample);
+    for (const p of pages.slice(1)) {
+      await new Promise((r) => setTimeout(r, 35));
+      nav(p).click();
+    }
+    await new Promise((r) => setTimeout(r, 500));
+    on = false;
+    const drops = samples.slice(1).map(([o], i) => samples[i][0] - o);
+    return { frames: samples.length, maxAnims: Math.max(...samples.map((s) => s[1])), maxDrop: Math.max(0, ...drops), end: samples.at(-1)[0] };
+  });
+  check("page switch: rapid switching runs one fade at a time and never blinks back", rapid.maxAnims <= 1 && rapid.maxDrop <= 0.01 && rapid.end === 1, JSON.stringify(rapid));
+
+  // Opening a meeting (Meetings swaps the list for the meeting) fades too, as it did before.
+  await lp.locator(".nav-item", { hasText: "Meetings" }).click();
+  await lp.waitForSelector(".page--meetings .row");
+  await wait(300);
+  const meetingFade = await lp.evaluate(async () => {
+    const stage = document.querySelector(".stage-inner");
+    document.querySelector(".page--meetings .row").click();
+    await new Promise((r) => requestAnimationFrame(r));
+    return stage.getAnimations().length;
+  });
+  check("page switch: opening a meeting fades it in", meetingFade === 1, `${meetingFade}`);
+  await lctx.close();
+
+  // Reduced motion: nothing hidden, nothing counted, nothing faded: the final state at once.
+  const rctx = await browser.newContext({ viewport: { width: 1200, height: 800 }, reducedMotion: "reduce" });
+  await rctx.addInitScript(() => {
+    window.__preloadSeen = false;
+    window.__wpmSeen = new Set();
+    new MutationObserver(() => {
+      if (document.documentElement.classList.contains("is-preload")) window.__preloadSeen = true;
+      const dd = document.querySelector(".statrow__item dd");
+      if (dd) window.__wpmSeen.add(dd.textContent);
+    }).observe(document, { subtree: true, childList: true, attributes: true, characterData: true });
+  });
+  const rp = await rctx.newPage();
+  rp.on("pageerror", (e) => errors.push(e.message));
+  await rp.goto(`${base}/index.html?mock=c2&platform=macos#home`);
+  await rp.waitForSelector(".statrow__item dd");
+  await wait(600);
+  const reduced = await rp.evaluate(() => ({
+    preloadSeen: window.__preloadSeen,
+    wpm: [...window.__wpmSeen],
+    moving: document.getAnimations().filter((a) => Number.isFinite(a.effect?.getComputedTiming().endTime ?? Infinity)).length,
+    plays: performance.getEntriesByName("wren:load-in").length,
+  }));
+  check(
+    "reduced motion: no load-in; the numbers show their final values at once",
+    !reduced.preloadSeen && reduced.plays === 0 && reduced.moving === 0 && reduced.wpm.every((t) => t === "141wpm" || t === "–"),
+    JSON.stringify(reduced),
+  );
+  const rfade = await rp.evaluate(async () => {
+    [...document.querySelectorAll(".nav-item")].find((b) => b.textContent.includes("History")).click();
+    await new Promise((r) => requestAnimationFrame(r));
+    return document.querySelector(".stage-inner").getAnimations().length;
+  });
+  check("reduced motion: a page switch doesn't fade", rfade === 0, `${rfade}`);
+  await rctx.close();
+}
 
 await browser.close();
 server.close();
