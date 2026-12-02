@@ -1,41 +1,141 @@
 {
-  "gates": {
-    "G1": {"result": "pass", "where": "home-dark shots use near-black #08070a canvas with purple-tinted #0e0d11 panels; home-light shots use cool grey #edecf1 canvas, elevated #fcfbfd panels with soft shadows, darker #6d58ec accent and white keycaps."},
-    "G2": {"result": "pass", "where": "All Wren UI accents (logo tile, active nav icon, dither band, today sparkline bar, today dot column, Enhanced notes ready chips) use lavender/purple only; green appears solely on the Ready dot in the sidebar footer (aside from macOS traffic lights and Claude's real app icon)."},
-    "G3": {"result": "pass", "where": "Inter renders across all headings, body copy, nav items, chips and tabular figures in all four screenshots, with no serif faces and no monospace uppercase labels."},
-    "G4": {"result": "pass", "where": "Words per day uses a dot-matrix chart and Time saved uses a thin vertical-bar sparkline across all four screenshots; no solid bar charts or line charts appear."},
-    "G5": {"result": "pass", "where": "All four screenshots show in order: top panel with purple dither band, stats row D (9h 42m lead + sparkline beside Speed, Day streak, Busiest hour), Words per day card with only header and dots, Recent meetings, and Recent dictations."},
-    "G6": {"result": "pass", "where": "No photo backdrops; the top-panel purple dither band is the only decoration, and the sidebar behind the Wren logo is solid background with no starfield."},
-    "G7": {"result": "pass", "where": "Top-right Dark / Light switch stays visible in the fixed header strip; sidebar shows nav with counts (4, 12, 38), Settings and Ready status at the bottom, and macOS traffic lights seated inside the sidebar top strip."},
-    "G8": {"result": "pass", "where": "No clipped or overlapping text/panels, no horizontal scrollbar, and legible contrast across dark and light themes (bottom edge cuts in Recent dictations and 960x640 Recent meetings are standard vertical scroll folds)."}
+ "gates": {
+  "G1": {
+   "result": "pass",
+   "where": "home-dark-1200x800.png and home-dark-960x640.png use near-black #08070a canvas with purple-tinted #0e0d11 panels; home-light-1200x800.png and home-light-960x640.png use cool grey #edecf1 canvas, elevated #fcfbfd panels with soft shadows, darker #6d58ec accent and white keycaps."
   },
-  "scores": {
-    "home": {
-      "C1": {"score": 8.1, "why": "Clear top-to-bottom hierarchy and calm Words per day card, but three stacked lavender-bordered 'Enhanced notes ready' chips in Recent meetings (1200x800 right panel) visually overpower the meeting titles, the Time saved label in bright --text-1 competes with the 9h 42m lead numeral in Stats row D, the top-left 'Home' bar label duplicates the active Home sidebar item right beside it, and Recent dictations sits so low at 1200x800 that line 2 of the first dictation is sliced across the bottom edge."},
-      "C2": {"score": 7.8, "why": "Inside the top panel, the hero band uses 24px left/right padding at 1200x800 (20px at 960x640) while Stats row D right underneath uses 20px (16px at 960x640), so 9h 42m sticks 4px left of the greeting above it and (at 960x640) 4px left of Words per day below it; the Hold fn + Control to dictate pill has asymmetric padding (13px left vs 7px right), cramping 'to dictate' against its right border; Stats row D leaves ~85px of empty space past Busiest hour on the right at 1200x800; the 'Today' label in Recent dictations floats midway between the header and the Claude chip; and sidebar left edges step across 18px (traffic lights), 20px (logo), 22px (nav icons) and 24px (Ready dot)."},
-      "C3": {"score": 8.3, "why": "Inter is set cleanly with tabular stats and sensible wrapping, but the 9.5px participant initials inside 22px avatars in Recent meetings are cramped against their borders and mix two-letter with single-letter (L L B) initials, the 'Time saved' label uses full-brightness --text-1 instead of quieter --text-2 like its sibling stat labels, the 17px minor stat values (141, 9, 3) are slightly quiet relative to their 12.5px labels, and panel titles (14.5px) sit only 1px larger than meeting row titles (13.5px)."},
-      "C4": {"score": 8.3, "why": "Near-black palette, 1px borders and consistent radii capture T3 Code's restraint well, but the dither band blows out into an overly bright hotspot in the extreme top-right corner behind 'to dictate' and cuts off slightly abruptly along the horizontal divider above Stats row D, the three lavender-filled 'Enhanced notes ready' chips in Recent meetings dilute single-accent restraint next to Today's purple dot column, and the fuzzy purple drop-shadow halo around the sidebar Wren tile feels slightly glossy against the crisp chrome."},
-      "C5": {"score": 7.6, "why": "Today stands out clearly in purple on both charts, but Words per day packs 23 rows of very small dots with narrow inter-column gaps that cause dense mid-month streaks to visually merge instead of reading as 30 discrete stacks, the lit grey dots (especially at 22% opacity in light mode) and sparkline bars (22-26%) look faint while zero-day sparkline stubs are nearly invisible, the dots at 960x640 visibly render as rounded squares rather than true round dots, and the 14-bar Time saved sparkline sits next to '2h 18m this week' with no visual scope cue or hover readout."},
-      "C6": {"score": 8.0, "why": "Light theme feels genuinely designed with Fulcrum-like panel elevation, shadows, white keycaps and rich #6d58ec accent, but the lit grey dots in Words per day and grey bars in the Time saved sparkline look washed out on #fcfbfd white, the dither band's top-right corner turns into a heavy saturated purple patch behind the frosted hotkey pill with slightly noisy pixel steps across the white card, the active Home sidebar item uses a flat grey 6% fill instead of a crisp elevated light surface matching the white Light switch pill, and the purple glow behind the Wren tile looks fuzzy on the pale sidebar."},
-      "C7": {"score": 7.8, "why": "The 960x640 layout stacks cleanly without clipping or horizontal scroll and wraps the greeting summary without an orphan word, but Words per day grows to min-height 190px (taller than its 150px base) in a 640px-tall window, consuming nearly half the viewport and pushing Recent meetings down so its first row is sliced off at the bottom edge; 9h 42m shifts 4px left of every other panel edge (16px vs 20px padding); and the 14px gap between '2h 18m this week' and the sparkline feels cramped while unused space remains past Busiest hour on the right."},
-      "C8": {"score": 8.2, "why": "Shared panel headers, LinkButtons, chip height and chart colour rules unify Home well, but internal panel horizontal padding varies across three values (24px hero band, 20px cards/wide stats row, 16px narrow stats row), the 'Time saved' label breaks the --text-2 label style used by Speed, Day streak and Busiest hour in the same row, the hotkey pill has asymmetric left/right padding, Recent meetings avatars mix two-letter (SL, TN) and one-letter (L, L, B) initials, and Light mode styles its active Light switch crisp white while leaving the active Home nav pill flat grey."}
-    }
+  "G2": {
+   "result": "pass",
+   "where": "All Wren UI accents across all four screenshots (logo tile, active nav icon, dither band, today sparkline bar, today dot column, Enhanced notes ready chips) use lavender/purple only; green appears solely on the Ready dot in the sidebar footer (aside from macOS traffic lights and Claude's real app icon)."
   },
-  "fixes": {
-    "home": [
-      {"criterion": "C2", "change": "Unify internal horizontal padding across the hero band, Stats row D and all cards to 20px at 1200x800 (and a single consistent value at 960x640) so the greeting, 9h 42m, Words per day, Recent meetings and Recent dictations share one vertical left edge.", "where": ".home-top__band and .statrow__lead, both sizes"},
-      {"criterion": "C2", "change": "Make the hotkey pill's horizontal padding symmetric so 'to dictate' has the same right clearance as 'Hold' has on the left.", "where": ".home-hotkey, both themes and sizes"},
-      {"criterion": "C2", "change": "Redistribute Speed, Day streak and Busiest hour across the right track of Stats row D so Busiest hour finishes closer to the right padding edge, and give the lead sparkline more breathing room at 960x640.", "where": ".statrow__minor, .statrow__item, .statrow__viz"},
-      {"criterion": "C2", "change": "Reduce the gap between the 'Today' group label and the first dictation row so 'Today' visually groups with its rows.", "where": ".home-day__label and first .tcard__row, 1200x800"},
-      {"criterion": "C1", "change": "Tone down the 'Enhanced notes ready' chips (neutral chip with just a subtle lavender sparkle icon, maybe a shorter label) so meeting titles lead.", "where": ".home-meetings .chip--soft, both themes"},
-      {"criterion": "C1", "change": "Trim vertical height slightly across the hero band and middle row at 1200x800 so the first dictation sits cleanly above the bottom edge.", "where": "Hero band, middle row, Recent dictations at 1200x800"},
-      {"criterion": "C3", "change": "Set the 'Time saved' lead label to --text-2 and bump minor stat numerals to ~18-19px.", "where": ".statrow__label and .statrow__item dd"},
-      {"criterion": "C3", "change": "Enlarge participant avatars slightly to 24px with 10px initials and consistent initial formatting (two letters each).", "where": "Recent meetings row avatars, both themes"},
-      {"criterion": "C4", "change": "Dial back the peak highlight in the extreme top-right corner of the dither band, feather its bottom edge into --panel before the divider, and remove the fuzzy drop-shadow glow behind the sidebar Wren tile.", "where": ".dither-band and .sidebar__brand svg, both themes"},
-      {"criterion": "C5", "change": "Render Words per day with true circular dots, slightly fewer/chunkier rows (~15 instead of 23) with clearer gaps between adjacent day columns than within each 2-dot stack, and stronger lit-dot contrast (--dot-on ~0.40 dark / ~0.36 light).", "where": ".dotchart, both themes and sizes"},
-      {"criterion": "C5", "change": "Raise contrast on the Time saved sparkline's grey bars and zero-day markers, and align its bar count to the 'this week' label or add a hover tooltip so its timeframe reads clearly.", "where": ".statrow__viz .spark, both themes"},
-      {"criterion": "C6", "change": "Style the active sidebar nav item in Light theme with a crisp elevated light fill matching the active Light theme-switch pill instead of the flat 6% grey tint.", "where": ".nav-item.is-active, light"},
-      {"criterion": "C7", "change": "Lower .home-chart .dotchart__plot min-height at the 960x640 breakpoint from 190px to ~135-145px so the first row of Recent meetings renders above the bottom edge.", "where": "Words per day at 960x640"}
-    ]
+  "G3": {
+   "result": "pass",
+   "where": "Inter renders across all headings, body copy, nav items, chips and tabular figures (9h 42m, 141 wpm, 23,820, sidebar counts) in all four screenshots, with no serif faces and no monospace uppercase labels."
+  },
+  "G4": {
+   "result": "pass",
+   "where": "Words per day uses a dot-matrix chart and Time saved uses a thin vertical-bar sparkline across all four screenshots; no solid bar charts or line charts appear."
+  },
+  "G5": {
+   "result": "pass",
+   "where": "All four screenshots show in order: top panel with purple dither band (Wednesday 2 December, Good morning, Maximilian, summary line, Hold fn + Control to dictate), stats row D (9h 42m lead + sparkline beside Speed, Day streak, Busiest hour), Words per day card with only header and dots, Recent meetings, and Recent dictations."
+  },
+  "G6": {
+   "result": "pass",
+   "where": "No photo backdrops appear anywhere; the top-panel purple dither band is the only decoration, and the sidebar behind the Wren logo in all four screenshots is solid background with no starfield."
+  },
+  "G7": {
+   "result": "pass",
+   "where": "Top-right Dark / Light switch stays visible in the fixed header strip; sidebar shows nav with counts (4, 12, 38), Settings and Ready status at the bottom, and macOS traffic lights seated inside the sidebar top strip."
+  },
+  "G8": {
+   "result": "pass",
+   "where": "All four screenshots show no clipped or overlapping text/panels, no horizontal scrollbar, and legible contrast across dark and light themes (bottom edge cuts in Recent dictations and 960x640 Recent meetings are standard vertical scroll folds)."
   }
+ },
+ "scores": {
+  "home": {
+   "C1": {
+    "score": 8.1,
+    "why": "Clear top-to-bottom hierarchy and calm Words per day card, but three stacked lavender-bordered 'Enhanced notes ready' chips in Recent meetings (1200x800 right panel) visually overpower the meeting titles, the Time saved label in bright --text-1 competes with the 9h 42m lead numeral in Stats row D, the top-left 'Home' bar label duplicates the active Home sidebar item right beside it, and Recent dictations sits so low at 1200x800 that line 2 of the first dictation is sliced across the bottom edge."
+   },
+   "C2": {
+    "score": 7.8,
+    "why": "Inside the top panel, the hero band uses 24px left/right padding at 1200x800 (20px at 960x640) while Stats row D right underneath uses 20px (16px at 960x640), so 9h 42m sticks 4px left of the greeting above it and (at 960x640) 4px left of Words per day below it; the Hold fn + Control to dictate pill has asymmetric padding (13px left vs 7px right), cramping 'to dictate' against its right border; Stats row D leaves ~85px of empty space past Busiest hour on the right at 1200x800; the 'Today' label in Recent dictations floats midway between the header and the Claude chip; and sidebar left edges step across 18px (traffic lights), 20px (logo), 22px (nav icons) and 24px (Ready dot)."
+   },
+   "C3": {
+    "score": 8.3,
+    "why": "Inter is set cleanly with tabular stats and sensible wrapping, but the 9.5px participant initials (SL, TN, PS) inside 22px avatars in Recent meetings are cramped against their borders and mix two-letter with single-letter (L L B) initials, the 'Time saved' label uses full-brightness --text-1 instead of quieter --text-2 like its sibling stat labels, the 17px minor stat values (141, 9, 3) are slightly quiet relative to their 12.5px labels, and panel titles (14.5px) sit only 1px larger than meeting row titles (13.5px)."
+   },
+   "C4": {
+    "score": 8.3,
+    "why": "Near-black palette, 1px borders and consistent radii capture T3 Code's restraint well, but the dither band blows out into an overly bright hotspot in the extreme top-right corner behind 'to dictate' and cuts off slightly abruptly along the horizontal divider above Stats row D, the three lavender-filled 'Enhanced notes ready' chips in Recent meetings dilute single-accent restraint next to Today's purple dot column, and the fuzzy purple drop-shadow halo around the sidebar Wren tile feels slightly glossy against the crisp chrome."
+   },
+   "C5": {
+    "score": 7.6,
+    "why": "Today stands out clearly in purple on both charts, but Words per day packs 23 rows of very small dots with narrow inter-column gaps that cause dense mid-month streaks to visually merge instead of reading as 30 discrete stacks, the lit grey dots (especially at 22% opacity in light mode) and sparkline bars (22-26%) look faint while zero-day sparkline stubs are nearly invisible, the dots at 960x640 visibly render as rounded squares rather than true round dots, and the 14-bar Time saved sparkline sits next to '2h 18m this week' with no visual scope cue or hover readout."
+   },
+   "C6": {
+    "score": 8,
+    "why": "Light theme feels genuinely designed with Fulcrum-like panel elevation, shadows, white keycaps and rich #6d58ec accent, but the lit grey dots in Words per day and grey bars in the Time saved sparkline look washed out on #fcfbfd white, the dither band's top-right corner turns into a heavy saturated purple patch behind the frosted hotkey pill with slightly noisy pixel steps across the white card, the active Home sidebar item uses a flat grey 6% fill instead of a crisp elevated light surface matching the white Light switch pill, and the purple glow behind the Wren tile looks fuzzy on the pale sidebar."
+   },
+   "C7": {
+    "score": 7.8,
+    "why": "The 960x640 layout stacks cleanly without clipping or horizontal scroll and wraps the greeting summary without an orphan word, but Words per day grows to min-height 190px (taller than its 150px base) in a 640px-tall window, consuming nearly half the viewport and pushing Recent meetings down so its first row is sliced off at the bottom edge; 9h 42m shifts 4px left of every other panel edge (16px vs 20px padding); and the 14px gap between '2h 18m this week' and the sparkline feels cramped while unused space remains past Busiest hour on the right."
+   },
+   "C8": {
+    "score": 8.2,
+    "why": "Shared panel headers, LinkButtons, chip height and chart colour rules unify Home well, but internal panel horizontal padding varies across three values (24px hero band, 20px cards/wide stats row, 16px narrow stats row), the 'Time saved' label breaks the --text-2 label style used by Speed, Day streak and Busiest hour in the same row, the hotkey pill has asymmetric left/right padding, Recent meetings avatars mix two-letter (SL, TN) and one-letter (L, L, B) initials, and Light mode styles its active Light switch crisp white while leaving the active Home nav pill flat grey."
+   }
+  }
+ },
+ "fixes": {
+  "home": [
+   {
+    "criterion": "C2",
+    "change": "Unify internal horizontal padding across the hero band, Stats row D and all cards to 20px at 1200x800 (and a single consistent 20px or 16px at 960x640) so the greeting, 9h 42m, Words per day, Recent meetings and Recent dictations share one vertical left edge.",
+    "where": "Top hero panel (.home-top__band and .statrow__lead) across 1200x800 and 960x640."
+   },
+   {
+    "criterion": "C2",
+    "change": "Make the hotkey pill's horizontal padding symmetric (padding: 0 13px instead of 0 7px 0 13px) so 'to dictate' has the same right clearance as 'Hold' has on the left.",
+    "where": "Top-right of the hero panel (.home-hotkey), both themes and window sizes."
+   },
+   {
+    "criterion": "C2",
+    "change": "Redistribute Speed, Day streak and Busiest hour across the right track of Stats row D (so Busiest hour finishes closer to the right padding edge instead of leaving ~85px of dead space) and give the lead sparkline slightly more breathing room at 960x640.",
+    "where": "Stats row D (.statrow__minor, .statrow__item, .statrow__viz), 1200x800 and 960x640."
+   },
+   {
+    "criterion": "C2",
+    "change": "Reduce the gap between the 'Today' group label and the first dictation row while keeping clear breathing room below the 'Recent dictations' header so 'Today' visually groups with its rows.",
+    "where": "Recent dictations panel (.home-day__label and first .tcard__row) at 1200x800."
+   },
+   {
+    "criterion": "C1",
+    "change": "Tone down the 'Enhanced notes ready' chips in Recent meetings (remove the lavender border or use a quieter neutral chip with just a subtle lavender sparkle icon and shorter label like 'Notes ready') so meeting titles lead and the right card stops competing with Today's purple dot column.",
+    "where": "Recent meetings panel rows (.home-meetings .chip--soft), both themes."
+   },
+   {
+    "criterion": "C1",
+    "change": "Trim vertical height slightly across the hero band and middle row at 1200x800 so the first dictation in Recent dictations sits cleanly above the bottom edge of the default viewport instead of slicing line 2 mid-text.",
+    "where": "Hero band, middle row (Words per day / Recent meetings) and Recent dictations panel at 1200x800."
+   },
+   {
+    "criterion": "C3",
+    "change": "Set the 'Time saved' lead label to muted --text-2 (matching Speed, Day streak and Busiest hour) and bump minor stat numerals (141, 9, 3) to ~18-19px so values lead consistently over labels across Stats row D.",
+    "where": "Stats row D (.statrow__label and .statrow__item dd), both themes and sizes."
+   },
+   {
+    "criterion": "C3",
+    "change": "Enlarge participant avatar circles slightly to 24px with 10px initials and consistent initial formatting so SL/TN have breathing room from the circle border and L L B matches two-letter initials.",
+    "where": "Recent meetings row title avatars (.avatars, .avatar), both themes."
+   },
+   {
+    "criterion": "C4",
+    "change": "Dial back the peak highlight in the extreme top-right corner of the dither band (behind 'to dictate' in both themes), feather its bottom edge cleanly into --panel before the horizontal divider above Stats row D, and remove the fuzzy drop-shadow glow behind the sidebar Wren tile.",
+    "where": "Top-right corner and bottom edge of .dither-band, and .sidebar__brand svg, both themes."
+   },
+   {
+    "criterion": "C5",
+    "change": "Render Words per day with true circular dots (border-radius: 50%), slightly fewer/chunkier rows (~15 instead of 23) with clearer gaps between adjacent day columns than within each 2-dot stack, and stronger lit-dot contrast (--dot-on ~0.40 dark / ~0.36 light).",
+    "where": "Words per day card (.dotchart), both themes and window sizes."
+   },
+   {
+    "criterion": "C5",
+    "change": "Raise contrast on the Time saved sparkline's grey bars and zero-day base markers, and either align its bar count to the adjacent 'this week' (7 days) label or add a hover tooltip matching DotChart so its timeframe reads clearly.",
+    "where": "Stats row D lead sparkline (.statrow__viz .spark), both themes."
+   },
+   {
+    "criterion": "C6",
+    "change": "Style the active sidebar nav item in Light theme with a crisp elevated light fill (#fcfbfd or #ffffff with subtle shadow and border, matching the active Light theme-switch pill) instead of the flat 6% grey tint.",
+    "where": "Sidebar active nav item (.nav-item.is-active) in home-light-1200x800.png and home-light-960x640.png."
+   },
+   {
+    "criterion": "C7",
+    "change": "Lower .home-chart .dotchart__plot min-height at the 960x640 container breakpoint from 190px to ~135-145px so Words per day stops monopolising the small window and the first row of Recent meetings renders cleanly above the bottom edge.",
+    "where": "Words per day and Recent meetings panels in home-dark-960x640.png and home-light-960x640.png."
+   }
+  ]
+ }
 }
