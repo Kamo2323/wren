@@ -4,12 +4,12 @@ window.WREN_DATA = (() => {
   // Words dictated per day, oldest first, the last entry is today. Sums to 23,820.
   const words30 = [
     120, 0, 210, 640, 880, 90, 0, 940, 1010, 760, 1150, 40, 0, 690, 1240, 1310, 980, 1420, 230,
-    1580, 0, 1290, 1610, 1330, 1060, 310, 720, 1870, 1180, 1160,
+    0, 1580, 1290, 1610, 1330, 1060, 310, 720, 1870, 1180, 1160,
   ];
   // Speaking speed (words per minute) per day where you dictated, for sparklines.
   const wpm30 = [
-    128, 0, 131, 133, 130, 126, 0, 135, 137, 134, 139, 129, 0, 136, 140, 138, 141, 143, 137, 142,
-    0, 140, 144, 139, 141, 138, 140, 146, 142, 141,
+    128, 0, 131, 133, 130, 126, 0, 135, 137, 134, 139, 129, 0, 136, 140, 138, 141, 143, 137, 0,
+    142, 140, 144, 139, 141, 138, 140, 146, 142, 141,
   ];
   // Minutes saved per day versus typing, for sparklines.
   const minutesSaved30 = words30.map((w) => Math.round((w / 52 - w / 141) * 10) / 10);

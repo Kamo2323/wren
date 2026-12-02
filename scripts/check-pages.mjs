@@ -827,8 +827,8 @@ check(
   JSON.stringify(await hp.locator(".statrow__item dd").allTextContents()),
 );
 check("Words per day: 30 stacks and the 23,820 total", (await hp.locator(".home-chart .dotchart__col").count()) === 30 && (await homeText(".home-chart .panel__total")) === "23,820words");
-await hp.locator('.home-chart .dotchart__col[data-i="19"]').hover();
-check("hovering a day shows its words", (await homeText(".home-chart .dotchart__tip")) === "1,580 wordsSun 22 Nov", await homeText(".home-chart .dotchart__tip"));
+await hp.locator('.home-chart .dotchart__col[data-i="20"]').hover();
+check("hovering a day shows its words", (await homeText(".home-chart .dotchart__tip")) === "1,580 wordsMon 23 Nov", await homeText(".home-chart .dotchart__tip"));
 check(
   "Recent meetings: four, with the mock-up's chips",
   JSON.stringify(await hp.locator(".home-meetings .chip").allTextContents()) ===
