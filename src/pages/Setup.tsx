@@ -1,14 +1,37 @@
 // First-run speech setup: what will be downloaded (and how big), progress while it installs, a clear
 // error with a safe retry, and — only once the real engine has warmed up — a short "try it" check
 // (microphone level, the keyboard shortcut, a box to dictate into).
-import { useEffect, useState } from "react";
+//
+// C2 layout (ticket 12): one top panel whose dither band carries the title, as Home's greeting does, with a
+// strip under the band that changes with the state (sizes and the main button, progress, the error and its
+// retry). The details sit in panels below it. Class names that scripts/check-pages.mjs looks for are kept:
+// .page__title, .setup-card, .setup-part, .setup-space (.is-bad), .setup-bar, .setup-step__count,
+// .setup-alert, .setup-ready, .setup-ready__title and .setup-check.
+import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
 import type { EngineStatus, SetupPlan, SetupStatus } from "../lib/types";
 import { accessibilityStatus, openAccessibilitySettings, popupOpenMicSettings } from "../lib/api";
 import { FixPermissionsButton, FIX_PERMISSIONS_HINT } from "../components/FixPermissions";
 import { useMicLevel } from "../lib/useMicLevel";
 import { Button } from "../components/Button";
+import { Chip, KeyChord } from "../components/Chip";
 import { ChordKeys } from "../components/Empty";
-import { Check, CircleAlert, Cpu, Download, Info, Keyboard, Mic, Pause, Play, RotateCw, ShieldCheck } from "../components/Icon";
+import { DitherBand } from "../components/DitherBand";
+import { ListRow, RowList } from "../components/ListRow";
+import { Panel, PanelBody } from "../components/Panel";
+import {
+  AudioLines,
+  Check,
+  CircleAlert,
+  Cpu,
+  Download,
+  Info,
+  Keyboard,
+  Mic,
+  Pause,
+  Play,
+  RotateCw,
+  ShieldCheck,
+} from "../components/Icon";
 
 const METER_SEGMENTS = 20;
 
@@ -18,46 +41,280 @@ export function sizeLabel(bytes: number): string {
   return `${Math.max(1, Math.round(bytes / 1e6))} MB`;
 }
 
-function PartsList({ plan }: { plan: SetupPlan }) {
+/** A size as the stats row draws it: the number, then a smaller unit ("1.3" "GB"). */
+function Size({ bytes }: { bytes: number }) {
+  const [n, unit] = sizeLabel(bytes).split(" ");
   return (
-    <ul className="setup-parts" aria-label="What setup installs">
-      {plan.parts.map((p) => (
-        <li key={p.id} className={`setup-part ${p.done ? "is-done" : ""}`}>
-          <span className="setup-part__mark" aria-hidden="true">
-            {p.done ? <Check size={13} strokeWidth={2.6} /> : <Download size={13} strokeWidth={2.2} />}
-          </span>
-          <span className="setup-part__label">{p.label}</span>
-          <span className="setup-part__size num">{p.done ? "Installed" : sizeLabel(p.bytes)}</span>
-        </li>
-      ))}
-    </ul>
+    <>
+      {n}
+      <span className="setup-fact__unit">{unit}</span>
+    </>
   );
 }
 
-function SpaceLine({ plan }: { plan: SetupPlan }) {
+// ---------------------------------------------------------------- top panel
+
+/** The dither band's text before setup is done: the page title and why setup is needed. */
+function Heading({ where }: { where: string }) {
+  return (
+    <div className="setup-hero__text">
+      <h1 className="page__title setup-hero__title">Set up speech recognition</h1>
+      <p className="setup-hero__sub">
+        Wren turns your voice into text on this {where}. Before your first dictation it needs its speech engine and models — a
+        one-time download.
+      </p>
+    </div>
+  );
+}
+
+function ReadyHeading({ status }: { status: Extract<SetupStatus, { state: "done" }> }) {
+  const where =
+    status.device === "cpu" ? "on the processor (slower than a graphics card)" : status.device === "mlx" ? "on Apple Silicon" : "on your graphics card";
+  return (
+    <div className="setup-hero__text setup-ready">
+      <p className="setup-ready__title">
+        <Check size={14} strokeWidth={2.4} aria-hidden="true" />
+        Speech is ready
+      </p>
+      <h1 className="page__title setup-hero__title">You're all set</h1>
+      <p className="setup-hero__sub">
+        The speech engine ({status.model}) started {where} and passed its test clip.
+      </p>
+    </div>
+  );
+}
+
+/** Home's hotkey hint, on the band's glass (the mock-up's `.hotkey`). */
+function HotkeyHint({ isMac }: { isMac: boolean }) {
+  return (
+    <div className="setup-hotkey">
+      <span>Hold</span>
+      <KeyChord keys={isMac ? ["fn", "Control"] : ["Ctrl", "Win"]} />
+      <span>to dictate</span>
+    </div>
+  );
+}
+
+type AlertTone = "soft" | "warn" | "danger";
+
+function Alert({ tone, icon, alert, children }: { tone: AlertTone; icon: ReactNode; alert?: boolean; children: ReactNode }) {
+  return (
+    <div className={`setup-alert setup-alert--${tone}`} role={alert ? "alert" : "status"}>
+      {icon}
+      <p>{children}</p>
+    </div>
+  );
+}
+
+/** Download size, the space installing needs and what's free now, as the stats row's label / value pairs. */
+function Facts({ plan }: { plan: SetupPlan }) {
   const short = plan.freeBytes != null && plan.neededBytes > 0 && plan.freeBytes < plan.neededBytes;
   return (
-    <p className={`setup-space ${short ? "is-bad" : ""}`}>
-      {plan.downloadBytes > 0 ? (
-        <>
-          Download about <strong className="num">{sizeLabel(plan.downloadBytes)}</strong>
-        </>
-      ) : (
-        <>Nothing new to download unless Wren finds a damaged file</>
-      )}
+    <dl className={`setup-facts setup-space ${short ? "is-bad" : ""}`}>
+      <div className="setup-fact">
+        <dt>Download</dt>
+        {plan.downloadBytes > 0 ? (
+          <dd className="num">
+            <Size bytes={plan.downloadBytes} />
+          </dd>
+        ) : (
+          <dd className="setup-fact__words">Nothing new, unless Wren finds a damaged file</dd>
+        )}
+      </div>
       {plan.neededBytes > 0 && (
-        <>
-          {" "}
-          · needs about <strong className="num">{sizeLabel(plan.neededBytes)}</strong> free while installing
-        </>
+        <div className="setup-fact">
+          <dt>Needed while installing</dt>
+          <dd className="num">
+            <Size bytes={plan.neededBytes} />
+          </dd>
+        </div>
       )}
       {plan.freeBytes != null && (
-        <>
-          {" "}
-          · <span className="num">{sizeLabel(plan.freeBytes)}</span> free now
-        </>
+        <div className={`setup-fact ${short ? "is-short" : ""}`}>
+          <dt>{short ? "Free now, not enough" : "Free now"}</dt>
+          <dd className="num">
+            <Size bytes={plan.freeBytes} />
+          </dd>
+        </div>
       )}
-    </p>
+    </dl>
+  );
+}
+
+/** The progress bar, drawn as rows of round dots that fill with the accent (C2's dot charts). */
+function ProgressBar({ fraction, label, live }: { fraction: number; label: string; live?: boolean }) {
+  const f = Math.min(1, Math.max(0, fraction));
+  const pct = Math.round(f * 100);
+  return (
+    <div
+      className={`setup-bar ${live && f < 1 ? "is-live" : ""}`}
+      role="progressbar"
+      aria-label={label}
+      aria-valuemin={0}
+      aria-valuemax={100}
+      aria-valuenow={pct}
+      style={{ "--p": f } as CSSProperties}
+    >
+      <span className="setup-bar__fill" />
+    </div>
+  );
+}
+
+function IntroStrip({ plan, reason, onStart }: { plan: SetupPlan; reason: string; onStart: () => void }) {
+  // Not the first run: say why setup is open again (an unfinished download or repair).
+  const resuming = plan.parts.some((p) => p.done);
+  const label = plan.downloadBytes === 0 ? "Check and repair" : resuming ? "Continue setup" : "Download and set up";
+  if (!plan.supported) {
+    return (
+      <div className="setup-section">
+        <Alert tone="warn" icon={<CircleAlert size={16} strokeWidth={2} aria-hidden="true" />}>
+          Automatic speech setup isn't available on this computer. Wren's speech engine needs Windows on an x64 PC, or a Mac with
+          Apple Silicon.
+        </Alert>
+      </div>
+    );
+  }
+  return (
+    <>
+      {resuming && reason && (
+        <div className="setup-section setup-section--alert">
+          <Alert tone="soft" icon={<Info size={16} strokeWidth={2} aria-hidden="true" />}>
+            {reason}
+          </Alert>
+        </div>
+      )}
+      <div className="setup-section setup-action">
+        <Facts plan={plan} />
+        <Button variant="primary" icon={<Download size={15} strokeWidth={2} />} onClick={onStart}>
+          {label}
+        </Button>
+      </div>
+    </>
+  );
+}
+
+function RunningStrip({ status, onPause }: { status: Extract<SetupStatus, { state: "running" }>; onPause: () => void }) {
+  const pct = Math.round(status.fraction * 100);
+  return (
+    <div aria-live="polite">
+      <div className="setup-section setup-progress">
+        <div className="setup-step">
+          <div className="setup-step__text">
+            <span className="setup-step__count">
+              Step {status.stepIndex} of {status.stepCount}
+            </span>
+            <span className="setup-step__label">{status.stepLabel}</span>
+          </div>
+          <span className="setup-step__pct num">
+            {pct}
+            <span className="setup-fact__unit">%</span> <span className="setup-step__overall">overall</span>
+          </span>
+        </div>
+        <ProgressBar fraction={status.fraction} label="Speech setup progress" live />
+        <p className="setup-detail">{status.detail || " "}</p>
+      </div>
+      <div className="setup-section setup-action">
+        <span className="setup-hint">You can close this window: setup carries on in the background.</span>
+        <Button variant="secondary" icon={<Pause size={14} strokeWidth={2} />} onClick={onPause}>
+          Pause
+        </Button>
+      </div>
+    </div>
+  );
+}
+
+function StoppedStrip({ status, onRetry }: { status: Extract<SetupStatus, { state: "failed" }>; onRetry: () => void }) {
+  const button = (
+    <Button
+      variant="primary"
+      icon={status.paused ? <Play size={14} strokeWidth={2} /> : <RotateCw size={14} strokeWidth={2} />}
+      onClick={onRetry}
+    >
+      {status.paused ? "Continue setup" : "Try again"}
+    </Button>
+  );
+  const hint = (
+    <span className="setup-hint">
+      {status.paused ? "Finished parts are kept." : "It carries on from where it stopped."} Details:{" "}
+      <span className="setup-path">{status.plan.logPath}</span>
+    </span>
+  );
+  return (
+    <>
+      <div className="setup-section setup-section--alert">
+        {status.paused ? (
+          <Alert tone="soft" icon={<Pause size={16} strokeWidth={2} aria-hidden="true" />}>
+            {status.message}
+          </Alert>
+        ) : (
+          <Alert tone="danger" alert icon={<CircleAlert size={16} strokeWidth={2} aria-hidden="true" />}>
+            {status.message}
+          </Alert>
+        )}
+      </div>
+      {status.step !== "engine" ? (
+        <div className="setup-section setup-action setup-action--stacked">
+          <div className="setup-action__row">
+            <Facts plan={status.plan} />
+            {button}
+          </div>
+          {hint}
+        </div>
+      ) : (
+        <div className="setup-section setup-action">
+          {hint}
+          {button}
+        </div>
+      )}
+    </>
+  );
+}
+
+function WarmingStrip({ engine }: { engine: EngineStatus }) {
+  const label = engine.state === "warming" ? "Loading the model and transcribing a short test clip" : "Starting the speech engine";
+  return (
+    <div className="setup-section setup-progress" aria-live="polite">
+      <div className="setup-step">
+        <div className="setup-step__text">
+          <span className="setup-step__label">{label}…</span>
+        </div>
+      </div>
+      <ProgressBar fraction={0.985} label="Speech setup progress" live />
+      <p className="setup-detail">Everything is downloaded. The first start takes a little longer.</p>
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------- panels under the top panel
+
+function PartsPanel({ plan }: { plan: SetupPlan }) {
+  return (
+    <Panel title="What setup installs" className="setup-parts-panel">
+      <PanelBody flush>
+        <RowList className="setup-parts">
+          {plan.parts.map((p) => (
+            <ListRow
+              key={p.id}
+              className={`setup-part ${p.done ? "is-done" : ""}`}
+              leading={p.id === "runtime" ? <Cpu size={16} strokeWidth={1.5} /> : <AudioLines size={16} strokeWidth={1.5} />}
+              title={p.label}
+              trailing={
+                p.done ? (
+                  <Chip tone="accent" icon={<Check size={13} strokeWidth={2.2} aria-hidden="true" />}>
+                    Installed
+                  </Chip>
+                ) : (
+                  <span className="setup-part__size num">{sizeLabel(p.bytes)}</span>
+                )
+              }
+            />
+          ))}
+        </RowList>
+      </PanelBody>
+      <p className="setup-where">
+        Installs into <span className="setup-path">{plan.location}</span>
+      </p>
+    </Panel>
   );
 }
 
@@ -67,144 +324,38 @@ function deviceWords(plan: SetupPlan): string {
     : "Uses your NVIDIA graphics card if you have one, otherwise the processor (slower). Everything runs on this PC.";
 }
 
-function Intro({ plan, reason, onStart }: { plan: SetupPlan; reason: string; onStart: () => void }) {
-  // Not the first run: say why setup is open again (an unfinished download or repair).
-  const resuming = plan.parts.some((p) => p.done);
-  const label = plan.downloadBytes === 0 ? "Check and repair" : resuming ? "Continue setup" : "Download and set up";
-  if (!plan.supported) {
-    return (
-      <div className="setup-card">
-        <div className="setup-alert" role="status">
-          <CircleAlert size={18} strokeWidth={2.1} aria-hidden="true" />
-          <p>
-            Automatic speech setup isn't available on this computer. Wren's speech engine needs Windows on an x64 PC, or a Mac
-            with Apple Silicon.
-          </p>
-        </div>
-      </div>
-    );
-  }
+function NotesPanel({ plan }: { plan: SetupPlan }) {
   return (
-    <div className="setup-card">
-      {resuming && reason && (
-        <div className="setup-alert" role="status">
-          <Info size={18} strokeWidth={2.1} aria-hidden="true" />
-          <p>{reason}</p>
-        </div>
-      )}
-      <PartsList plan={plan} />
-      <SpaceLine plan={plan} />
-      <ul className="setup-notes">
-        <li>
-          <Cpu size={14} strokeWidth={2} aria-hidden="true" />
-          <span>{deviceWords(plan)}</span>
-        </li>
-        <li>
-          <ShieldCheck size={14} strokeWidth={2} aria-hidden="true" />
-          <span>This one download is the only time Wren goes online for speech. What you say never leaves this computer.</span>
-        </li>
-        <li>
-          <Info size={14} strokeWidth={2} aria-hidden="true" />
-          <span>
-            No admin rights needed. It installs into <span className="setup-path">{plan.location}</span> and can be paused at any
-            time.
-          </span>
-        </li>
-      </ul>
-      <div className="setup-actions">
-        <Button variant="primary" icon={<Download size={15} strokeWidth={2.2} />} onClick={onStart}>
-          {label}
-        </Button>
-      </div>
-    </div>
+    <Panel title="Good to know" className="setup-notes-panel">
+      <PanelBody>
+        <ul className="setup-notes">
+          <li className="setup-note">
+            <span className="setup-icon" aria-hidden="true">
+              <Cpu size={16} strokeWidth={1.5} />
+            </span>
+            <span className="setup-note__text">{deviceWords(plan)}</span>
+          </li>
+          <li className="setup-note">
+            <span className="setup-icon" aria-hidden="true">
+              <ShieldCheck size={16} strokeWidth={1.5} />
+            </span>
+            <span className="setup-note__text">
+              This one download is the only time Wren goes online for speech. What you say never leaves this computer.
+            </span>
+          </li>
+          <li className="setup-note">
+            <span className="setup-icon" aria-hidden="true">
+              <Info size={16} strokeWidth={1.5} />
+            </span>
+            <span className="setup-note__text">No admin rights needed, and setup can be paused at any time.</span>
+          </li>
+        </ul>
+      </PanelBody>
+    </Panel>
   );
 }
 
-function ProgressBar({ fraction, label }: { fraction: number; label: string }) {
-  const pct = Math.round(Math.min(1, Math.max(0, fraction)) * 100);
-  return (
-    <div className="setup-bar" role="progressbar" aria-label={label} aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct}>
-      <span className="setup-bar__fill" style={{ width: `${pct}%` }} />
-    </div>
-  );
-}
-
-function Running({ status, onPause }: { status: Extract<SetupStatus, { state: "running" }>; onPause: () => void }) {
-  const pct = Math.round(status.fraction * 100);
-  return (
-    <div className="setup-card" aria-live="polite">
-      <div className="setup-step">
-        <span className="setup-step__count">
-          Step {status.stepIndex} of {status.stepCount}
-        </span>
-        <span className="setup-step__label">{status.stepLabel}</span>
-        <span className="setup-step__pct num">
-          {pct}% <span className="setup-step__overall">overall</span>
-        </span>
-      </div>
-      <ProgressBar fraction={status.fraction} label="Speech setup progress" />
-      <p className="setup-detail">{status.detail || " "}</p>
-      <PartsList plan={status.plan} />
-      <div className="setup-actions">
-        <Button variant="secondary" icon={<Pause size={14} strokeWidth={2.2} />} onClick={onPause}>
-          Pause
-        </Button>
-        <span className="setup-hint">You can close this window: setup carries on in the background.</span>
-      </div>
-    </div>
-  );
-}
-
-function Stopped({ status, onRetry }: { status: Extract<SetupStatus, { state: "failed" }>; onRetry: () => void }) {
-  return (
-    <div className="setup-card">
-      <div className={`setup-alert ${status.paused ? "" : "is-bad"}`} role={status.paused ? "status" : "alert"}>
-        {status.paused ? <Pause size={18} strokeWidth={2.1} aria-hidden="true" /> : <CircleAlert size={18} strokeWidth={2.1} aria-hidden="true" />}
-        <p>{status.message}</p>
-      </div>
-      <PartsList plan={status.plan} />
-      {status.step !== "engine" && <SpaceLine plan={status.plan} />}
-      <div className="setup-actions">
-        <Button
-          variant="primary"
-          icon={status.paused ? <Play size={14} strokeWidth={2.2} /> : <RotateCw size={14} strokeWidth={2.2} />}
-          onClick={onRetry}
-        >
-          {status.paused ? "Continue setup" : "Try again"}
-        </Button>
-        <span className="setup-hint">
-          {status.paused ? "Finished parts are kept." : "It carries on from where it stopped."} Details:{" "}
-          <span className="setup-path">{status.plan.logPath}</span>
-        </span>
-      </div>
-    </div>
-  );
-}
-
-function Warming({ engine }: { engine: EngineStatus }) {
-  const label = engine.state === "warming" ? "Loading the model and transcribing a short test clip" : "Starting the speech engine";
-  return (
-    <div className="setup-card" aria-live="polite">
-      <div className="setup-step">
-        <span className="setup-step__label">{label}…</span>
-      </div>
-      <ProgressBar fraction={0.985} label="Speech setup progress" />
-      <p className="setup-detail">Everything is downloaded. The first start takes a little longer.</p>
-    </div>
-  );
-}
-
-function Ready({
-  status,
-  isMac,
-  micDevice,
-  onFinish,
-}: {
-  status: Extract<SetupStatus, { state: "done" }>;
-  isMac: boolean;
-  micDevice: string | null;
-  onFinish: () => void;
-}) {
+function ReadyChecks({ isMac, micDevice, onFinish }: { isMac: boolean; micDevice: string | null; onFinish: () => void }) {
   const mic = useMicLevel(true, micDevice);
   const [axOk, setAxOk] = useState<boolean | null>(isMac ? null : true);
   const [tried, setTried] = useState("");
@@ -217,33 +368,19 @@ function Ready({
     return () => window.removeEventListener("focus", check);
   }, [isMac]);
 
-  const where =
-    status.device === "cpu" ? "on the processor (slower than a graphics card)" : status.device === "mlx" ? "on Apple Silicon" : "on your graphics card";
   const lit = mic.state === "on" ? Math.round(mic.level * METER_SEGMENTS) : 0;
   return (
-    <div className="setup-card setup-card--ready">
-      <div className="setup-ready">
-        <span className="setup-ready__icon" aria-hidden="true">
-          <Check size={20} strokeWidth={2.6} />
-        </span>
-        <div>
-          <h2 className="setup-ready__title">Speech is ready</h2>
-          <p className="setup-ready__text">
-            The speech engine ({status.model}) started {where} and passed its test clip.
-          </p>
-        </div>
-      </div>
-
+    <Panel title="Check it works" className="setup-checks-panel">
       <ol className="setup-checks">
         <li className="setup-check">
-          <span className="tinted-icon" aria-hidden="true">
-            <Mic size={15} strokeWidth={2} />
+          <span className="setup-icon" aria-hidden="true">
+            <Mic size={16} strokeWidth={1.5} />
           </span>
           <div className="setup-check__body">
             <div className="setup-check__title">Microphone</div>
             {mic.state === "error" ? (
               <div className="setup-check__row">
-                <span className="is-bad">{mic.message}</span>
+                <span className="is-bad setup-check__note">{mic.message}</span>
                 <Button size="sm" variant="secondary" onClick={() => void popupOpenMicSettings()}>
                   Open microphone settings
                 </Button>
@@ -255,15 +392,17 @@ function Ready({
                     <span key={i} className={`meter__seg ${i < lit ? "is-lit" : ""} ${i >= METER_SEGMENTS - 3 ? "is-hot" : ""}`} />
                   ))}
                 </div>
-                <span className="setup-check__note">{mic.state === "on" ? `Say something: the bars should move. (${mic.device ?? "default microphone"})` : "Opening the microphone…"}</span>
+                <span className="setup-check__note">
+                  {mic.state === "on" ? `Say something: the bars should move. (${mic.device ?? "default microphone"})` : "Opening the microphone…"}
+                </span>
               </div>
             )}
           </div>
         </li>
         {isMac && (
           <li className="setup-check">
-            <span className="tinted-icon" aria-hidden="true">
-              <ShieldCheck size={15} strokeWidth={2} />
+            <span className="setup-icon" aria-hidden="true">
+              <ShieldCheck size={16} strokeWidth={1.5} />
             </span>
             <div className="setup-check__body">
               <div className="setup-check__title">Keyboard shortcut permission</div>
@@ -286,8 +425,8 @@ function Ready({
           </li>
         )}
         <li className="setup-check">
-          <span className="tinted-icon" aria-hidden="true">
-            <Keyboard size={15} strokeWidth={2} />
+          <span className="setup-icon" aria-hidden="true">
+            <Keyboard size={16} strokeWidth={1.5} />
           </span>
           <div className="setup-check__body">
             <div className="setup-check__title">Try it</div>
@@ -309,14 +448,16 @@ function Ready({
           </div>
         </li>
       </ol>
-      <div className="setup-actions">
+      <div className="setup-finish">
         <Button variant="primary" onClick={onFinish}>
           Start using Wren
         </Button>
       </div>
-    </div>
+    </Panel>
   );
 }
+
+// ---------------------------------------------------------------- page
 
 export default function Setup({
   setup,
@@ -335,31 +476,68 @@ export default function Setup({
   onPause: () => void;
   onFinish: () => void;
 }) {
-  const ready = setup.state === "done";
+  const where = isMac ? "Mac" : "PC";
+  // Content that changes with the state fades in, but not on the page's first paint (the page fades already).
+  const [firstState] = useState(setup.state);
+  const [changed, setChanged] = useState(false);
+  if (!changed && setup.state !== firstState) setChanged(true);
+  const swap = changed ? "setup-swap" : "";
+
+  let strip: ReactNode = null;
+  let below: ReactNode = null;
+  switch (setup.state) {
+    case "needed":
+      strip = <IntroStrip plan={setup.plan} reason={setup.reason} onStart={onStart} />;
+      if (setup.plan.supported)
+        below = (
+          <div className="setup-row2">
+            <PartsPanel plan={setup.plan} />
+            <NotesPanel plan={setup.plan} />
+          </div>
+        );
+      break;
+    case "running":
+      strip = <RunningStrip status={setup} onPause={onPause} />;
+      below = <PartsPanel plan={setup.plan} />;
+      break;
+    case "failed":
+      strip = <StoppedStrip status={setup} onRetry={onStart} />;
+      below = <PartsPanel plan={setup.plan} />;
+      break;
+    case "starting":
+      strip = <WarmingStrip engine={engine} />;
+      break;
+    case "done":
+      below = <ReadyChecks isMac={isMac} micDevice={micDevice} onFinish={onFinish} />;
+      break;
+    case "notNeeded":
+      strip = (
+        <div className="setup-section setup-action">
+          <p className="setup-detail">Speech recognition is already set up on this {where}.</p>
+          <Button variant="primary" onClick={onFinish}>
+            Go to Home
+          </Button>
+        </div>
+      );
+      break;
+  }
+
   return (
     <div className="page page--setup">
-      <header className="home-heading">
-        <h1 className="page__title">{ready ? "You're all set" : "Set up speech recognition"}</h1>
-        {!ready && (
-          <p className="page__lede">
-            Wren turns your voice into text on this {isMac ? "Mac" : "PC"}. Before your first dictation it needs its speech engine and
-            models — a one-time download.
-          </p>
-        )}
-      </header>
-      {setup.state === "needed" && <Intro plan={setup.plan} reason={setup.reason} onStart={onStart} />}
-      {setup.state === "running" && <Running status={setup} onPause={onPause} />}
-      {setup.state === "failed" && <Stopped status={setup} onRetry={onStart} />}
-      {setup.state === "starting" && <Warming engine={engine} />}
-      {setup.state === "done" && <Ready status={setup} isMac={isMac} micDevice={micDevice} onFinish={onFinish} />}
-      {setup.state === "notNeeded" && (
-        <div className="setup-card">
-          <p className="setup-detail">Speech recognition is already set up on this {isMac ? "Mac" : "PC"}.</p>
-          <div className="setup-actions">
-            <Button variant="primary" onClick={onFinish}>
-              Go to Home
-            </Button>
+      <Panel className="setup-hero setup-card" label="Speech setup">
+        <DitherBand className="setup-hero__band">
+          {setup.state === "done" ? <ReadyHeading status={setup} /> : <Heading where={where} />}
+          {setup.state === "done" && <HotkeyHint isMac={isMac} />}
+        </DitherBand>
+        {strip && (
+          <div key={setup.state} className={`setup-hero__strip ${swap}`}>
+            {strip}
           </div>
+        )}
+      </Panel>
+      {below && (
+        <div key={setup.state} className={`setup-below ${swap}`}>
+          {below}
         </div>
       )}
     </div>
