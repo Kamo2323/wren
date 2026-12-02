@@ -594,10 +594,7 @@
   display: flex;
   flex-direction: column;
 }
-/* --cut: how far above the panel's foot (or the export bar) the text stops. With the default window sizes' heights it
-   puts the cut between two turns or two lines, so a speaker's name never shows without their words. */
 .mdoc__body > * {
-  --cut: 20px;
   position: relative;
   flex: 1;
   min-height: 0;
@@ -612,7 +609,7 @@
   min-height: 0;
   overflow-y: auto;
   overscroll-behavior: contain;
-  margin-bottom: var(--cut);
+  margin-bottom: 1px; /* clear of the panel's (or the export bar's) hairline */
   padding: 24px var(--panel-x) 28px var(--text-x);
   scroll-padding-bottom: 28px;
 }
@@ -632,17 +629,14 @@
   content: "";
   position: absolute;
   right: 18px;
-  bottom: var(--cut);
+  bottom: 1px;
   left: 18px;
   height: 22px;
   background: linear-gradient(to top, var(--panel) 15%, transparent);
   pointer-events: none;
 }
-.enhanced:has(> .enh-bar) {
-  --cut: 1px; /* clear of the bar's hairline */
-}
 .enh-bar::before {
-  bottom: calc(100% + var(--cut) + 1px);
+  bottom: calc(100% + 2px);
 }
 .enhanced:has(> .enh-bar)::after {
   content: none;
@@ -1509,12 +1503,6 @@ button.trun__name:active {
   .mh-title,
   .mh-title-input {
     font-size: 21px;
-  }
-  .mdoc__body > * {
-    --cut: 8px;
-  }
-  .enhanced:has(> .enh-bar) {
-    --cut: 14px;
   }
   .mdoc__scroll {
     padding-top: 20px;
