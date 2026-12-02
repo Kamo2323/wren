@@ -1,8 +1,8 @@
 // Stat tile sparklines in C2 (direction A's style): thin bars with the latest value (or a chosen one) in
 // the accent, and a row of round dots for a streak. Any number of values: when the box is narrower than
 // the bars, the oldest are cropped, as in the mock-up.
-import type { CSSProperties } from "react";
-import { sparkHeights } from "../lib/dots";
+import { useLayoutEffect, useRef, useState, type CSSProperties } from "react";
+import { sparkFit, sparkHeights } from "../lib/dots";
 
 export interface SparklineProps {
   values: number[];
@@ -13,7 +13,7 @@ export interface SparklineProps {
   max?: number;
   /** 1 px gaps instead of 2, for many bars (hours of the day). */
   tight?: boolean;
-  /** "lg" is the stats row's lead sparkline: taller, 3 px bars. */
+  /** "lg" is the stats row's lead sparkline: taller, 3 px bars 3 px apart. */
   size?: "sm" | "lg";
   /** Accessible description, e.g. "Minutes saved per day, last 14 days". Without it the sparkline is hidden from screen readers. */
   label?: string;
@@ -37,6 +37,31 @@ export function Sparkline({ values, hi, min, max, tight, size = "sm", label, cla
           style={{ "--h": h.toFixed(3) } as CSSProperties}
         />
       ))}
+    </span>
+  );
+}
+
+/**
+ * The lead sparkline in a box whose width the page sets: as many of the latest values as fit whole in it, in the
+ * same 3 px rhythm (components.css .spark--lg) at every width, ending at the box's right edge. `label` gets how
+ * many values show.
+ */
+export function FitSparkline({ values, label }: { values: number[]; label: (shown: number) => string }) {
+  const ref = useRef<HTMLSpanElement>(null);
+  const [width, setWidth] = useState(0);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const measure = () => setWidth(el.clientWidth);
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+  const shown = sparkFit(width, values.length, 3, 3);
+  return (
+    <span ref={ref} className="spark-fit">
+      {shown > 0 && <Sparkline values={values.slice(-shown)} size="lg" label={label(shown)} />}
     </span>
   );
 }

@@ -1205,7 +1205,7 @@
   margin: 0;
   font-size: 17px;
   line-height: 20px;
-  font-weight: 500; /* as the lead's: one weight for every figure */
+  font-weight: 550; /* half a step over the lead's 500, which its size carries, and clear of the 400 labels */
   letter-spacing: -0.01em;
   color: var(--text-1);
   white-space: nowrap;
@@ -1404,10 +1404,17 @@
   background: var(--accent-graph);
 }
 .spark--lg {
+  gap: 3px;
   height: 28px;
 }
 .spark--lg i {
   width: 3px;
+}
+/* A box as wide as its parent, with the bars that fit at its right end (FitSparkline) */
+.spark-fit {
+  display: flex;
+  justify-content: flex-end;
+  width: 100%;
 }
 .dotrow {
   flex: none;

@@ -61,6 +61,11 @@ export function sparkHeights(values: number[], { min = 0, max }: { min?: number;
   });
 }
 
+/** How many bars, each `bar` px wide and `gap` px apart, fit whole in `width` px: `count` at most. */
+export function sparkFit(width: number, count: number, bar: number, gap: number): number {
+  return Math.max(0, Math.min(count, Math.floor((width + gap) / (bar + gap))));
+}
+
 /** Narrowest column a value gets: a 1 px dot and a 1 px gap. */
 const MIN_PITCH = 2;
 /** The columns reach at most this far past the plot (its panel has 20 px of padding). */
@@ -72,8 +77,9 @@ const MAX_BLEED = 4;
  * values; columns from 6 px get one dot of 3 to 6 px. The rows fill the height, 2 px apart like the two dots of a
  * pair, so a stack is an even grid. Narrower columns get smaller dots and 1 px gaps, and below 2 px the oldest values
  * are left out. `maxDot` caps the dots below that: wide columns then open up between the values, not inside the dots.
+ * `dayGap` is the least room to leave between two values' pairs: the dots shrink for it, though never below 4 px.
  */
-export function dotLayout(width: number, height: number, count: number, maxDot = 7): DotLayout {
+export function dotLayout(width: number, height: number, count: number, maxDot = 7, dayGap = 0): DotLayout {
   const n = Math.max(1, Math.min(count, Math.floor(width / MIN_PITCH)));
   const start = Math.max(0, count - n);
   const pitch = width / n;
@@ -91,10 +97,12 @@ export function dotLayout(width: number, height: number, count: number, maxDot =
     size = Math.max(1, Math.min(3, Math.ceil(pitch) - 2));
   }
   size = Math.min(size, Math.max(1, maxDot));
+  /** The gap between two values, edge to edge, with dots of `s` px. */
+  const betweenWith = (s: number) => (n > 1 ? (width - n * (k * s + (k - 1) * pairGap)) / (n - 1) : 0);
+  if (k === 2 && n > 1) while (size > 4 && betweenWith(size) < dayGap) size--;
   const gap = size >= 3 ? 2 : 1;
   const rows = Math.max(1, Math.floor((height + gap) / (size + gap)));
-  const stack = k * size + (k - 1) * pairGap;
-  const between = n > 1 ? (width - n * stack) / (n - 1) : 0; // the gap between two values, edge to edge
+  const between = betweenWith(size);
   // Capped dots leave that much more room between two values, so the columns may reach that much further.
   const bleed = Math.min(MAX_BLEED + Math.max(0, 7 - maxDot), between / 2);
   return { start, k, size, pairGap, gap, radius: size / 2, rows, bleed };

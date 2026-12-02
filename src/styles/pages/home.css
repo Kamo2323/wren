@@ -95,9 +95,14 @@
   visibility: hidden;
 }
 
-/* Wide: the divider stands over the gap between the two panels below, the sparkline stays beside its text and the
-   small stats start level with "Recent meetings", in three equal columns, so the space between them is
-   close to the space round the divider. */
+/* The sparkline's box: 14 of its bars (3 px, 3 px apart) in the narrow window, and as many as fit, up to 30, in the
+   wide one. Its width never depends on the bars in it, which follow it (FitSparkline). */
+.home-top .statrow__viz {
+  width: 81px;
+}
+
+/* Wide: the divider stands over the gap between the two panels below. The sparkline fills the lead half up to it, the
+   small stats start level with "Recent meetings", and the last one ends on the panel's padding edge. */
 @container main (min-width: 821px) {
   .home-top .statrow {
     --split: calc((100% - var(--gap)) * 1.42 / 2.42 + var(--gap) / 2);
@@ -106,12 +111,11 @@
   .home-top .statrow__lead {
     padding-right: calc(var(--panel-x) + var(--gap) / 2);
   }
-  .home-top .statrow__viz .spark {
-    gap: 5px;
+  .home-top .statrow__viz {
+    flex: 1 0 81px;
+    contain: inline-size;
   }
   .home-top .statrow__minor {
-    display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
     padding-left: calc(var(--panel-x) + var(--gap) / 2);
   }
 }
@@ -176,27 +180,47 @@
   margin: 0;
   padding: 8px 12px 0;
 }
+/* The app is a quiet icon and its name, like a meeting's status, starting on the text's own left edge. */
+.home-dictations .chip--app {
+  margin-right: 4px;
+  padding: 0;
+  background: none;
+  font-weight: 400;
+  color: var(--text-2);
+}
 
-/* ---------- narrow window (960 × 640): the mock-up's own sizes, tightened so that two whole meeting rows show ---------- */
+/* ---------- narrow window (960 × 640): the mock-up's own sizes, tightened so that three whole meeting rows show ---------- */
 @container main (max-width: 820px) {
   .page--home {
     --gap: 12px;
   }
+  /* The date and the greeting beside the pill, and the summary under both, across the whole panel, so it's one line. */
   .home-top__band {
-    min-height: 110px;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-content: start;
+    gap: 0 20px;
+    min-height: 106px; /* its own 105.5 px, rounded up so that everything below sits on whole pixels */
     padding: 14px var(--panel-x);
   }
-  /* centred on the greeting's line here too, so the beam arches over it */
+  .home-top__text {
+    display: contents;
+  }
+  /* centred on the greeting's line here too, so the beam arches over it; its row never grows for the pill */
   .home-hotkey {
-    margin-top: 21px;
+    grid-area: 1 / 2 / span 2;
+    margin: 21px 0 -10px;
   }
   .home-top__date {
+    grid-area: 1 / 1;
     margin-bottom: 6px;
   }
   .home-top__title {
+    grid-area: 2 / 1;
     font-size: 26px;
   }
   .home-top__sub {
+    grid-area: 3 / 1 / auto / -1;
     margin-top: 6px;
     font-size: 13.5px;
   }
@@ -208,12 +232,15 @@
   .home-chart__wait {
     min-height: 103px;
   }
+  .home-chart .panel__body {
+    padding-bottom: 14px;
+  }
   .home-row .panel__head {
     min-height: 47px;
     padding-block: 11px 8px;
   }
   .home-meetings .row {
-    padding-block: 6px 7px;
+    padding-block: 6px;
   }
   .home-meetings .chip {
     height: 18px;

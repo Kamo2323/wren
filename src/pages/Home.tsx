@@ -17,7 +17,7 @@ import { useConstants } from "../lib/useConstants";
 import { Panel, PanelBody, PanelTotal } from "../components/Panel";
 import { StatsRow, type StatPart } from "../components/StatsRow";
 import { CountUp } from "../components/CountUp";
-import { Sparkline } from "../components/Sparkline";
+import { FitSparkline } from "../components/Sparkline";
 import { DotChart } from "../components/DotChart";
 import { DitherBand } from "../components/DitherBand";
 import { homeGlow } from "../lib/dither";
@@ -209,7 +209,7 @@ export default function Home({
             label: "Time saved",
             value: stats ? savedCounting(stats.timeSavedMsAll) : [{ value: "–" }],
             context: stats ? savedContext(stats) : "",
-            viz: stats && !fresh ? <Sparkline values={savedPerDay(stats, typingWpm)} size="lg" label="Minutes saved per day, last 14 days" /> : undefined,
+            viz: stats && !fresh ? <FitSparkline values={savedPerDay(stats, typingWpm, 30)} label={(days) => `Minutes saved per day, last ${days} days`} /> : undefined,
           }}
           items={[
             { label: "Speed", value: stats?.wpmAll != null ? [{ value: <CountUp to={Math.round(stats.wpmAll)} />, unit: "wpm" }] : [{ value: "–" }] },
@@ -231,6 +231,7 @@ export default function Home({
               <DotChart
                 values={words}
                 maxDot={5}
+                dayGap={6}
                 label={(i) => chartDay(daily[i].date, i === lastDay)}
                 ariaLabel={`Words per day, last 30 days. Today ${formatNumber(words[lastDay] ?? 0)} words, ${formatNumber(total30)} in total.`}
                 emptyText="Your words per day show here after your first dictation."

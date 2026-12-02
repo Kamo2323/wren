@@ -875,7 +875,7 @@ for (const theme of ["light", "dark"]) {
     await hp.waitForSelector(".home-dictations .tcard");
     const over = await hp.evaluate(() => { const p = document.querySelector(".main-scroll"); return p ? p.scrollWidth - p.clientWidth : 0; });
     check(`Home no horizontal overflow ${theme} ${w}x${h}`, over <= 0, `${over}px`);
-    // Hill climb pass 1, round 5: where things sit on Home.
+    // Hill climb pass 1, rounds 5 and 6: where things sit on Home.
     await wait(1200); // the load-in (under 1 s): the numbers widen while they count up
     const at = await hp.evaluate(() => {
       const box = (el) => (typeof el === "string" ? document.querySelector(el) : el).getBoundingClientRect();
@@ -894,13 +894,30 @@ for (const theme of ["light", "dark"]) {
       const dot = box(".home-chart .dotchart__dot").width;
       const plot = box(".home-chart .dotchart__plot");
       const dots = [...document.querySelectorAll(".home-chart .dotchart__dot")].map(box);
+      const plain = (el) => {
+        const c = getComputedStyle(el);
+        return c.boxShadow === "none" && c.backgroundColor === "rgba(0, 0, 0, 0)" && c.padding === "0px" && c.fontWeight === "400" && el.querySelector("svg, img") !== null;
+      };
+      const apps = [...document.querySelectorAll(".home-dictations .chip--app")];
+      const bars = [...document.querySelectorAll(".home-top .spark i")].map(box);
+      const rows = [...document.querySelectorAll(".home-meetings .rows__item")];
+      const cols = [...document.querySelectorAll(".home-chart .dotchart__col")].map((c) => [...c.querySelectorAll(".dotchart__dot")].map(box));
       return {
         pill: middle(box(".home-hotkey")) - middle(ink(".home-top__title")),
         statuses: [...document.querySelectorAll(".home-meetings .chip, .home-meetings .avatars")].map((el) => Math.round(meetings - box(el).right)),
-        plain: [...document.querySelectorAll(".home-meetings .chip")].every((el) => {
-          const c = getComputedStyle(el);
-          return c.boxShadow === "none" && c.backgroundColor === "rgba(0, 0, 0, 0)" && c.padding === "0px" && c.fontWeight === "400" && el.querySelector("svg") !== null;
-        }),
+        plain: [...document.querySelectorAll(".home-meetings .chip")].every(plain),
+        apps: apps.filter(plain).map((el) => Math.round(box(el).left - ink(el.closest(".tcard").querySelector(".tcard__text")).left)),
+        bars: bars.length,
+        barsEven: bars.every((b, i) => b.width === 3 && (i === 0 || Math.abs(b.left - bars[i - 1].right - 3) < 0.01)),
+        barsEnd: divider - bars.at(-1).right,
+        speed: items[0].left - ink(".home-meetings .panel__title").left,
+        busiest: box(".home-top").right - items.at(-1).right,
+        weights: ["dd", "dt"].map((t) => getComputedStyle(document.querySelector(`.home-top .statrow__item ${t}`)).fontWeight).join(),
+        dayGap: Math.min(...cols.slice(1).map((c, i) => Math.min(...c.map((d) => d.left)) - Math.max(...cols[i].map((d) => d.right)))),
+        under: box(".home-chart").bottom - Math.max(...dots.map((d) => d.bottom)),
+        subLines: Math.round(box(".home-top__sub").height / (parseFloat(getComputedStyle(document.querySelector(".home-top__sub")).fontSize) * 1.4)),
+        third: innerHeight - Math.max(ink(rows[2].querySelector(".row__meta")).bottom, box(rows[2].querySelector(".chip")).bottom),
+        fourth: innerHeight - box(rows[3]).top,
         dot,
         rows: dots.length / 60,
         flush: Math.max(Math.abs(Math.min(...dots.map((d) => d.left)) - plot.left), Math.abs(Math.max(...dots.map((d) => d.right)) - plot.right)),
@@ -916,12 +933,34 @@ for (const theme of ["light", "dark"]) {
       at.plain && at.statuses.length === 8 && at.statuses.every((d) => d === 20),
       JSON.stringify(at.statuses),
     );
-    check(`Words per day has 5 px dots in 15 rows or more, flush with the panel's text ${where}`, at.dot === 5 && at.rows >= 15 && at.flush < 0.6, `${at.dot}px × ${at.rows}, off by ${at.flush.toFixed(2)}px`);
+    check(
+      `every dictation's app is plain text with its icon, on its text's left edge ${where}`,
+      at.apps.length === 6 && at.apps.every((d) => d === 0),
+      JSON.stringify(at.apps),
+    );
+    const dot = w === 1200 ? 4 : 5;
+    check(
+      `Words per day has ${dot} px dots in 15 rows or more, flush with the panel's text, its days at least 6 px apart ${where}`,
+      at.dot === dot && at.rows >= 15 && at.flush < 0.6 && at.dayGap >= 6,
+      `${at.dot}px × ${at.rows}, off by ${at.flush.toFixed(2)}px, ${at.dayGap.toFixed(2)}px between days`,
+    );
+    check(
+      `the sparkline has 3 px bars 3 px apart, ${w === 1200 ? 30 : 14} of them, ending 27 or 28 px before the divider ${where}`,
+      at.barsEven && at.bars === (w === 1200 ? 30 : 14) && at.barsEnd >= 26.5 && at.barsEnd <= 28.5,
+      `${at.bars} bars, even ${at.barsEven}, ${at.barsEnd.toFixed(1)}px before the divider`,
+    );
+    check(`small stats are 550 over 400 labels, and Busiest hour ends on the 20 px edge ${where}`, at.weights === "550,400" && Math.abs(at.busiest - 20) <= 0.5, `${at.weights}, ${at.busiest.toFixed(1)}px`);
     if (w === 1200)
       check(
-        `the stats row's divider stands over the panel split, and its small stats are about as far apart as the space round it ${where}`,
-        Math.abs(at.split) <= 2 && at.gaps.every((g) => g <= 1.25 * at.round),
-        `${at.split.toFixed(1)}px off, gaps ${at.gaps.map((g) => g.toFixed(0))} px, ${at.round.toFixed(0)} px round the divider`,
+        `the stats row's divider stands over the panel split, Speed over Recent meetings, and its small stats are evenly spread, about as far apart as the space round the divider ${where}`,
+        Math.abs(at.split) <= 2 && Math.abs(at.speed) <= 1 && Math.abs(at.gaps[0] - at.gaps[1]) <= 1 && at.gaps.every((g) => g <= 1.3 * at.round),
+        `${at.split.toFixed(1)}px off, Speed ${at.speed.toFixed(1)}px off, gaps ${at.gaps.map((g) => g.toFixed(1))} px, ${at.round.toFixed(0)} px round the divider`,
+      );
+    else
+      check(
+        `the summary is one line, the chart ends 14 px above its panel's edge, and the third meeting shows whole, with no part of the fourth ${where}`,
+        at.subLines === 1 && Math.abs(at.under - 14) <= 1 && at.third >= 6 && at.fourth <= 0,
+        `${at.subLines} line(s), ${at.under.toFixed(1)}px under the dots, ${at.third.toFixed(1)}px under the third row's text, ${at.fourth.toFixed(1)}px of the fourth row`,
       );
   }
 }

@@ -25,6 +25,8 @@ export interface DotChartProps {
   reference?: { value: number; label: string } | null;
   /** The widest a dot gets, in px (lib/dots.ts). Home's chart keeps one fine grid in every window. */
   maxDot?: number;
+  /** The least room between two values' stacks, in px (lib/dots.ts): a tighter chart gets smaller dots. */
+  dayGap?: number;
   className?: string;
 }
 
@@ -43,7 +45,7 @@ const Column = memo(function Column({ i, lit, rows, k, hi, active }: { i: number
   );
 });
 
-export function DotChart({ values, highlight, label, valueText, ariaLabel, step = "day", emptyText, reference, maxDot, className = "" }: DotChartProps) {
+export function DotChart({ values, highlight, label, valueText, ariaLabel, step = "day", emptyText, reference, maxDot, dayGap, className = "" }: DotChartProps) {
   const plotRef = useRef<HTMLDivElement>(null);
   const dotsRef = useRef<HTMLDivElement>(null);
   const tipRef = useRef<HTMLDivElement>(null);
@@ -65,7 +67,7 @@ export function DotChart({ values, highlight, label, valueText, ariaLabel, step 
 
   const n = values.length;
   const last = n - 1;
-  const layout = box.w > 0 && box.h > 0 && n > 0 ? dotLayout(box.w, box.h, n, maxDot) : null;
+  const layout = box.w > 0 && box.h > 0 && n > 0 ? dotLayout(box.w, box.h, n, maxDot, dayGap) : null;
   const start = layout?.start ?? 0;
   const rows = layout?.rows ?? 0;
   const fill = useMemo(() => (rows ? dotFill(values.slice(start), rows) : []), [values, start, rows]);
