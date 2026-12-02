@@ -29,14 +29,7 @@ import { useToast } from "../components/Toast";
 import { FIX_PERMISSIONS_HINT, FixPermissionsButton } from "../components/FixPermissions";
 import { AudioLines, CircleAlert, NotebookPen, Sparkles, Users } from "../components/Icon";
 import MeetingView from "./meeting/MeetingView";
-
-/** The meeting left open when the user switched pages: reopened on return. */
-let lastOpen: string | null = null;
-
-/** What Meetings shows next time it opens: this meeting, or the list for null (Home's Recent meetings). */
-export function showOnMeetings(id: string | null): void {
-  lastOpen = id;
-}
+import { meetingOnOpen, showOnMeetings } from "../lib/meetingNav";
 
 function timeOf(iso: string) {
   return new Date(iso).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
@@ -274,9 +267,9 @@ function MeetingList({ userName, onOpen }: { userName: string; onOpen: (id: stri
 
 /** `userName` is the meeting name from Settings: the user's own face is left off the list's rows. */
 export default function Meetings({ userName = "", onOpenSettings }: { userName?: string; onOpenSettings: () => void }) {
-  const [openId, setOpenId] = useState<string | null>(lastOpen);
+  const [openId, setOpenId] = useState<string | null>(meetingOnOpen);
   const open = useCallback((id: string | null) => {
-    lastOpen = id;
+    showOnMeetings(id);
     setOpenId(id);
   }, []);
   if (openId) {

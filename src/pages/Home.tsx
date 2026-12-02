@@ -26,7 +26,7 @@ import { Chip, KeyChord, dictationKeys } from "../components/Chip";
 import { ChordKeys, EmptyState } from "../components/Empty";
 import { TranscriptCard } from "../components/TranscriptCard";
 import { FileText, Sparkles, Users } from "../components/Icon";
-import { showOnMeetings } from "./Meetings";
+import { showOnMeetings } from "../lib/meetingNav";
 
 /** The mock-up shows six dictations and four meetings. */
 const RECENT_DICTATIONS = 6;
