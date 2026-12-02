@@ -402,6 +402,7 @@ pub fn run() {
             notes_export::notes_share,
             notes_export::notes_email_draft,
             commands::history_recent,
+            commands::nav_counts,
             commands::history_search,
             commands::history_delete,
             commands::history_delete_all,

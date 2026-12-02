@@ -23,6 +23,8 @@ import { currentSection, engineSpecs } from "../src/lib/settingsPage.ts";
 import { LOAD_IN, LOAD_IN_BAND, LOAD_IN_COUNT, LOAD_IN_MAX_MS, bandLevel, countProgress, createLoadInGate } from "../src/lib/loadIn.ts";
 import { MAC_LIGHTS, skyStars } from "../src/lib/starfield.ts";
 import { initials, isMe, otherPeople } from "../src/lib/people.ts";
+import { dictionaryShown } from "../src/lib/dictionary.ts";
+import { whenActiveMeetingChanges } from "../src/lib/activeMeeting.ts";
 import vm from "node:vm";
 import JSZip from "jszip";
 import { readFileSync, readdirSync, statSync } from "node:fs";
@@ -410,6 +412,52 @@ test("meetingPeople: the header leaves out Teams' spelling of you, then adds you
   assert.deepEqual(people(["maximilian haskell", "Sarah Lee"], "Maximilian Haskell"), ["Sarah Lee", "Maximilian Haskell (you)"]);
 });
 
+// Code review #4: Rust sends a meeting status every second while recording; Home and the sidebar reload
+// their lists only when a meeting starts, pauses, resumes or ends.
+test("whenActiveMeetingChanges: an hour of once-a-second ticks reloads four times, not 3,600", () => {
+  let reloads = 0;
+  const on = whenActiveMeetingChanges(() => reloads++);
+  const status = (id, s, elapsedMs) => ({
+    kind: "status",
+    active: id && { id, status: s, startedAtUtc: "2026-12-02T09:00:00Z", elapsedMs, captureMode: "teams_only", catchingUp: false, speakingMe: false, speakingThem: false },
+  });
+  on(status(null)); // nothing recording yet: nothing to reload
+  assert.equal(reloads, 0);
+  for (let s = 0; s < 1800; s++) on(status("m1", "recording", s * 1000)); // starts, then ticks
+  for (let s = 0; s < 60; s++) on(status("m1", "paused", 1_800_000)); // paused
+  for (let s = 1800; s < 3600; s++) on(status("m1", "recording", s * 1000)); // resumed
+  on({ kind: "segment", segment: {} }); // other events never count
+  on(status(null)); // ended
+  assert.equal(reloads, 4, "start, pause, resume, end");
+});
+
+// Code review #2: the sidebar's Dictionary count is the number of rows the Dictionary page lists.
+test("dictionaryShown: a learned fix (its replacement and its word) is one Learned row", () => {
+  let id = 0;
+  const entry = (kind, fromText, toText, source = "manual") => ({
+    id: ++id, kind, fromText, toText, source, status: "active", observations: 1, hits: 0, createdAt: `2026-12-0${(id % 9) + 1}T10:00:00Z`,
+  });
+  const entries = [
+    entry("term", null, "Siobhan"),
+    entry("term", null, "Kubernetes"),
+    entry("replacement", "pie test", "pytest"),
+    // Three words fixed in History: each makes a replacement and a word, which Learned shows as one row.
+    entry("replacement", "klode", "Claude", "learnedHistory"),
+    entry("term", null, "Claude", "learnedHistory"),
+    entry("replacement", "web view", "WebView2", "learnedHistory"),
+    entry("term", null, "webview2", "learnedHistory"),
+    entry("replacement", "tauri", "Tauri", "learnedPaste"),
+    entry("term", null, "Tauri", "learnedPaste"),
+    // A learned word with no replacement is a row of its own.
+    entry("term", null, "Rust", "learnedPaste"),
+  ];
+  const shown = dictionaryShown(entries);
+  assert.deepEqual(shown.words.map((e) => e.toText), ["Kubernetes", "Siobhan"], "Words, A to Z");
+  assert.deepEqual(shown.replacements.map((e) => e.fromText), ["pie test"]);
+  assert.equal(shown.learned.length, 4);
+  assert.equal(shown.count, 7, "2 words + 1 replacement + 4 learned rows, not the 10 raw entries");
+});
+
 test("developer setup scripts pin the same runtime as the in-app setup", () => {
   const root = fileURLToPath(new URL("..", import.meta.url));
   const manifest = JSON.parse(readFileSync(join(root, "sidecar", "runtime-manifest.json"), "utf8"));
@@ -591,9 +639,9 @@ test("C2 mock: the open meeting has my notes, a transcript and Enhanced notes", 
   assert.ok(!medium.stale);
 });
 
-test("C2 mock: the dictionary holds the mock-up's 38 entries, in every state the page shows", () => {
+test("C2 mock: the Dictionary page lists the mock-up's 38 rows, in every state the page shows", () => {
   const d = c2Dictionary(C2_NOW);
-  assert.equal(d.length, C2.nav.find((n) => n.id === "dictionary").count);
+  assert.equal(dictionaryShown(d).count, C2.nav.find((n) => n.id === "dictionary").count, "the sidebar counts the rows the page lists");
   assert.equal(new Set(d.map((e) => e.id)).size, d.length, "unique ids");
   const has = (f) => d.some(f);
   assert.ok(has((e) => e.kind === "term" && e.source === "manual"), "a word added by hand");

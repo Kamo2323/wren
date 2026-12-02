@@ -5,7 +5,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent }
 import type { TranscriptionRow } from "../lib/types";
 import { historyAudioIds, historyRecent, historySearch, onHistoryChanged, subscribe } from "../lib/api";
 import { formatNumber, retentionLabel } from "../lib/format";
-import { ALL_DAYS, daySummary, historyDays, rowsOnDay } from "../lib/history";
+import { ALL_DAYS, HISTORY_ALL, daySummary, historyDays, rowsOnDay } from "../lib/history";
 import { useConstants } from "../lib/useConstants";
 import { useDayGroups, useNewIds, useTranscriptActions } from "../lib/useTranscriptActions";
 import { TranscriptCard } from "../components/TranscriptCard";
@@ -18,7 +18,6 @@ import { Panel, PanelBody } from "../components/Panel";
 import { SearchBox } from "../components/SearchBox";
 import { Clock, Search } from "../components/Icon";
 
-const ALL_LIMIT = 5000;
 const SEARCH_DEBOUNCE_MS = 140;
 
 let lastAll: TranscriptionRow[] | null = null;
@@ -49,7 +48,7 @@ export default function History() {
     const trimmed = q.trim();
     let result: TranscriptionRow[];
     try {
-      result = await (trimmed ? historySearch(trimmed) : historyRecent(ALL_LIMIT));
+      result = await (trimmed ? historySearch(trimmed) : historyRecent(HISTORY_ALL));
     } catch {
       if (id !== requestId.current) return;
       setFailed(true);

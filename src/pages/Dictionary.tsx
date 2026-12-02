@@ -3,7 +3,8 @@
 // index in columns; Replacements and Learned share one column grid, so "heard → written" lines up down the
 // list and under the add form's two fields. Typing something that's already there highlights its row.
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
-import type { DictionaryEntry, EntrySource, EntryStatus } from "../lib/types";
+import type { DictionaryEntry, EntryStatus } from "../lib/types";
+import { dictionaryShown, isLearned, lower, type LearnedRow } from "../lib/dictionary";
 import { dictionaryAddReplacement, dictionaryAddTerm, dictionaryDelete, dictionaryList, dictionarySetStatus } from "../lib/api";
 import { formatNumber } from "../lib/format";
 import { Tabs } from "../components/Tabs";
@@ -20,9 +21,6 @@ import { ArrowLeftRight, ArrowRight, BookA, Check, Plus, RotateCcw, Sparkles, Tr
 type TabId = "words" | "replacements" | "learned";
 type StatusChange = { id: number; status: EntryStatus };
 
-const LEARNED: EntrySource[] = ["learnedHistory", "learnedPaste"];
-const isLearned = (e: DictionaryEntry) => LEARNED.includes(e.source);
-const lower = (s: string) => s.trim().toLocaleLowerCase("en-GB");
 const MAX_LEN = 80;
 
 const TAB_KEY = "wren.dictionary.tab";
@@ -40,25 +38,6 @@ export function usedLabel(hits: number): string {
   if (hits === 0) return "Not used yet";
   if (hits === 1) return "Used once";
   return `Used ${formatNumber(hits)} times`;
-}
-
-interface LearnedRow {
-  main: DictionaryEntry;
-  term: DictionaryEntry | null;
-}
-
-function learnedRows(entries: DictionaryEntry[]): LearnedRow[] {
-  const learned = entries.filter(isLearned).sort((a, b) => b.createdAt.localeCompare(a.createdAt) || b.id - a.id);
-  const reps = learned.filter((e) => e.kind === "replacement");
-  const terms = learned.filter((e) => e.kind === "term");
-  const used = new Set<number>();
-  const rows: LearnedRow[] = reps.map((r) => {
-    const t = terms.find((t) => !used.has(t.id) && lower(t.toText) === lower(r.toText)) ?? null;
-    if (t) used.add(t.id);
-    return { main: r, term: t };
-  });
-  for (const t of terms) if (!used.has(t.id)) rows.push({ main: t, term: null });
-  return rows.sort((a, b) => b.main.createdAt.localeCompare(a.main.createdAt) || b.main.id - a.main.id);
 }
 
 // ---------------------------------------------------------------- add forms
@@ -311,15 +290,8 @@ export default function Dictionary() {
   }, [load]);
 
   const all = entries ?? [];
-  const words = useMemo(
-    () => all.filter((e) => e.kind === "term" && !isLearned(e)).sort((a, b) => a.toText.localeCompare(b.toText, "en-GB", { sensitivity: "base" })),
-    [all],
-  );
-  const replacements = useMemo(
-    () => all.filter((e) => e.kind === "replacement" && !isLearned(e)).sort((a, b) => (a.fromText ?? "").localeCompare(b.fromText ?? "", "en-GB", { sensitivity: "base" })),
-    [all],
-  );
-  const learned = useMemo(() => learnedRows(all), [all]);
+  // The same derivation the sidebar counts with (lib/dictionary.ts), so its count matches these tabs.
+  const { words, replacements, learned } = useMemo(() => dictionaryShown(all), [all]);
 
   const entriesRef = useRef(entries);
   entriesRef.current = entries;

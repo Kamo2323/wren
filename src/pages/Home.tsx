@@ -6,7 +6,8 @@ import { useCallback, useEffect, useId, useState } from "react";
 import type { Stats, TranscriptionRow } from "../lib/types";
 import type { MeetingRow } from "../lib/meetingTypes";
 import { historyRecent, mainReady, onHistoryChanged, statsGet, subscribe } from "../lib/api";
-import { meetingGet, meetingList, onMeetingEvent, onNoteEvent } from "../lib/meetings";
+import { meetingList, onMeetingEvent, onNoteEvent } from "../lib/meetings";
+import { whenActiveMeetingChanges } from "../lib/activeMeeting";
 import { durationLabel } from "../lib/meetingText";
 import { formatNumber, retentionLabel } from "../lib/format";
 import { chartDay, greeting, hourParts, longDate, meetingWhen, savedContext, savedCountParts, savedPerDay, todayLine } from "../lib/home";
@@ -31,28 +32,10 @@ import { showOnMeetings } from "./Meetings";
 const RECENT_DICTATIONS = 6;
 const RECENT_MEETINGS = 4;
 
-/** A recent meeting and whether it has Enhanced notes (null until known). */
-type RecentMeeting = MeetingRow & { hasNotes: boolean | null };
-
 // Kept across visits (this app session), so a revisit paints at once.
 let lastStats: Stats | null = null;
 let lastRows: TranscriptionRow[] | null = null;
-let lastMeetings: RecentMeeting[] | null = null;
-/** Whether a meeting has Enhanced notes, by meeting and the list row's state: new notes change the preview line. */
-const notesKnown = new Map<string, boolean>();
-const notesKey = (m: MeetingRow) => `${m.id}|${m.status}|${m.endedAtUtc ?? ""}|${m.preview ?? ""}`;
-
-async function withNotes(m: MeetingRow): Promise<RecentMeeting> {
-  const key = notesKey(m);
-  let has = notesKnown.get(key);
-  if (has === undefined) {
-    const detail = await meetingGet(m.id).catch(() => null);
-    if (!detail) return { ...m, hasNotes: null };
-    has = detail.notes.length > 0;
-    notesKnown.set(key, has);
-  }
-  return { ...m, hasNotes: has };
-}
+let lastMeetings: MeetingRow[] | null = null;
 
 /** Time saved as the stats row's parts ("9h 42m"), counting up during the load-in. */
 function savedCounting(ms: number): StatPart[] {
@@ -75,11 +58,10 @@ function EmptyRecent({ kept, isMac }: { kept: string; isMac: boolean }) {
   );
 }
 
-function MeetingState({ m }: { m: RecentMeeting }) {
+function MeetingState({ m }: { m: MeetingRow }) {
   if (m.status === "recording") return <Chip tone="danger">Recording</Chip>;
   if (m.status === "paused") return <Chip tone="soft">Paused</Chip>;
   if (m.status === "interrupted") return <Chip tone="warn">Interrupted</Chip>;
-  if (m.hasNotes === null) return null;
   return m.hasNotes ? (
     <Chip tone="soft" icon={<Sparkles size={13} strokeWidth={1.5} aria-hidden="true" />}>
       Enhanced notes ready
@@ -107,7 +89,7 @@ export default function Home({
   const kept = retentionLabel(constants.retentionHours);
   const [stats, setStats] = useState<Stats | null>(lastStats);
   const [rows, setRows] = useState<TranscriptionRow[] | null>(lastRows);
-  const [meetings, setMeetings] = useState<RecentMeeting[] | null>(lastMeetings);
+  const [meetings, setMeetings] = useState<MeetingRow[] | null>(lastMeetings);
   const [now, setNow] = useState(() => Date.now());
   const { onCopy, onDelete, onFix } = useTranscriptActions(setRows);
   const greetingId = useId();
@@ -120,9 +102,10 @@ export default function Home({
   }, []);
 
   const loadMeetings = useCallback(async () => {
+    // One list read: each row says whether it has Enhanced notes (`hasNotes`), so the window never waits
+    // on a full read of every recent meeting before it shows.
     const list = await meetingList().catch(() => null);
-    if (!list) return;
-    setMeetings(await Promise.all(list.slice(0, RECENT_MEETINGS).map(withNotes)));
+    if (list) setMeetings(list.slice(0, RECENT_MEETINGS));
   }, []);
 
   useEffect(() => {
@@ -140,8 +123,10 @@ export default function Home({
     void Promise.all([load(), loadMeetings()]).finally(() => requestAnimationFrame(() => requestAnimationFrame(mainReady)));
     const unlisten = subscribe([
       onHistoryChanged(() => void load()),
+      // Status ticks every second while recording: reload only when a meeting starts, pauses, resumes or ends.
+      onMeetingEvent(whenActiveMeetingChanges(() => void loadMeetings())),
       onMeetingEvent((e) => {
-        if (e.kind === "status" || e.kind === "title" || e.kind === "participants") void loadMeetings();
+        if (e.kind === "title" || e.kind === "participants") void loadMeetings();
       }),
       onNoteEvent((e) => {
         if (e.event === "done") void loadMeetings();

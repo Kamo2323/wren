@@ -81,6 +81,15 @@ pub struct SweepReport {
     pub events_deleted: usize,
 }
 
+/// The sidebar's counts beside Meetings and History: how many rows those pages list, counted without
+/// reading the rows (the Dictionary count is worked out in the UI, which merges learned entries).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct NavCounts {
+    pub meetings: u32,
+    pub history: u32,
+}
+
 #[derive(Debug, thiserror::Error)]
 pub enum StoreError {
     #[error("History and the dictionary are unavailable: {0}")]
@@ -496,6 +505,17 @@ impl Store {
             params![id, outcome.as_db()],
         )?;
         if n == 0 { Err(StoreError::NotFound) } else { Ok(()) }
+    }
+
+    /// Every meeting (the Meetings list) and every dictation (History), counted.
+    pub fn nav_counts(&self) -> StoreResult<NavCounts> {
+        let conn = self.conn()?;
+        let (meetings, history) = conn.query_row(
+            "SELECT (SELECT COUNT(*) FROM meetings), (SELECT COUNT(*) FROM transcriptions)",
+            [],
+            |r| Ok((r.get::<_, i64>(0)?, r.get::<_, i64>(1)?)),
+        )?;
+        Ok(NavCounts { meetings: meetings.max(0) as u32, history: history.max(0) as u32 })
     }
 
     /// Newest first.

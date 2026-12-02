@@ -81,6 +81,8 @@ pub struct MeetingRow {
     #[serde(skip_serializing)]
     pub teams_self_name: Option<String>,
     pub audio_available: bool,
+    /// Claude has written Enhanced notes for it (any length); Home's chip reads this.
+    pub has_notes: bool,
     pub preview: Option<String>,
 }
 

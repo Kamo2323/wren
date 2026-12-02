@@ -2,7 +2,7 @@
 // they run on an in-memory mock so the pages can be built and checked in a browser. Mock switches:
 // `?meeting=recording` (a live meeting), `?big=1` (2,500-line transcript), `?claude=nokey|error`,
 // `?mock=empty` (no meetings), `?mock=c2` (the C2 mock-up's four meetings, mockC2.ts).
-import { inTauri, notifyDataChanged } from "./api";
+import { historyRecent, inTauri, notifyDataChanged } from "./api";
 import { c2Meetings } from "./mockC2";
 import type { ClaudeSpend } from "./meetingText";
 import type {
@@ -141,6 +141,7 @@ function mockMeeting(id: string, title: string, startedAgoMs: number, durationMs
     myNotes: "",
     participants: ["Sarah Jones", "Tom Reid"],
     audioAvailable: startedAgoMs < 86_400_000,
+    hasNotes: withNote,
     preview: withNote ? "The team agreed to move the rollout to Thursday, provided QA signs off by Wednesday evening." : null,
   };
   const segments = lines(id, count, Number(id.replace(/\D/g, "") || 1) * 10_000);
@@ -267,14 +268,24 @@ function mockEnhance(id: string, length: Length) {
 
 // ---------------------------------------------------------------- commands
 
+/** A mock meeting's row as Rust reads it: `hasNotes` follows the notes written so far. */
+const mockRow = (m: MockMeeting): MeetingRow => clone({ ...m.row, hasNotes: m.notes.length > 0 });
+
 export const meetingList = (): Promise<MeetingRow[]> =>
-  inTauri ? call("meeting_list") : later(mockStore.meetings.map((m) => clone(m.row)).sort((a, b) => b.startedAtUtc.localeCompare(a.startedAtUtc)));
+  inTauri ? call("meeting_list") : later(mockStore.meetings.map(mockRow).sort((a, b) => b.startedAtUtc.localeCompare(a.startedAtUtc)));
 
 export const meetingGet = (id: string): Promise<MeetingDetail | null> => {
   if (inTauri) return call("meeting_get", { id });
   const m = find(id);
-  return later(m ? clone({ meeting: m.row, segments: m.segments, notes: m.notes }) : null);
+  return later(m ? clone({ meeting: mockRow(m), segments: m.segments, notes: m.notes }) : null);
 };
+
+/** The sidebar's Meetings and History counts (src-tauri `nav_counts`), counted by Rust without sending the
+ *  lists. It sits here, beside the meetings mock, because the browser mock counts both mock lists. */
+export const navCounts = (): Promise<{ meetings: number; history: number }> =>
+  inTauri
+    ? call("nav_counts")
+    : historyRecent(Number.MAX_SAFE_INTEGER).then((h) => ({ meetings: mockStore.meetings.length, history: h.length }));
 
 export const meetingActive = (): Promise<ActiveMeeting | null> =>
   inTauri ? call("meeting_active") : later(mockStore.active ? clone(mockStore.active) : null);

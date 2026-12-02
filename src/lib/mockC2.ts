@@ -412,6 +412,7 @@ export function c2Meetings(now: number): MeetingDetail[] {
         myNotes: m.myNotes ? JSON.stringify(m.myNotes) : "",
         participants: m.participants,
         audioAvailable: now - start.getTime() < DAY,
+        hasNotes: notes.length > 0,
         preview: m.summary,
       },
       segments: segments(id, (i + 1) * 1000, m.lines, durationMs),
@@ -425,7 +426,8 @@ export function c2Meetings(now: number): MeetingDetail[] {
 /** [from (null for a word), to, source, hits, days ago, status, times seen] */
 type Entry = [string | null, string, EntrySource, number, number, EntryStatus?, number?];
 
-/** 38 entries, the mock-up's Dictionary count: words and replacements added by hand, learned from edits
+/** 41 entries that the Dictionary page lists as 38 rows, the mock-up's Dictionary count (three learned
+ *  replacements share a row with the word learned alongside them): words and replacements added by hand, learned from edits
  *  in the text box and from "Fix a word", one suggestion and one the user turned off. */
 const DICTIONARY: Entry[] = [
   // words added by hand
@@ -444,6 +446,9 @@ const DICTIONARY: Entry[] = [
   [null, "Kraków", "manual", 6, 5],
   [null, "Priya Shah", "manual", 5, 4],
   [null, "Keychain", "manual", 5, 3],
+  [null, "Grafana", "manual", 3, 17],
+  [null, "Supabase", "manual", 2, 11],
+  [null, "Figma", "manual", 4, 8],
   [null, "rubato", "manual", 0, 1],
   // replacements added by hand
   ["web view two", "WebView2", "manual", 5, 20],

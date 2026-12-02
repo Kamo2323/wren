@@ -3,6 +3,9 @@ import type { TranscriptionRow } from "./types";
 // The extension lets scripts/unit-tests.mjs load this file in Node as it is.
 import { dayLabel, formatNumber } from "./format.ts";
 
+/** History's "everything" request: the most dictations it lists (the sidebar's count stops here too). */
+export const HISTORY_ALL = 5000;
+
 /** The days the rows fall on ("Today", "Yesterday", "Mon 30 Nov"), newest first, each once. */
 export function historyDays(rows: readonly TranscriptionRow[] | null, now: number): string[] {
   const ref = new Date(now);
