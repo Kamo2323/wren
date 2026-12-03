@@ -1,5 +1,13 @@
 # Wren — handoff and decision log
 
+## Parked: Windows window buttons inside the app, PR #13 (2026-12-03)
+
+- **Done:** PR #13 (`plan/windows-no-title-bar`) holds a ticket only: `.scratch/windows-no-title-bar/issues/01-buttons-in-the-page.md`.
+- **Not done:** the fix. Maximilian wants to come back to it himself, so don't start it or merge the PR before he says so.
+- **Decided:** it replaces title bar decision 8 in `docs/design/redesign/DECISIONS.md` (native frame on Windows, kept for Snap Layouts).
+- **Uncertain:** the reference. His message was read as "T3 screenshot", and that screenshot didn't arrive.
+- **Next step:** when he asks, confirm T3 Code is the reference, then build on that branch.
+
 ## C2 redesign released as v0.1.16 (2026-12-03, just after midnight)
 
 - **Released:** Maximilian said to merge and push it live without more testing. PR #12 was merged, `main` is `34c1cf3`, and the release run 46992098387
