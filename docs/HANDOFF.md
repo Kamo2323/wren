@@ -1,5 +1,15 @@
 # Wren — handoff and decision log
 
+## Parked: three more placeholder PRs, and the Mac clean-up (2026-12-04)
+
+- **Maximilian confirmed on 0.1.16:** the Mac updated, dictation and hands-free work on the Mac, and a Teams call works.
+- **Parked, tickets only, don't start or merge before he says so:**
+  - PR #14 `plan/c2-ui-polish`: the last Mac checks, two banners at 960x640, the bold spacing cause.
+  - PR #15 `plan/mic-overruns-and-rust-tests`: whether the overrun warnings lose sound, the unnamed Rust failure, `hotkey_probe` on the Mac.
+  - PR #16 `plan/onboarding`: a spec for a first-run flow. Grill it with him before cutting tickets.
+- **Mac clean-up:** a T3 subagent on the MacBook ("Wren Test cleanup on the Mac") stops Wren Test, resets the test bundle IDs' permissions
+  with `tccutil`, and deletes `.live-test/` and the test apps' Library folders. Check its report if the result matters.
+
 ## Parked: Windows window buttons inside the app, PR #13 (2026-12-03)
 
 - **Done:** PR #13 (`plan/windows-no-title-bar`) holds a ticket only: `.scratch/windows-no-title-bar/issues/01-buttons-in-the-page.md`.
