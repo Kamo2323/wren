@@ -7,8 +7,10 @@
   - PR #14 `plan/c2-ui-polish`: the last Mac checks, two banners at 960x640, the bold spacing cause.
   - PR #15 `plan/mic-overruns-and-rust-tests`: whether the overrun warnings lose sound, the unnamed Rust failure, `hotkey_probe` on the Mac.
   - PR #16 `plan/onboarding`: a spec for a first-run flow. Grill it with him before cutting tickets.
-- **Mac clean-up:** a T3 subagent on the MacBook ("Wren Test cleanup on the Mac") stops Wren Test, resets the test bundle IDs' permissions
-  with `tccutil`, and deletes `.live-test/` and the test apps' Library folders. Check its report if the result matters.
+- **Mac clean-up, done:** a T3 subagent deleted the Mac's `.live-test/` (2.7 GB) and found no test-app folders in `~/Library`. Wren Test
+  wasn't running. `tccutil reset` refused all three test IDs ("No such bundle identifier", the apps were never registered), so any leftover
+  "Wren Test" permission row has to be removed by hand. It left `com.maximilian.wren.prooftest` in `~/Library/WebKit` and `Caches` (under 1 MB),
+  origin unknown. The real Wren was untouched and passes `codesign --verify`.
 
 ## Parked: Windows window buttons inside the app, PR #13 (2026-12-03)
 
