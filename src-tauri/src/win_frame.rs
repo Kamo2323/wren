@@ -9,9 +9,12 @@
 //!   maximise button (`set_max_button_rect`), answers `HTMAXBUTTON`, takes the button's clicks, and tells
 //!   the page when it is hovered or pressed (`MAX_STATE_EVENT`) so the page can draw those states.
 //!   Keyboard focus and Enter never reach it: they go to the page's button as usual.
+//! - Tauri resizes the top edge through a thin window of its own along it, which answers "top" all
+//!   the way along. `fix_top_corners` makes its two ends answer "top-left" and "top-right", so the top
+//!   corners resize diagonally like every other corner.
 
 /// Event to the main window: `{ hover, pressed }` of the native maximise hit area.
-pub const MAX_STATE_EVENT: &str = "window-max-state";
+pub const MAX_STATE_EVENT: &str = "main://max-button";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
 pub struct MaxState {
@@ -60,6 +63,23 @@ pub fn native_rect(css: CssRect, scale: f64, client: (i32, i32)) -> Option<PxRec
     (right > left && bottom > top).then_some(PxRect { x: left, y: top, w: right - left, h: bottom - top })
 }
 
+/// Win32 hit-test codes (WinUser.h), here so the maths below is testable on every system.
+pub const HT_TOP: u32 = 12;
+pub const HT_TOPLEFT: u32 = 13;
+pub const HT_TOPRIGHT: u32 = 14;
+
+/// Along the window's top edge, `x` px from its left in a window `width` px wide: the first and last
+/// `corner` px resize diagonally, the rest straight up.
+pub fn top_edge_hit(x: i32, width: i32, corner: i32) -> u32 {
+    if x < corner {
+        HT_TOPLEFT
+    } else if x >= width - corner {
+        HT_TOPRIGHT
+    } else {
+        HT_TOP
+    }
+}
+
 #[cfg(windows)]
 pub use native::{attach, undecorate};
 
@@ -72,9 +92,13 @@ mod native {
     use windows::core::w;
     use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, RECT, WPARAM};
     use windows::Win32::System::LibraryLoader::GetModuleHandleW;
+    use super::{top_edge_hit, HT_TOP};
+    use windows::Win32::UI::HiDpi::GetDpiForWindow;
     use windows::Win32::UI::Input::KeyboardAndMouse::{TrackMouseEvent, TME_LEAVE, TME_NONCLIENT, TRACKMOUSEEVENT};
+    use windows::Win32::UI::Shell::{DefSubclassProc, SetWindowSubclass};
     use windows::Win32::UI::WindowsAndMessaging::{
-        CreateWindowExW, DefWindowProcW, GetClientRect, GetParent, IsZoomed, PostMessageW, RegisterClassExW,
+        CreateWindowExW, DefWindowProcW, FindWindowExW, GetClientRect, GetParent, GetWindowRect, IsZoomed,
+        PostMessageW, RegisterClassExW,
         SetWindowPos, HTMAXBUTTON, HWND_TOP, SC_MAXIMIZE, SC_RESTORE, SWP_HIDEWINDOW, SWP_NOACTIVATE,
         SWP_NOMOVE, SWP_NOOWNERZORDER, SWP_NOSIZE, SWP_SHOWWINDOW, WINDOW_EX_STYLE, WM_ERASEBKGND,
         WM_NCHITTEST, WM_NCLBUTTONDBLCLK, WM_NCLBUTTONDOWN, WM_NCLBUTTONUP, WM_NCMOUSELEAVE, WM_NCMOUSEMOVE,
@@ -86,6 +110,7 @@ mod native {
     static HOVER: AtomicBool = AtomicBool::new(false);
     static PRESSED: AtomicBool = AtomicBool::new(false);
     static APP: OnceLock<AppHandle> = OnceLock::new();
+    static TOP_CORNERS: AtomicBool = AtomicBool::new(false);
 
     fn hwnd_of(win: &WebviewWindow) -> Option<HWND> {
         win.hwnd().ok().map(|h| HWND(h.0))
@@ -153,7 +178,61 @@ mod native {
             if px.is_none() {
                 set_state(false, false);
             }
+            // Tauri makes its top-edge window when the frame comes off, so by the time the page has
+            // laid out its buttons it's there.
+            if !TOP_CORNERS.load(Ordering::SeqCst) {
+                fix_top_corners(parent);
+            }
         });
+    }
+
+    /// Hooks Tauri's top-edge resize window (`TAURI_DRAG_RESIZE_BORDERS`, tauri-runtime-wry's
+    /// undecorated_resizing.rs) so its ends resize diagonally.
+    fn fix_top_corners(parent: HWND) {
+        let Ok(strip) = (unsafe { FindWindowExW(Some(parent), None, w!("TAURI_DRAG_RESIZE_BORDERS"), None) }) else {
+            return;
+        };
+        if unsafe { SetWindowSubclass(strip, Some(top_corners_proc), 0x5752_454E, 0) }.as_bool() {
+            TOP_CORNERS.store(true, Ordering::SeqCst);
+        }
+    }
+
+    /// What a screen point on Tauri's top-edge window should resize: top, top-left or top-right.
+    fn top_hit(strip: HWND, lparam: LPARAM) -> u32 {
+        let x = (lparam.0 & 0xFFFF) as i16 as i32;
+        let mut r = RECT::default();
+        let _ = unsafe { GetWindowRect(strip, &mut r) };
+        // 16 px at 100 % scaling: about where Windows' own frames switch to the diagonal cursor.
+        let corner = (16 * unsafe { GetDpiForWindow(strip) }.max(96) / 96) as i32;
+        top_edge_hit(x - r.left, r.right - r.left, corner)
+    }
+
+    unsafe extern "system" fn top_corners_proc(
+        strip: HWND,
+        msg: u32,
+        wparam: WPARAM,
+        lparam: LPARAM,
+        _id: usize,
+        _data: usize,
+    ) -> LRESULT {
+        match msg {
+            WM_NCHITTEST => {
+                let hit = unsafe { DefSubclassProc(strip, msg, wparam, lparam) };
+                // Tauri answers HTTOP along the whole edge (and nothing while maximised or not resizable).
+                if hit.0 as u32 == HT_TOP {
+                    return LRESULT(top_hit(strip, lparam) as isize);
+                }
+                hit
+            }
+            // Tauri starts a plain top resize on any press; at the ends, start the diagonal one instead.
+            WM_NCLBUTTONDOWN if wparam.0 as u32 != HT_TOP && wparam.0 as u32 == top_hit(strip, lparam) => {
+                if let Ok(parent) = unsafe { GetParent(strip) } {
+                    let _ = unsafe { PostMessageW(Some(parent), WM_NCLBUTTONDOWN, wparam, lparam) };
+                }
+                LRESULT(0)
+            }
+            _ => unsafe { DefSubclassProc(strip, msg, wparam, lparam) },
+        }
     }
 
     fn set_state(hover: bool, pressed: bool) {
@@ -242,6 +321,19 @@ mod tests {
         assert_eq!(super::native_rect(super::CssRect { x: 0.0, y: 0.0, w: 0.0, h: 48.0 }, 1.0, (1200, 800)), None);
         assert_eq!(super::native_rect(super::CssRect { x: 1300.0, y: 0.0, w: 46.0, h: 48.0 }, 1.0, (1200, 800)), None);
         assert_eq!(super::native_rect(super::CssRect { x: f64::NAN, y: 0.0, w: 46.0, h: 48.0 }, 1.0, (1200, 800)), None);
+    }
+
+    #[test]
+    fn the_ends_of_the_top_edge_resize_diagonally() {
+        use super::{top_edge_hit, HT_TOP, HT_TOPLEFT, HT_TOPRIGHT};
+        // A 1200 px wide window, corners 16 px along the top edge.
+        assert_eq!(top_edge_hit(0, 1200, 16), HT_TOPLEFT);
+        assert_eq!(top_edge_hit(15, 1200, 16), HT_TOPLEFT);
+        assert_eq!(top_edge_hit(16, 1200, 16), HT_TOP);
+        assert_eq!(top_edge_hit(600, 1200, 16), HT_TOP);
+        assert_eq!(top_edge_hit(1183, 1200, 16), HT_TOP);
+        assert_eq!(top_edge_hit(1184, 1200, 16), HT_TOPRIGHT);
+        assert_eq!(top_edge_hit(1199, 1200, 16), HT_TOPRIGHT);
     }
 
     #[test]
