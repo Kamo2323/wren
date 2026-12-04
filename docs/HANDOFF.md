@@ -1,8 +1,9 @@
 # Wren — handoff and decision log
 
-## PR #15 built: microphone audio loss fixed, timing-sensitive tests fixed (2026-12-04, early morning)
+## PR #15 merged: microphone audio loss fixed, timing-sensitive tests fixed (2026-12-04, early morning)
 
-- **Maximilian said to tackle PR #15**, so its two tickets are built on `plan/mic-overruns-and-rust-tests`. Not merged, not released.
+- **Merged 2026-12-04** as `b763d58` (squash), after Maximilian said to merge it. CI "Type-check and build" passed on `29782cc`. Not released.
+- **Maximilian said to tackle PR #15**, so its two tickets were built on `plan/mic-overruns-and-rust-tests`.
 - **Microphone (ticket 01).** Under CPU load the installed Wren loses audio: 110, 149 and 111 ms in three 2 minute runs with every core
   busy. Cause: cpal was built without its `realtime` feature, so its WASAPI capture thread ran at normal priority and whole 10 ms packets
   were dropped. Fix: `cpal = { version = "0.18.2", features = ["realtime"] }`, 0 ms lost in every run after. An xrun on its own loses
@@ -26,7 +27,7 @@
   - A crate-level `#![cfg(windows)]` cannot switch off an example: rustc then reports a missing `main`. Examples that call the Windows
     API need a folder with a stub `main.rs`.
   - `backlog_is_capped_and_marked_not_transcribed` failed every run with the CPU full. Run the loaded loop before calling a test fixed.
-- **Next step:** Maximilian reviews PR #15, does a real meeting on a build from this branch, and says whether to merge and release.
+- **Next step:** Maximilian does a real meeting on a build from `main` and says whether to release.
 
 
 ## PR #14 built: Mac checks, two banners, bold spacing (2026-12-04)
