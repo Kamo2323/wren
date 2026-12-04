@@ -614,7 +614,12 @@ impl SessionLoop {
                 },
                 default(timeout) => {}
             }
-            self.tick();
+            // A key event that arrived while the last one was handled goes first. Opening the mic can
+            // take over a second; a tap made meanwhile must cancel before the popup delay is checked,
+            // or the popup flashes.
+            if hotkey_rx.is_empty() {
+                self.tick();
+            }
         }
         tracing::info!("session stopped");
         // Dropping `self.jobs` (with the loop) lets the finisher drain the queue and end.

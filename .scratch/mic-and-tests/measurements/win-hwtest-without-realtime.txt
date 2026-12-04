@@ -1,0 +1,100 @@
+   Compiling windows-link v0.2.1
+   Compiling cfg-if v1.0.5
+   Compiling log v0.4.35
+   Compiling windows-sys v0.61.2
+   Compiling windows-result v0.4.1
+   Compiling windows-strings v0.5.1
+   Compiling windows-threading v0.2.1
+   Compiling windows-version v0.1.7
+   Compiling getrandom v0.4.3
+   Compiling parking_lot_core v0.9.12
+   Compiling crc32fast v1.5.4
+   Compiling getrandom v0.3.4
+   Compiling thread_local v1.1.10
+   Compiling parking_lot_core v0.10.0
+   Compiling uuid v1.29.0
+   Compiling keyring-core v1.1.0
+   Compiling tracing-log v0.2.0
+   Compiling windows-core v0.62.2
+   Compiling flate2 v1.1.10
+   Compiling parking_lot v0.12.5
+   Compiling windows-registry v0.6.1
+   Compiling sha2 v0.10.9
+   Compiling parking_lot v0.13.0
+   Compiling chrono v0.4.45
+   Compiling cfb v0.14.0
+   Compiling png v0.18.1
+   Compiling windows-future v0.3.2
+   Compiling windows-numerics v0.3.1
+   Compiling windows-collections v0.3.2
+   Compiling infer v0.22.0
+   Compiling windows v0.62.2
+   Compiling image v0.25.10
+   Compiling socket2 v0.6.5
+   Compiling mio v1.2.4
+   Compiling winapi-util v0.1.11
+   Compiling softbuffer v0.4.8
+   Compiling muda v0.20.0
+   Compiling dirs-sys v0.5.0
+   Compiling window-vibrancy v0.8.1
+   Compiling schannel v0.1.30
+   Compiling os_info v3.15.0
+   Compiling same-file v1.0.6
+   Compiling dirs v7.0.0
+   Compiling nu-ansi-term v0.50.3
+   Compiling tokio v1.54.1
+   Compiling walkdir v2.5.0
+   Compiling native-tls v0.2.18
+   Compiling tracing-subscriber v0.3.23
+   Compiling tauri-utils v2.10.2
+   Compiling auto-launch v0.6.0
+   Compiling rfd v0.17.2
+   Compiling windows-native-keyring-store v1.1.0
+   Compiling tray-icon v0.25.1
+   Compiling keyring v4.2.0
+   Compiling tracing-appender v0.2.5
+   Compiling hyper v1.12.0
+   Compiling tokio-native-tls v0.3.1
+   Compiling tower v0.5.3
+   Compiling tokio-util v0.7.20
+   Compiling tower-http v0.6.11
+   Compiling hyper-util v0.1.21
+   Compiling hyper-tls v0.6.0
+   Compiling reqwest v0.13.5
+   Compiling webview2-com-sys v0.39.1
+   Compiling tao v0.37.2
+   Compiling wasapi v0.27.0
+   Compiling cpal v0.18.2
+   Compiling webview2-com v0.39.1
+   Compiling tauri-runtime v2.12.2
+   Compiling wry v0.57.1
+   Compiling tauri-runtime-wry v2.12.3
+   Compiling tauri v2.12.5
+   Compiling tauri-plugin-fs v2.7.1
+   Compiling tauri-plugin-opener v2.7.2
+   Compiling tauri-plugin-single-instance v2.5.5
+   Compiling tauri-plugin-autostart v2.7.0
+   Compiling tauri-plugin-dialog v2.8.4
+   Compiling wren v0.1.0 (C:\Users\maxha\.t3\worktrees\Wren\plan-mic-overruns-and-r-e3e9bb7b22c97039\src-tauri)
+    Finished `release` profile [optimized] target(s) in 4m 28s
+     Running unittests src\lib.rs (target\release\deps\wren_lib-d6fabfde9a8270c5.exe)
+
+running 1 test
+test audio::tests::mic_loses_nothing_under_cpu_load has been running for over 60 seconds
+MicHealth { blocks: 5976, frames: 2867712, xruns: 10, gaps: 2, gaps_after_xrun: 1, lost_frames: 2688, max_gap_us: 48015 }
+
+thread 'audio::tests::mic_loses_nothing_under_cpu_load' (33300) panicked at src\audio.rs:1045:9:
+assertion `left == right` failed: MicHealth { blocks: 5976, frames: 2867712, xruns: 10, gaps: 2, gaps_after_xrun: 1, lost_frames: 2688, max_gap_us: 48015 }
+  left: (2, 56)
+ right: (0, 0)
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+test audio::tests::mic_loses_nothing_under_cpu_load ... FAILED
+
+failures:
+
+failures:
+    audio::tests::mic_loses_nothing_under_cpu_load
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 534 filtered out; finished in 62.51s
+
+error: test failed, to rerun pass `--lib`

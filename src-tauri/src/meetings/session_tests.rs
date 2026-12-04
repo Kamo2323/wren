@@ -169,6 +169,22 @@ fn wait_for(what: &str, timeout_ms: u64, mut f: impl FnMut() -> bool) {
     panic!("timed out waiting for {what}");
 }
 
+/// Waits until `count()` reaches `target`. Fails only when the count stops moving for `stall_ms`, so
+/// a loaded machine takes longer but passes, and a stuck pipeline still fails.
+fn wait_for_count(what: &str, target: usize, stall_ms: u64, count: impl Fn() -> usize) {
+    let mut last = count();
+    let mut moved = Instant::now();
+    while last < target {
+        assert!(moved.elapsed() < Duration::from_millis(stall_ms), "{what}: stuck at {last} of {target} for {stall_ms} ms");
+        std::thread::sleep(Duration::from_millis(20));
+        let now = count();
+        if now != last {
+            last = now;
+            moved = Instant::now();
+        }
+    }
+}
+
 fn obs(at: u64, speaking: &[&str], muted: Option<bool>) -> TeamsObservation {
     TeamsObservation {
         at_ms: at,
@@ -482,7 +498,8 @@ fn many_queued_clips_keep_sequence_numbers_small() {
     for i in 0..120u64 {
         r.me.utter(i * 1_500, 450, 0.10);
     }
-    wait_for("120 clips", 20_000, || r.store.segments(&m.id).unwrap().len() == 120);
+    wait_for_count("120 clips", 120, 10_000, || r.store.segments(&m.id).unwrap().len());
+    assert_eq!(r.store.segments(&m.id).unwrap().len(), 120);
     r.svc.stop();
 }
 
@@ -547,10 +564,9 @@ fn backlog_is_capped_and_marked_not_transcribed() {
     r.svc.set_max_backlog_ms(60_000);
     let m = r.svc.start(None).unwrap();
     r.me.utter(0, 200_000, 0.10); // ten 20 s clips behind a 2 s-per-clip transcriber
-    std::thread::sleep(Duration::from_millis(300));
+    let dropped = || r.store.segments(&m.id).unwrap().into_iter().filter(|s| s.text == NOT_TRANSCRIBED).count();
+    wait_for_count("oldest clips saved as gaps, not silently lost", 5, 10_000, dropped);
     assert!(r.svc.backlog_ms_for_test() <= 60_000 + 20_000, "{}", r.svc.backlog_ms_for_test());
-    let dropped = r.store.segments(&m.id).unwrap().into_iter().filter(|s| s.text == NOT_TRANSCRIBED).count();
-    assert!(dropped >= 5, "oldest clips saved as gaps, not silently lost ({dropped})");
     r.svc.stop();
     let _ = &mut r;
 }

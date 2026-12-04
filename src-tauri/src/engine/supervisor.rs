@@ -819,6 +819,19 @@ for line in sys.stdin:
         None
     }
 
+    /// Like `wait_for`, but `stall` bounds the wait for each status rather than the whole wait. Gives up
+    /// after 100 statuses, so a supervisor that never reaches `pred` still fails.
+    fn wait_for_progress(rx: &Receiver<EngineStatus>, stall: Duration, pred: impl Fn(&EngineStatus) -> bool) -> Option<EngineStatus> {
+        for _ in 0..100 {
+            match rx.recv_timeout(stall) {
+                Ok(s) if pred(&s) => return Some(s),
+                Ok(_) => {}
+                Err(_) => return None,
+            }
+        }
+        None
+    }
+
     /// The python pids among `pids`, launcher first.
     fn pythons(pids: &[u32]) -> Vec<u32> {
         pids.iter()
@@ -880,7 +893,8 @@ for line in sys.stdin:
         let pids = f.engine.process_ids();
         let py_pids = pythons(&pids);
         let interpreter = *py_pids.last().expect("python pid");
-        let t0 = Instant::now();
+        // Before the kill: the lower bound on the back-off below can only grow from this.
+        let before_kill = Instant::now();
         #[cfg(windows)]
         {
             let out = std::process::Command::new("taskkill").args(["/F", "/PID", &interpreter.to_string()]).output().unwrap();
@@ -890,14 +904,16 @@ for line in sys.stdin:
         {
             assert_eq!(unsafe { libc::kill(interpreter as libc::pid_t, libc::SIGKILL) }, 0);
         }
+        // After the kill: starting taskkill.exe can take most of a second on a busy machine, and that isn't
+        // what is measured here.
+        let killed = Instant::now();
         // Review r1: the crash must show at once, not only after the back-off.
-        std::thread::sleep(Duration::from_millis(200));
-        assert!(!is_ready(&f.engine.status()), "status still Ready 200 ms after the kill: {:?}", f.engine.status());
-        assert_eq!(f.engine.transcribe(req("dead", "a.wav"), Duration::from_secs(1)), Err(EngineError::NotReady));
         wait_for(&f.status_rx, Duration::from_secs(5), |s| *s == EngineStatus::Starting).expect("noticed the crash");
-        assert!(t0.elapsed() < Duration::from_millis(SIDECAR_RESTART_BACKOFF_MS[0]), "Starting was sent before the back-off, not after");
+        assert!(killed.elapsed() < Duration::from_millis(SIDECAR_RESTART_BACKOFF_MS[0]), "Starting was sent before the back-off, not after");
+        assert!(!is_ready(&f.engine.status()), "status still Ready after the crash: {:?}", f.engine.status());
+        assert_eq!(f.engine.transcribe(req("dead", "a.wav"), Duration::from_secs(1)), Err(EngineError::NotReady));
         wait_for(&f.status_rx, Duration::from_secs(10), is_ready).expect("ready again");
-        let took = t0.elapsed();
+        let took = before_kill.elapsed();
         assert!(took >= Duration::from_millis(SIDECAR_RESTART_BACKOFF_MS[0]), "waited the first back-off step: {took:?}");
         assert!(pids.iter().all(|&p| !process_is_running(p)), "old launcher went too");
         let r = f.engine.transcribe(req("after", "a.wav"), Duration::from_secs(5)).unwrap();
@@ -946,8 +962,9 @@ for line in sys.stdin:
     #[test]
     fn repeated_failures_give_up_until_restart() {
         let Some(f) = fake("die-after-ready") else { return };
-        // 5 failures: back-off 1 + 2 + 5 + 5 s between them.
-        let failed = wait_for(&f.status_rx, Duration::from_secs(40), |s| matches!(s, EngineStatus::Failed { .. }))
+        // 5 failures: back-off 1 + 2 + 5 + 5 s between them, plus five sidecar starts, which are slow on a
+        // busy machine. So no limit on the total, only on the wait for each status.
+        let failed = wait_for_progress(&f.status_rx, Duration::from_secs(20), |s| matches!(s, EngineStatus::Failed { .. }))
             .expect("gave up");
         let EngineStatus::Failed { reason } = failed else { unreachable!() };
         assert!(reason.contains("5 times in 5 minutes") && reason.contains("Restart it from Settings"), "{reason}");

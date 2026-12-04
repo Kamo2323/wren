@@ -429,17 +429,39 @@ fn hold_saves_to_the_store_before_pasting_then_shows_pasted() {
     assert!(ev[after_pasted..].contains(&Ev::Hide), "{ev:?}");
 }
 
+/// A rig whose session finds `events` already queued when it starts, so no test-thread delay can
+/// land between them.
+fn rig_with_queued(events: &[HotkeyEvent], mic_start_delay_ms: u64) -> Rig {
+    let env = FakeEnv::new();
+    env.recorder.start_delay_ms.store(mic_start_delay_ms, Ordering::SeqCst);
+    let (hk, hk_rx) = crossbeam_channel::unbounded();
+    for ev in events {
+        hk.send(ev.clone()).unwrap();
+    }
+    let session = start(env.clone(), hk_rx).expect("session starts");
+    Rig { env, hk, session }
+}
+
 #[test]
 fn a_quick_tap_is_discarded_and_never_flashes_the_popup() {
-    let r = rig();
-    r.hk.send(HotkeyEvent::HoldStart).unwrap();
-    r.hk.send(HotkeyEvent::Tap).unwrap(); // inside POPUP_DELAY_MS, like Ctrl+Win+→
+    // Both keys inside POPUP_DELAY_MS, like Ctrl+Win+→.
+    let r = rig_with_queued(&[HotkeyEvent::HoldStart, HotkeyEvent::Tap], 0);
     wait_until("cancel", 1_000, || r.env.recorder.cancels.load(Ordering::SeqCst) == 1);
     sleep(POPUP_DELAY_MS + 100);
     assert!(r.env.popups().iter().all(|p| *p == PopupState::Hidden), "{:?}", r.env.popups());
     assert!(!r.env.events().contains(&Ev::Show));
     assert!(r.env.rows().is_empty());
     assert!(!r.env.events().iter().any(|e| matches!(e, Ev::Transcribe { .. })));
+}
+
+#[test]
+fn a_quick_tap_during_a_slow_mic_open_never_flashes_the_popup() {
+    // The mic takes longer than POPUP_DELAY_MS to open; the tap came during the open.
+    let r = rig_with_queued(&[HotkeyEvent::HoldStart, HotkeyEvent::Tap], POPUP_DELAY_MS * 3);
+    wait_until("cancel", 2_000, || r.env.recorder.cancels.load(Ordering::SeqCst) == 1);
+    sleep(POPUP_DELAY_MS + 100);
+    assert!(r.env.popups().iter().all(|p| *p == PopupState::Hidden), "{:?}", r.env.popups());
+    assert!(!r.env.events().contains(&Ev::Show));
 }
 
 #[test]
