@@ -788,11 +788,13 @@ fn quitting_while_a_meeting_is_starting_saves_it() {
     std::fs::create_dir_all(&dir).unwrap();
     let store = Arc::new(Store::open(&dir.join("wren.db")).unwrap());
     let (me, them) = (Manual::default(), Manual::default());
+    let (entered_tx, entered_rx) = crossbeam_channel::bounded(1);
     let deps = Deps {
         store: store.clone(),
         transcriber: FakeTranscriber::new(10),
         meetings_dir: dir.join("meetings"),
         make_sources: Arc::new(move || {
+            let _ = entered_tx.try_send(());
             (
                 Box::new(ManualSource(me.clone(), CaptureMode::TeamsOnly)) as Box<dyn AudioSource>,
                 Box::new(SlowStart(them.clone(), Duration::from_millis(600))) as Box<dyn AudioSource>,
@@ -811,7 +813,9 @@ fn quitting_while_a_meeting_is_starting_saves_it() {
     svc.set_listener(Arc::new(move |e| received.lock().push(e)));
     let s2 = svc.clone();
     let starting = std::thread::spawn(move || s2.start(None).unwrap());
-    std::thread::sleep(Duration::from_millis(100));
+    // Quit once the start is under way (inside SlowStart's 600 ms), not after a fixed sleep: a busy
+    // machine can take longer than that to run the thread at all, and a quit before start is refused.
+    entered_rx.recv_timeout(Duration::from_secs(10)).expect("start began making its sources");
     svc.stop_for_quit(Duration::from_secs(1));
     let m = starting.join().unwrap();
     assert!(svc.active().is_none(), "quit stopped the meeting that was starting");
