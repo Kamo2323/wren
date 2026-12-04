@@ -1,5 +1,39 @@
 # Wren — handoff and decision log
 
+## Parked: three more placeholder PRs, and the Mac clean-up (2026-12-04)
+
+- **Maximilian confirmed on 0.1.16:** the Mac updated, dictation and hands-free work on the Mac, and a Teams call works.
+- **Parked, tickets only, don't start or merge before he says so:**
+  - PR #14 `plan/c2-ui-polish`: the last Mac checks, two banners at 960x640, the bold spacing cause.
+  - PR #15 `plan/mic-overruns-and-rust-tests`: whether the overrun warnings lose sound, the unnamed Rust failure, `hotkey_probe` on the Mac.
+  - PR #16 `plan/onboarding`: a spec for a first-run flow. Grill it with him before cutting tickets.
+- **Mac clean-up, done:** a T3 subagent deleted the Mac's `.live-test/` (2.7 GB) and found no test-app folders in `~/Library`. Wren Test
+  wasn't running. `tccutil reset` refused all three test IDs ("No such bundle identifier", the apps were never registered), so any leftover
+  "Wren Test" permission row has to be removed by hand. It left `com.maximilian.wren.prooftest` in `~/Library/WebKit` and `Caches` (under 1 MB),
+  origin unknown. The real Wren was untouched and passes `codesign --verify`.
+
+## Parked: Windows window buttons inside the app, PR #13 (2026-12-03)
+
+- **Done:** PR #13 (`plan/windows-no-title-bar`) holds a ticket only: `.scratch/windows-no-title-bar/issues/01-buttons-in-the-page.md`.
+- **Not done:** the fix. Maximilian wants to come back to it himself, so don't start it or merge the PR before he says so.
+- **Decided:** it replaces title bar decision 8 in `docs/design/redesign/DECISIONS.md` (native frame on Windows, kept for Snap Layouts).
+- **Uncertain:** the reference. His message was read as "T3 screenshot", and that screenshot didn't arrive.
+- **Next step:** when he asks, confirm T3 Code is the reference, then build on that branch.
+
+## C2 redesign released as v0.1.16 (2026-12-03, just after midnight)
+
+- **Released:** Maximilian said to merge and push it live without more testing. PR #12 was merged, `main` is `34c1cf3`, and the release run 46992098387
+  passed all 4 jobs. `latest.json` points at 0.1.16 for Windows and the Mac.
+- **How it was merged:** one squashed commit, made locally with the noreply address, then a plain fast-forward push to `main`. GitHub's merge button
+  puts his personal email on the commit, and the pre-push hook in `.git/hooks` refuses commits with it. A normal merge would also have put about
+  170 commits in the release notes. The full history is on `redesign/c2-build` (GitHub). Don't delete that branch, the docs cite its commits.
+- **Not tested:** a real dictation or meeting in the redesigned Mac app, a Teams call on either system, and the last Mac fixes on a Mac.
+  v0.1.16 itself hasn't been installed or opened by an agent.
+- **Open, not urgent:** microphone overrun warnings (15 in a 14 second meeting, older than the redesign), the unnamed Rust test failure of
+  2 December, `examples/hotkey_probe.rs` not compiling on the Mac, two banners at 960x640 still scroll an open meeting.
+- **Wren Test on the Mac:** `.live-test/mac-real/` in the Mac's Wren folder. Maximilian has the clean-up steps.
+- **Next step:** he updates both computers and tells us about anything that looks or works wrong.
+
 ## Hill climb finished: pass 2 stopped after round 5 (2026-12-02, evening)
 
 - **Branch:** `redesign/c2-build`, pushed to GitHub at `c0a0be0` with Maximilian's yes (2026-12-02). No PR, merge or release. The installed Wren is untouched.
