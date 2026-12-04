@@ -1,5 +1,26 @@
 # Wren — handoff and decision log
 
+## PR #13 built: Windows has no title bar (2026-12-04, night)
+
+- **Branch:** `plan/windows-no-title-bar`, pushed, PR #13 (no longer a placeholder). Not merged, not released.
+  `main` is merged in.
+- **Done:** the window buttons in the page, Snap Layouts hit area, top-corner resize fix, the review's fixes.
+  Ticket with every check and number: `.scratch/windows-no-title-bar/issues/01-buttons-in-the-page.md`.
+- **Not done:** the Snap Layouts flyout hasn't been seen (off on Maximilian's PC; see "Left for Maximilian" in
+  the ticket). Not run on a Mac: the Mac code path is unchanged and its 64 shots match main.
+- **For PR #15:** a new flaky-test suspect, `meetings::session::tests::backlog_is_capped_and_marked_not_transcribed`
+  (sleeps 300 ms, then wants 5 dropped clips). It failed once in a full `cargo test` right after a screenshot
+  run, then passed 20 of 20 alone and in the next full run.
+- **Costly to rediscover:**
+  - Windows PowerShell 5.1 strips double quotes from arguments to `node`, so live scripts pass page
+    JavaScript to `scripts/lib/cdp-eval.mjs` as a file. `cdp-eval.mjs` now has `--press <key>`.
+  - Posted mouse messages can't test the maximise hit area's hover or click: `TrackMouseEvent` checks the real
+    cursor and sends the leave at once. `.live-test/pr13/pr13-snap.ps1` uses the real mouse, only when the PC
+    has been idle 2 minutes, and puts the cursor and the Snap setting back.
+  - Writing `EnableSnapAssistFlyout` in the registry doesn't reach a running Explorer.
+- **Next step:** Maximilian sees the flyout once and confirms the look, then, with his yes, merge and release.
+
+
 ## Parked: three more placeholder PRs, and the Mac clean-up (2026-12-04)
 
 - **Maximilian confirmed on 0.1.16:** the Mac updated, dictation and hands-free work on the Mac, and a Teams call works.
