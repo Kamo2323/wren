@@ -40,7 +40,6 @@ use crate::constants::{
     QUIT_DRAIN_MAX_MS, QUIT_ENGINE_WAIT_MS, RECORDING_WARN_MS, SIDECAR_POLL_MS, SIDECAR_READY_TIMEOUT_MS,
     TRANSCRIBE_TIMEOUT_MS, TRANSCRIBE_TIMEOUT_PER_CLIP, WARMUP_PASTE_GRACE_MS,
 };
-use crate::dictionary::{EntryKind, Status};
 use crate::engine::{EngineError, EngineStatus, TranscribeRequest, TranscribeResult};
 use crate::hotkey::HotkeyEvent;
 use crate::paste::{ForegroundInfo, PasteResult, REASON_NOT_READ};
@@ -296,6 +295,9 @@ pub trait Env: Send + Sync + 'static {
     fn dictation_started(&self) {}
     /// Text was pasted and read by the target (Task 9: start the correction watcher here).
     fn pasted(&self, _dictation: &PastedDictation) {}
+    /// Optional speculative pre-paste check started in parallel with STT or AI clean-up so
+    /// `target_not_editable` returns immediately when ready.
+    fn prepare_prepaste(&self, _target: &ForegroundInfo) {}
     /// Ruling 24 (Task 9): true only when what has focus in `target` is definitely not editable, so
     /// the text is copied instead of pasted. Must answer within `PREPASTE_CHECK_MAX_MS`.
     fn target_not_editable(&self, _target: &ForegroundInfo) -> bool {
@@ -1031,6 +1033,9 @@ fn finish_job(env: &dyn Env, shared: &Shared, post: &Sender<Msg>, job: Job) {
     // 2. Transcribe with the ranked dictionary terms (the sidecar builds the Glossary prompt).
     //    On an engine error, retry once when the engine is ready again; then save without text.
     let settings = env.settings();
+    if job.intent == Intent::Paste && !settings.ai_cleanup.enabled {
+        env.prepare_prepaste(&job.target);
+    }
     let store = env.store();
     let bias_terms = store.bias_terms(BIAS_TERMS_MAX).unwrap_or_else(|err| {
         tracing::warn!(error = %err, "cannot read bias terms");
@@ -1075,6 +1080,9 @@ fn finish_job(env: &dyn Env, shared: &Shared, post: &Sender<Msg>, job: Job) {
     };
 
     // 3. Text pipeline (spec §6), with the AI step only when it is switched on.
+    if job.intent == Intent::Paste && settings.ai_cleanup.enabled {
+        env.prepare_prepaste(&job.target);
+    }
     let replacements = store.active_replacements().unwrap_or_else(|err| {
         tracing::warn!(error = %err, "cannot read replacements");
         Vec::new()
@@ -1140,12 +1148,8 @@ fn finish_job(env: &dyn Env, shared: &Shared, post: &Sender<Msg>, job: Job) {
             false
         }
     };
-    if saved {
-        record_hits(store, &text, &out.applied_rule_ids);
-        env.history_changed();
-    }
 
-    // 5. Paste (or not), then the popup.
+    // 5. Paste (or not), then record dictionary hits, paste outcome, and notify History.
     let mut outcome = PasteOutcome::NotPasted;
     let (mut paste_ms, mut release_to_paste_ms, mut held_wait_ms, mut late) = (None, None, 0, false);
     if job.intent == Intent::Paste {
@@ -1170,6 +1174,13 @@ fn finish_job(env: &dyn Env, shared: &Shared, post: &Sender<Msg>, job: Job) {
         if must_copy && let Err(err) = env.copy_text(&text) {
             tracing::warn!(id = %job.id, error = %err, "cannot copy the unpasted text");
         }
+        if saved {
+            record_hits(store, &text, &out.applied_rule_ids);
+            if let Err(err) = store.set_paste_outcome(&job.id, outcome) {
+                tracing::warn!(id = %job.id, error = %err, "cannot record the paste outcome");
+            }
+            env.history_changed();
+        }
         if r == PasteResult::Pasted {
             popup(PopupState::Pasted);
             env.pasted(&PastedDictation { id: job.id.clone(), text: text.clone(), target: job.target.clone() });
@@ -1177,15 +1188,15 @@ fn finish_job(env: &dyn Env, shared: &Shared, post: &Sender<Msg>, job: Job) {
             tracing::info!(id = %job.id, result = ?r, "not pasted");
             popup(PopupState::NotPasted { text: text.clone() });
         }
+    } else {
         if saved {
-            if let Err(err) = store.set_paste_outcome(&job.id, outcome) {
-                tracing::warn!(id = %job.id, error = %err, "cannot record the paste outcome");
-            }
+            record_hits(store, &text, &out.applied_rule_ids);
             env.history_changed();
         }
-    } else if !quiet {
-        // Warm-up took too long, or hands-free stopped on silence: saved, offered to copy.
-        popup(PopupState::NotPasted { text: text.clone() });
+        if !quiet {
+            // Warm-up took too long, or hands-free stopped on silence: saved, offered to copy.
+            popup(PopupState::NotPasted { text: text.clone() });
+        }
     }
 
     tracing::info!(
@@ -1216,17 +1227,10 @@ fn finish_job(env: &dyn Env, shared: &Shared, post: &Sender<Msg>, job: Job) {
 
 /// Spec §8 / Task 4: hits for applied replacements and for active terms found in the final text.
 fn record_hits(store: &Store, text: &str, applied: &[i64]) {
-    let terms: Vec<(i64, String)> = match store.dictionary_list() {
-        Ok(list) => list
-            .into_iter()
-            .filter(|e| e.kind == EntryKind::Term && e.status == Status::Active)
-            .map(|e| (e.id, e.to_text))
-            .collect(),
-        Err(err) => {
-            tracing::warn!(error = %err, "cannot read dictionary terms");
-            Vec::new()
-        }
-    };
+    let terms: Vec<(i64, String)> = store.active_terms().unwrap_or_else(|err| {
+        tracing::warn!(error = %err, "cannot read dictionary terms");
+        Vec::new()
+    });
     let mut ids = applied.to_vec();
     for id in term_hits(text, &terms) {
         if !ids.contains(&id) {

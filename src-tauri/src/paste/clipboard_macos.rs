@@ -14,7 +14,6 @@
 //! - Exposes [`flush`] so quitting Wren restores any pending clipboard backup before exiting.
 
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
@@ -27,7 +26,7 @@ use objc2_app_kit::{
     NSPasteboardWriting,
 };
 use objc2_foundation::{NSArray, NSCopying, NSData, NSObject, NSObjectProtocol, NSString};
-use parking_lot::{Mutex, MutexGuard};
+use parking_lot::{Condvar, Mutex, MutexGuard};
 
 use crate::constants::{CLIPBOARD_BACKUP_MAX_FORMAT_BYTES, CLIPBOARD_RESTORE_MS};
 
@@ -40,9 +39,37 @@ const PRIVACY_MARKERS: [&str; 3] = [
 
 // ---- Delayed-rendering provider (macOS equivalent of Windows WM_RENDERFORMAT) ----
 
+struct Signal {
+    flag: Mutex<bool>,
+    cv: Condvar,
+}
+
+impl Signal {
+    fn new() -> Arc<Self> {
+        Arc::new(Self { flag: Mutex::new(false), cv: Condvar::new() })
+    }
+
+    fn set(&self) {
+        let mut g = self.flag.lock();
+        *g = true;
+        self.cv.notify_all();
+    }
+
+    fn wait_timeout(&self, timeout: Duration) -> bool {
+        let deadline = Instant::now() + timeout;
+        let mut g = self.flag.lock();
+        while !*g {
+            if self.cv.wait_until(&mut g, deadline).timed_out() {
+                return *g;
+            }
+        }
+        true
+    }
+}
+
 struct ProviderIvars {
     text: String,
-    rendered: Arc<AtomicBool>,
+    rendered: Arc<Signal>,
 }
 
 define_class!(
@@ -57,15 +84,15 @@ define_class!(
         #[unsafe(method(pasteboard:item:provideDataForType:))]
         fn provide_data(&self, _pb: Option<&NSPasteboard>, item: &NSPasteboardItem, pb_type: &NSPasteboardType) {
             let iv = self.ivars();
-            iv.rendered.store(true, Ordering::SeqCst);
             let ns_text = NSString::from_str(&iv.text);
             let _ = item.setString_forType(&ns_text, pb_type);
+            iv.rendered.set();
         }
     }
 );
 
 impl WrenPasteProvider {
-    fn new(text: String, rendered: Arc<AtomicBool>) -> Retained<Self> {
+    fn new(text: String, rendered: Arc<Signal>) -> Retained<Self> {
         let this = Self::alloc().set_ivars(ProviderIvars { text, rendered });
         unsafe { msg_send![super(this), init] }
     }
@@ -212,12 +239,12 @@ fn publish_plain_text(text: &str) -> anyhow::Result<isize> {
 
 /// Publish UTF-8 text via delayed rendering (`NSPasteboardItemDataProvider`) so Wren gets a
 /// genuine read receipt when the target app consumes `⌘V`.
-fn publish_promised_text(text: &str) -> anyhow::Result<(isize, Arc<AtomicBool>, RetainedProvider)> {
+fn publish_promised_text(text: &str) -> anyhow::Result<(isize, Arc<Signal>, RetainedProvider)> {
     autoreleasepool(|_| {
         let pb = NSPasteboard::generalPasteboard();
         pb.clearContents();
 
-        let rendered = Arc::new(AtomicBool::new(false));
+        let rendered = Signal::new();
         let provider = WrenPasteProvider::new(text.to_string(), rendered.clone());
         let proto: &ProtocolObject<dyn NSPasteboardItemDataProvider> = ProtocolObject::from_ref(&*provider);
 
@@ -245,7 +272,7 @@ fn publish_promised_text(text: &str) -> anyhow::Result<(isize, Arc<AtomicBool>, 
 // ---- Pending-restore coordination ----
 
 struct PendingRestore {
-    flush_now: Arc<AtomicBool>,
+    flush_now: Arc<Signal>,
     handle: JoinHandle<()>,
 }
 
@@ -263,7 +290,7 @@ pub(crate) fn transaction_lock() -> MutexGuard<'static, ()> {
 pub fn flush() {
     let pending = PENDING.lock().take();
     if let Some(p) = pending {
-        p.flush_now.store(true, Ordering::SeqCst);
+        p.flush_now.set();
         let _ = p.handle.join();
     }
 }
@@ -285,7 +312,7 @@ pub struct Transaction {
     text: String,
     backup: Snapshot,
     own_change_count: isize,
-    rendered: Arc<AtomicBool>,
+    rendered: Arc<Signal>,
     provider: Option<RetainedProvider>,
     finished: bool,
 }
@@ -308,14 +335,7 @@ impl Transaction {
 
     /// Wait up to `timeout` for the target app to read the promised UTF-8 text from the pasteboard.
     pub fn wait_for_read(&self, timeout: Duration) -> bool {
-        let deadline = Instant::now() + timeout;
-        while !self.rendered.load(Ordering::SeqCst) {
-            if Instant::now() >= deadline {
-                return false;
-            }
-            std::thread::sleep(Duration::from_millis(8));
-        }
-        true
+        self.rendered.wait_timeout(timeout)
     }
 
     /// Leave Wren's text on the clipboard (e.g. `NotRead`, `FocusChanged`, or paste failed).
@@ -335,7 +355,7 @@ impl Transaction {
         let backup_for_thread = backup.clone();
         let provider = self.provider.take();
         let expected_count = self.own_change_count;
-        let flush_now = Arc::new(AtomicBool::new(false));
+        let flush_now = Signal::new();
         let f = flush_now.clone();
 
         // Release TX_MUTEX before spawning the worker so the worker can lock TX_MUTEX when it
@@ -345,13 +365,7 @@ impl Transaction {
 
         let spawned = std::thread::Builder::new().name("wren-clipboard-restore".into()).spawn(move || {
             let _keep_provider_alive = provider;
-            let deadline = Instant::now() + Duration::from_millis(CLIPBOARD_RESTORE_MS);
-            while Instant::now() < deadline {
-                if f.load(Ordering::SeqCst) {
-                    break;
-                }
-                std::thread::sleep(Duration::from_millis(15));
-            }
+            let _ = f.wait_timeout(Duration::from_millis(CLIPBOARD_RESTORE_MS));
             let _lock = TX_MUTEX.lock();
             autoreleasepool(|_| {
                 let pb = NSPasteboard::generalPasteboard();

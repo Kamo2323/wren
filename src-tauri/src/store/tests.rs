@@ -717,3 +717,42 @@ fn nav_counts_count_every_dictation_history_lists() {
     assert_eq!(counts.history, 2);
     assert_eq!(counts.history, store.recent(5000).unwrap().len() as u32);
 }
+
+#[test]
+fn dict_cache_invalidates_on_every_mutation() {
+    let (_d, store) = open();
+    // Prime empty caches
+    assert!(store.bias_terms(50).unwrap().is_empty());
+    assert!(store.active_terms().unwrap().is_empty());
+    assert!(store.active_replacements().unwrap().is_empty());
+
+    let t1 = store.add_term("Alpha", Source::Manual).unwrap();
+    let t2 = store.add_term("Bravo", Source::Manual).unwrap();
+    assert_eq!(store.bias_terms(50).unwrap(), vec!["Bravo", "Alpha"]);
+    assert_eq!(store.active_terms().unwrap().len(), 2);
+
+    // record_hits reorders bias_terms
+    store.record_hits(&[t1.id, t1.id]).unwrap();
+    assert_eq!(store.bias_terms(50).unwrap(), vec!["Alpha", "Bravo"]);
+
+    // add_replacement + set_status + delete_entry invalidate cache
+    let rep = store.add_replacement("Klode", "Claude", Source::Manual, Status::Active).unwrap();
+    assert_eq!(store.active_replacements().unwrap().len(), 1);
+    store.set_status(rep.id, Status::Disabled).unwrap();
+    assert!(store.active_replacements().unwrap().is_empty());
+    store.delete_entry(t2.id).unwrap();
+    assert_eq!(store.bias_terms(50).unwrap(), vec!["Alpha"]);
+
+    // learn + undo_learned + fix_word invalidate cache
+    store.learn(Source::LearnedPaste, "tx1", corr("Zoro", "Zorvath")).unwrap();
+    assert!(store.bias_terms(50).unwrap().contains(&"Zorvath".to_string()));
+    assert_eq!(store.active_replacements().unwrap().len(), 1);
+    let rid = store.replacement_id("Zoro", "Zorvath").unwrap().unwrap();
+    store.undo_learned(rid).unwrap();
+    assert!(store.active_replacements().unwrap().is_empty());
+    assert!(!store.bias_terms(50).unwrap().contains(&"Zorvath".to_string()));
+
+    store.fix_word("tx2", "Wrennie", "Wren").unwrap();
+    assert!(store.bias_terms(50).unwrap().contains(&"Wren".to_string()));
+    assert_eq!(store.active_replacements().unwrap().len(), 1);
+}

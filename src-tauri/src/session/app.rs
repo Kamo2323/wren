@@ -258,6 +258,11 @@ impl Env for AppEnv {
             }
         });
     }
+    fn prepare_prepaste(&self, target: &ForegroundInfo) {
+        if let Some(c) = &self.prepaste {
+            c.start_check(target.pid);
+        }
+    }
     fn target_not_editable(&self, target: &ForegroundInfo) -> bool {
         self.prepaste
             .as_ref()

@@ -15,12 +15,12 @@
 //! (or `copy_text`) first waits for the previous worker to finish its restore.
 
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Once};
+use std::sync::{Arc, Once, OnceLock};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
 use anyhow::{Context, anyhow, bail};
-use parking_lot::Mutex;
+use parking_lot::{Condvar, Mutex};
 use windows::Win32::Foundation::{
     ERROR_SUCCESS, GlobalFree, HANDLE, HGLOBAL, HINSTANCE, HWND, LPARAM, LRESULT, SetLastError, WPARAM,
 };
@@ -254,17 +254,31 @@ fn wide_bytes(text: &str) -> Vec<u8> {
     to_wide_nul(text).iter().flat_map(|u| u.to_le_bytes()).collect()
 }
 
+/// Cached registered format ids for `EXCLUSION_FORMATS` (avoids 3 kernel lookups per paste).
+fn exclusion_format_ids() -> &'static [(u32, u32); 3] {
+    static IDS: OnceLock<[(u32, u32); 3]> = OnceLock::new();
+    IDS.get_or_init(|| {
+        let mut out = [(0u32, 0u32); 3];
+        for (slot, (name, value)) in out.iter_mut().zip(EXCLUSION_FORMATS) {
+            let wide = to_wide_nul(name);
+            let format = unsafe { RegisterClipboardFormatW(PCWSTR(wide.as_ptr())) };
+            if format == 0 {
+                tracing::warn!(name, "RegisterClipboardFormat failed");
+            }
+            *slot = (format, value);
+        }
+        out
+    })
+}
+
 /// Writes the three exclusion formats. The clipboard must be open and already emptied by us.
 unsafe fn set_exclusion_formats() {
-    for (name, value) in EXCLUSION_FORMATS {
-        let wide = to_wide_nul(name);
-        let format = unsafe { RegisterClipboardFormatW(PCWSTR(wide.as_ptr())) };
+    for &(format, value) in exclusion_format_ids() {
         if format == 0 {
-            tracing::warn!(name, "RegisterClipboardFormat failed");
             continue;
         }
         if let Err(e) = unsafe { set_bytes(format, &value.to_le_bytes()) } {
-            tracing::warn!(name, error = %e, "could not set clipboard exclusion format");
+            tracing::warn!(format, error = %e, "could not set clipboard exclusion format");
         }
     }
 }
@@ -470,6 +484,8 @@ struct Shared {
     text: Vec<u8>,
     read_at: Mutex<Option<Instant>>,
     read: AtomicBool,
+    read_cv_lock: Mutex<bool>,
+    read_cv: Condvar,
     ownership_lost: AtomicBool,
     /// Set while Wren itself empties the clipboard, so its own `WM_DESTROYCLIPBOARD` is ignored.
     self_emptying: AtomicBool,
@@ -502,6 +518,8 @@ impl Transaction {
             text: wide_bytes(text),
             read_at: Mutex::new(None),
             read: AtomicBool::new(false),
+            read_cv_lock: Mutex::new(false),
+            read_cv: Condvar::new(),
             ownership_lost: AtomicBool::new(false),
             self_emptying: AtomicBool::new(false),
             promise_pending: AtomicBool::new(false),
@@ -540,18 +558,19 @@ impl Transaction {
         *self.shared.read_at.lock()
     }
 
-    /// Polls `was_read` every `poll` until `max`; true if it was read.
-    pub fn wait_read(&self, max: Duration, poll: Duration) -> bool {
-        let start = Instant::now();
-        loop {
-            if self.was_read() {
-                return true;
-            }
-            if start.elapsed() >= max {
-                return false;
-            }
-            std::thread::sleep(poll);
+    /// Waits up to `max` for `WM_RENDERFORMAT` to signal a clipboard read (instant condvar wake).
+    pub fn wait_read(&self, max: Duration, _poll: Duration) -> bool {
+        if self.was_read() {
+            return true;
         }
+        let deadline = Instant::now() + max;
+        let mut guard = self.shared.read_cv_lock.lock();
+        while !*guard && !self.was_read() {
+            if self.shared.read_cv.wait_until(&mut guard, deadline).timed_out() {
+                return *guard || self.was_read();
+            }
+        }
+        true
     }
 
     /// After a read: restore the backup `CLIPBOARD_RESTORE_MS` from now (on the worker thread, so
@@ -755,6 +774,11 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: 
                 shared.read_at.lock().get_or_insert_with(Instant::now);
                 shared.read.store(true, Ordering::SeqCst);
                 unsafe { render(shared) };
+                {
+                    let mut flag = shared.read_cv_lock.lock();
+                    *flag = true;
+                    shared.read_cv.notify_all();
+                }
             }
             LRESULT(0)
         }

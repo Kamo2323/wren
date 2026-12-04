@@ -175,12 +175,15 @@ mod platform {
             tracing::info!("chord keys still held; not pasting");
             return PasteResult::KeysStillHeld;
         }
-        let now = foreground();
-        if is_own(now.hwnd) || (now.pid == std::process::id() && now.pid != 0) {
+        let hwnd_now = unsafe { GetForegroundWindow() };
+        let mut now_pid = 0u32;
+        unsafe { GetWindowThreadProcessId(hwnd_now, Some(&mut now_pid)) };
+        let now_hwnd = hwnd_now.0 as isize;
+        if is_own(now_hwnd) || (now_pid == std::process::id() && now_pid != 0) {
             return PasteResult::OwnWindow;
         }
-        if now.hwnd != target.hwnd {
-            tracing::info!(target = %target.process_name, now = %now.process_name, "foreground changed; not pasting");
+        if now_hwnd != target.hwnd {
+            tracing::info!(target = %target.process_name, now = %process_name(now_pid), "foreground changed; not pasting");
             return PasteResult::FocusChanged;
         }
         let still_target = || unsafe { GetForegroundWindow() }.0 as isize == target.hwnd;
@@ -269,7 +272,7 @@ mod platform {
 #[cfg(target_os = "macos")]
 mod platform {
     use super::*;
-    use crate::constants::{INJECT_TAG, PASTE_READ_WAIT_MS};
+    use crate::constants::{INJECT_TAG, MACOS_CMD_V_HOLD_MS, PASTE_READ_WAIT_MS};
     use objc2_app_kit::NSWorkspace;
     use objc2_foundation::MainThreadMarker;
     use std::ffi::c_void;
@@ -410,6 +413,20 @@ mod platform {
         })
     }
 
+    /// Lightweight `(hwnd, pid)` foreground check skipping `localizedName` and `AXTitle` IPC.
+    fn foreground_identity() -> (isize, u32) {
+        objc2::rc::autoreleasepool(|_| {
+            let ws = NSWorkspace::sharedWorkspace();
+            let Some(app) = ws.frontmostApplication() else {
+                return (0, 0);
+            };
+            let pid = app.processIdentifier().max(0) as u32;
+            let win_hash = crate::watcher::ax_macos::focused_window_token(pid);
+            let hwnd = ((pid as isize) << 32) | (win_hash.unwrap_or(0) as isize & 0xFFFF_FFFF);
+            (hwnd, pid)
+        })
+    }
+
     pub fn process_name(pid: u32) -> String {
         crate::engine::process_image(pid)
             .and_then(|p| p.file_name().map(|n| n.to_string_lossy().into_owned()))
@@ -440,7 +457,7 @@ mod platform {
             CGEventSetIntegerValueField(up, K_CG_EVENT_SOURCE_USER_DATA, INJECT_TAG as i64);
 
             CGEventPost(K_CG_SESSION_EVENT_TAP, down);
-            std::thread::sleep(Duration::from_millis(12));
+            std::thread::sleep(Duration::from_millis(MACOS_CMD_V_HOLD_MS));
             CGEventPost(K_CG_SESSION_EVENT_TAP, up);
 
             CFRelease(down as *const c_void);
@@ -463,12 +480,12 @@ mod platform {
             tracing::info!("chord keys still held; not pasting");
             return PasteResult::KeysStillHeld;
         }
-        let now = foreground();
-        if is_own(now.hwnd) || (now.pid == std::process::id() && now.pid != 0) {
+        let (now_hwnd, now_pid) = foreground_identity();
+        if is_own(now_hwnd) || (now_pid == std::process::id() && now_pid != 0) {
             return PasteResult::OwnWindow;
         }
-        if now.pid != target.pid || (target.hwnd != 0 && now.hwnd != target.hwnd) {
-            tracing::info!(target = %target.process_name, now = %now.process_name, "foreground changed; not pasting");
+        if now_pid != target.pid || (target.hwnd != 0 && now_hwnd != target.hwnd) {
+            tracing::info!(target = %target.process_name, now = %process_name(now_pid), "foreground changed; not pasting");
             return PasteResult::FocusChanged;
         }
         if !crate::hotkey::accessibility_trusted(false) {
@@ -486,8 +503,8 @@ mod platform {
             tx.leave_text();
             return PasteResult::KeysStillHeld;
         }
-        let check = foreground();
-        if check.pid != target.pid || (target.hwnd != 0 && check.hwnd != target.hwnd) {
+        let (check_hwnd, check_pid) = foreground_identity();
+        if check_pid != target.pid || (target.hwnd != 0 && check_hwnd != target.hwnd) {
             tx.leave_text();
             return PasteResult::FocusChanged;
         }
