@@ -970,7 +970,7 @@ fn probe_shortcuts(args: &Args) -> Result<(), String> {
     Ok(())
 }
 
-fn main() {
+pub fn main() {
     let args = parse_args();
     // Also the marker scripts/live-test.ps1 looks for in this exe.
     println!("live test driver ({})", wren_lib::BUILD_ID);

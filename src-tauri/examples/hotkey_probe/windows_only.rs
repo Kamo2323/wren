@@ -73,7 +73,7 @@ fn parse_args() -> Args {
     a
 }
 
-fn main() {
+pub fn main() {
     let args = parse_args();
     let selftest = args.start_menu.is_some() || args.passthrough || args.modes || args.control_win_tap;
 

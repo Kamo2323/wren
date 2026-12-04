@@ -1,0 +1,28 @@
+[2m2026-12-04T02:04:08.310006Z[0m [32m INFO[0m [2mwren_lib::audio[0m[2m:[0m microphone stream started [3mrate[0m[2m=[0m48000 [3mchannels[0m[2m=[0m2 [3mformat[0m[2m=[0mF32
+stream 0: 48000 Hz
+stream 0: 4 s delivered, xruns 0, gaps 0, lost 0 ms
+stream 0: 9 s delivered, xruns 0, gaps 0, lost 0 ms
+stream 0: 14 s delivered, xruns 0, gaps 0, lost 0 ms
+stream 0: 19 s delivered, xruns 0, gaps 0, lost 0 ms
+stream 0: 24 s delivered, xruns 0, gaps 0, lost 0 ms
+stream 0: 30 s delivered, xruns 0, gaps 0, lost 0 ms
+stream 0: 35 s delivered, xruns 0, gaps 0, lost 0 ms
+stream 0: 40 s delivered, xruns 0, gaps 0, lost 0 ms
+stream 0: 45 s delivered, xruns 0, gaps 0, lost 0 ms
+stream 0: 50 s delivered, xruns 0, gaps 0, lost 0 ms
+stream 0: 55 s delivered, xruns 0, gaps 0, lost 0 ms
+stream 0: 60 s delivered, xruns 0, gaps 0, lost 0 ms
+stream 0: 65 s delivered, xruns 0, gaps 0, lost 0 ms
+stream 0: 70 s delivered, xruns 0, gaps 0, lost 0 ms
+stream 0: 75 s delivered, xruns 0, gaps 0, lost 0 ms
+stream 0: 80 s delivered, xruns 0, gaps 0, lost 0 ms
+stream 0: 85 s delivered, xruns 0, gaps 0, lost 0 ms
+stream 0: 90 s delivered, xruns 0, gaps 0, lost 0 ms
+stream 0: 95 s delivered, xruns 0, gaps 0, lost 0 ms
+stream 0: 100 s delivered, xruns 0, gaps 0, lost 0 ms
+stream 0: 105 s delivered, xruns 0, gaps 0, lost 0 ms
+stream 0: 110 s delivered, xruns 0, gaps 0, lost 0 ms
+stream 0: 115 s delivered, xruns 0, gaps 0, lost 0 ms
+stream 0: 120 s delivered, xruns 0, gaps 0, lost 0 ms
+[2m2026-12-04T02:06:09.215057Z[0m [32m INFO[0m [2mwren_lib::audio[0m[2m:[0m microphone stream stopped [3msecs[0m[2m=[0m120.9041345 [3mdelivered_ms[0m[2m=[0m120650 [3mxruns[0m[2m=[0m0 [3mgaps[0m[2m=[0m0 [3mlost_ms[0m[2m=[0m0
+[{"blocks":12065,"delivered_ms":120650,"gaps":0,"gaps_after_xrun":0,"load_threads":24,"lost_ms":0,"max_gap_us":0,"rate":48000,"seconds":120,"streams":1,"wall_minus_delivered_ms":3,"wall_ms":120653,"xruns":0,"zero_run_at_s":[],"zero_run_ms":[],"zero_runs_over_1ms":0,"zero_sample_share":0.0}]

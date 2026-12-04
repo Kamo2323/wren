@@ -1,0 +1,42 @@
+[2m2026-12-04T01:49:37.681999Z[0m [32m INFO[0m [2mwren_lib::audio[0m[2m:[0m microphone stream started [3mrate[0m[2m=[0m48000 [3mchannels[0m[2m=[0m2 [3mformat[0m[2m=[0mF32
+stream 0: 48000 Hz
+[2m2026-12-04T01:49:38.124747Z[0m [34mDEBUG[0m [2mwren_lib::audio[0m[2m:[0m microphone xrun
+[2m2026-12-04T01:49:38.324026Z[0m [34mDEBUG[0m [2mwren_lib::audio[0m[2m:[0m microphone xrun
+[2m2026-12-04T01:49:38.444042Z[0m [34mDEBUG[0m [2mwren_lib::audio[0m[2m:[0m microphone xrun
+stream 0: 4 s delivered, xruns 3, gaps 0, lost 0 ms
+stream 0: 9 s delivered, xruns 3, gaps 0, lost 0 ms
+stream 0: 14 s delivered, xruns 3, gaps 0, lost 0 ms
+stream 0: 19 s delivered, xruns 3, gaps 0, lost 0 ms
+stream 0: 25 s delivered, xruns 3, gaps 0, lost 0 ms
+[2m2026-12-04T01:50:05.909595Z[0m [34mDEBUG[0m [2mwren_lib::audio[0m[2m:[0m microphone xrun
+[2m2026-12-04T01:50:05.913912Z[0m [34mDEBUG[0m [2mwren_lib::audio[0m[2m:[0m microphone gap [3mgap_us[0m[2m=[0m8016 [3mafter_xrun[0m[2m=[0mfalse
+stream 0: 30 s delivered, xruns 4, gaps 1, lost 8 ms
+stream 0: 35 s delivered, xruns 4, gaps 1, lost 8 ms
+stream 0: 40 s delivered, xruns 4, gaps 1, lost 8 ms
+stream 0: 45 s delivered, xruns 4, gaps 1, lost 8 ms
+stream 0: 50 s delivered, xruns 4, gaps 1, lost 8 ms
+stream 0: 55 s delivered, xruns 4, gaps 1, lost 8 ms
+[2m2026-12-04T01:50:36.028626Z[0m [34mDEBUG[0m [2mwren_lib::audio[0m[2m:[0m microphone xrun
+[2m2026-12-04T01:50:36.034038Z[0m [34mDEBUG[0m [2mwren_lib::audio[0m[2m:[0m microphone xrun
+[2m2026-12-04T01:50:36.034068Z[0m [34mDEBUG[0m [2mwren_lib::audio[0m[2m:[0m microphone gap [3mgap_us[0m[2m=[0m38013 [3mafter_xrun[0m[2m=[0mtrue
+stream 0: 60 s delivered, xruns 6, gaps 2, lost 46 ms
+stream 0: 65 s delivered, xruns 6, gaps 2, lost 46 ms
+stream 0: 70 s delivered, xruns 6, gaps 2, lost 46 ms
+stream 0: 75 s delivered, xruns 6, gaps 2, lost 46 ms
+[2m2026-12-04T01:50:57.656219Z[0m [34mDEBUG[0m [2mwren_lib::audio[0m[2m:[0m microphone xrun
+[2m2026-12-04T01:50:57.663885Z[0m [34mDEBUG[0m [2mwren_lib::audio[0m[2m:[0m microphone xrun
+[2m2026-12-04T01:50:57.663911Z[0m [34mDEBUG[0m [2mwren_lib::audio[0m[2m:[0m microphone gap [3mgap_us[0m[2m=[0m17998 [3mafter_xrun[0m[2m=[0mtrue
+stream 0: 80 s delivered, xruns 8, gaps 3, lost 63 ms
+stream 0: 85 s delivered, xruns 8, gaps 3, lost 63 ms
+stream 0: 90 s delivered, xruns 8, gaps 3, lost 63 ms
+stream 0: 95 s delivered, xruns 8, gaps 3, lost 63 ms
+stream 0: 100 s delivered, xruns 8, gaps 3, lost 63 ms
+[2m2026-12-04T01:51:19.288992Z[0m [34mDEBUG[0m [2mwren_lib::audio[0m[2m:[0m microphone xrun
+[2m2026-12-04T01:51:19.293996Z[0m [34mDEBUG[0m [2mwren_lib::audio[0m[2m:[0m microphone xrun
+[2m2026-12-04T01:51:19.294028Z[0m [34mDEBUG[0m [2mwren_lib::audio[0m[2m:[0m microphone gap [3mgap_us[0m[2m=[0m28018 [3mafter_xrun[0m[2m=[0mtrue
+stream 0: 105 s delivered, xruns 10, gaps 4, lost 91 ms
+stream 0: 110 s delivered, xruns 10, gaps 4, lost 91 ms
+stream 0: 115 s delivered, xruns 10, gaps 4, lost 91 ms
+stream 0: 120 s delivered, xruns 10, gaps 4, lost 91 ms
+[2m2026-12-04T01:51:38.723195Z[0m [33m WARN[0m [2mwren_lib::audio[0m[2m:[0m microphone stream stopped, audio was lost [3msecs[0m[2m=[0m121.0403154 [3mdelivered_ms[0m[2m=[0m120668 [3mxruns[0m[2m=[0m10 [3mgaps[0m[2m=[0m4 [3mgaps_after_xrun[0m[2m=[0m3 [3mlost_ms[0m[2m=[0m91 [3mmax_gap_us[0m[2m=[0m38013
+[{"blocks":12070,"delivered_ms":120668,"gaps":4,"gaps_after_xrun":3,"load_threads":24,"lost_ms":91,"max_gap_us":38013,"rate":48000,"seconds":120,"streams":1,"wall_minus_delivered_ms":97,"wall_ms":120765,"xruns":10,"zero_run_at_s":[],"zero_run_ms":[],"zero_runs_over_1ms":0,"zero_sample_share":0.0}]

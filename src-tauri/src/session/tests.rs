@@ -374,10 +374,16 @@ impl Drop for Rig {
     }
 }
 
+/// How many times a wait's quiet-machine time a test waits before calling it a hang.
+const HANG_FACTOR: u64 = 10;
+
+/// Waits for `cond`. `timeout_ms` is what the wait takes on a quiet machine; it fails only at
+/// `HANG_FACTOR` times that. These waits check that something happens, not how fast: with every core
+/// busy, waits of 1 s timed out (2026-12-04).
 fn wait_until(what: &str, timeout_ms: u64, cond: impl Fn() -> bool) {
     let t = Instant::now();
     while !cond() {
-        assert!(t.elapsed() < Duration::from_millis(timeout_ms), "timed out waiting for {what}");
+        assert!(t.elapsed() < Duration::from_millis(timeout_ms * HANG_FACTOR), "timed out waiting for {what}");
         std::thread::sleep(Duration::from_millis(5));
     }
 }
@@ -429,17 +435,39 @@ fn hold_saves_to_the_store_before_pasting_then_shows_pasted() {
     assert!(ev[after_pasted..].contains(&Ev::Hide), "{ev:?}");
 }
 
+/// A rig whose session finds `events` already queued when it starts, so no test-thread delay can
+/// land between them.
+fn rig_with_queued(events: &[HotkeyEvent], mic_start_delay_ms: u64) -> Rig {
+    let env = FakeEnv::new();
+    env.recorder.start_delay_ms.store(mic_start_delay_ms, Ordering::SeqCst);
+    let (hk, hk_rx) = crossbeam_channel::unbounded();
+    for ev in events {
+        hk.send(ev.clone()).unwrap();
+    }
+    let session = start(env.clone(), hk_rx).expect("session starts");
+    Rig { env, hk, session }
+}
+
 #[test]
 fn a_quick_tap_is_discarded_and_never_flashes_the_popup() {
-    let r = rig();
-    r.hk.send(HotkeyEvent::HoldStart).unwrap();
-    r.hk.send(HotkeyEvent::Tap).unwrap(); // inside POPUP_DELAY_MS, like Ctrl+Win+→
+    // Both keys inside POPUP_DELAY_MS, like Ctrl+Win+→.
+    let r = rig_with_queued(&[HotkeyEvent::HoldStart, HotkeyEvent::Tap], 0);
     wait_until("cancel", 1_000, || r.env.recorder.cancels.load(Ordering::SeqCst) == 1);
     sleep(POPUP_DELAY_MS + 100);
     assert!(r.env.popups().iter().all(|p| *p == PopupState::Hidden), "{:?}", r.env.popups());
     assert!(!r.env.events().contains(&Ev::Show));
     assert!(r.env.rows().is_empty());
     assert!(!r.env.events().iter().any(|e| matches!(e, Ev::Transcribe { .. })));
+}
+
+#[test]
+fn a_quick_tap_during_a_slow_mic_open_never_flashes_the_popup() {
+    // The mic takes longer than POPUP_DELAY_MS to open; the tap came during the open.
+    let r = rig_with_queued(&[HotkeyEvent::HoldStart, HotkeyEvent::Tap], POPUP_DELAY_MS * 3);
+    wait_until("cancel", 2_000, || r.env.recorder.cancels.load(Ordering::SeqCst) == 1);
+    sleep(POPUP_DELAY_MS + 100);
+    assert!(r.env.popups().iter().all(|p| *p == PopupState::Hidden), "{:?}", r.env.popups());
+    assert!(!r.env.events().contains(&Ev::Show));
 }
 
 #[test]
@@ -660,6 +688,11 @@ fn ready_too_late_after_release_saves_with_a_notice_instead_of_pasting() {
     *r.env.status.lock() = EngineStatus::WarmingUp;
     r.hk.send(HotkeyEvent::HoldStart).unwrap();
     r.hk.send(HotkeyEvent::HoldEnd { held_ms: 2_000 }).unwrap();
+    // The grace runs from when the session handles the release (just before the recorder stops), not
+    // from the send: on a busy machine that can be well after it.
+    wait_until("stopped", 1_000, || {
+        r.env.recorder.starts.load(Ordering::SeqCst) == 1 && r.env.recorder.active.lock().is_none()
+    });
     sleep(WARMUP_PASTE_GRACE_MS + 200);
     *r.env.status.lock() = EngineStatus::Ready { model: "m".into(), device: "cuda".into(), vram_mb: 1 };
     wait_until("saved", 2_000, || r.env.rows().len() == 1);
@@ -915,8 +948,14 @@ fn the_warm_up_grace_is_measured_to_the_moment_of_pasting() {
     r.env.reply("Second one.", 0);
     r.hk.send(HotkeyEvent::HoldStart).unwrap();
     r.hk.send(HotkeyEvent::HoldEnd { held_ms: 1_000 }).unwrap();
-    wait_until("first stopped", 1_000, || r.env.recorder.active.lock().is_none());
+    // Counted by starts, not only an idle recorder: the recorder is also idle before the first start.
+    wait_until("first stopped", 1_000, || {
+        r.env.recorder.starts.load(Ordering::SeqCst) == 1 && r.env.recorder.active.lock().is_none()
+    });
     r.hk.send(HotkeyEvent::HoldStart).unwrap();
+    // The second chord must be held before the engine is ready, or the first pastes at once. A fixed
+    // sleep was not enough on a busy machine.
+    wait_until("second started", 1_000, || r.env.recorder.starts.load(Ordering::SeqCst) == 2);
     sleep(300);
     // Ready well inside the grace, but the first paste must wait for the held chord past it.
     *r.env.status.lock() = EngineStatus::Ready { model: "m".into(), device: "cuda".into(), vram_mb: 1 };

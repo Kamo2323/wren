@@ -179,7 +179,7 @@ try {{
     }
 }
 
-fn main() {
+pub fn main() {
     let args = parse_args();
     let mut failures: Vec<String> = Vec::new();
 

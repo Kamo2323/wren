@@ -1,5 +1,33 @@
 # Wren — handoff and decision log
 
+## PR #15 built: microphone audio loss fixed, timing-sensitive tests fixed (2026-12-04, early morning)
+
+- **Maximilian said to tackle PR #15**, so its two tickets are built on `plan/mic-overruns-and-rust-tests`. Not merged, not released.
+- **Microphone (ticket 01).** Under CPU load the installed Wren loses audio: 110, 149 and 111 ms in three 2 minute runs with every core
+  busy. Cause: cpal was built without its `realtime` feature, so its WASAPI capture thread ran at normal priority and whole 10 ms packets
+  were dropped. Fix: `cpal = { version = "0.18.2", features = ["realtime"] }`, 0 ms lost in every run after. An xrun on its own loses
+  nothing (5 xruns, 0 ms lost on a quiet PC). Each mic stream now logs one `microphone stream stopped` line with xruns, gaps and `lost_ms`
+  instead of one warning per xrun. Details and numbers: `.scratch/mic-and-tests/issues/01-microphone-overruns.md`.
+- **Rust tests (ticket 02).** Sets of 100 `cargo test` runs with every core busy named 11 tests that fail under load; all are fixed.
+  `backlog_is_capped_and_marked_not_transcribed` failed every loaded run and is the likely failure of 2 December. One was a real bug:
+  a tap made while a slow mic opened flashed the popup (`Session::run` now reads queued key events before `tick()`). The session test
+  waits now fail at 10 times their quiet-machine time, since they only guard against hangs. The last set, at `6a95f96`, passed 100 of
+  100. Plain `cargo test` at `e61c332`: Windows 519 passed, 0 failed; Mac 573 passed, 0 failed. Details: `.scratch/mic-and-tests/issues/02-rust-tests.md`.
+- **Tools added.** `examples/mic_probe.rs` (xruns, gaps, lost ms, wall clock, digital-silence runs). The load loop is described in
+  ticket 02; its scripts lived in `%TEMP%\wren-flaky` (`loop.sh`, `spin.mjs`) and are not in the repo.
+- **Not done, needs Maximilian:**
+  - A real meeting with the fix (the done-when of ticket 01).
+  - The Mac microphone under load: the T3 terminal on the Mac has no microphone permission, so `mic_probe` got only zeros. Either grant
+    it to T3 Code in System Settings, Privacy, Microphone, or read the new `microphone stream stopped` lines in the Mac logs after he
+    uses a build with this branch. The Mac logs show 35 xruns from 24 November to 4 December.
+- **Costly to rediscover:**
+  - On Windows cpal's xrun is `AUDCLNT_BUFFERFLAGS_DATA_DISCONTINUITY`; on the Mac it is `kAudioDeviceProcessorOverload`. The audio
+    timeline is the measure: compare each block's capture time with where the last one ended (`GapTracker`).
+  - A crate-level `#![cfg(windows)]` cannot switch off an example: rustc then reports a missing `main`. Examples that call the Windows
+    API need a folder with a stub `main.rs`.
+  - `backlog_is_capped_and_marked_not_transcribed` failed every run with the CPU full. Run the loaded loop before calling a test fixed.
+- **Next step:** Maximilian reviews PR #15, does a real meeting on a build from this branch, and says whether to merge and release.
+
 
 ## PR #14 built: Mac checks, two banners, bold spacing (2026-12-04)
 
@@ -15,6 +43,7 @@
   switched off, and a non-persistent data store, or it measures a cached build.
 - **Not done:** a `tauri dev` run, and seeing two banners in the released app (it needs Accessibility switched off).
 - **Next step:** Maximilian's yes to merge (squash locally with the noreply address, then fast-forward `main`). A release is a separate yes.
+
 
 ## Parked: three more placeholder PRs, and the Mac clean-up (2026-12-04)
 

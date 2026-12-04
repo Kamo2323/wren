@@ -184,15 +184,20 @@ mod tests {
         let (tx, rx) = crossbeam_channel::unbounded();
         let (mtx, _m) = crossbeam_channel::unbounded();
         let mut mic = MicSource::with_opener(fake(calls.clone(), Duration::from_millis(500)));
+        let t0 = Instant::now();
         mic.start(tx, mtx).unwrap();
         std::thread::sleep(Duration::from_millis(5_500));
         mic.stop();
+        let ran_ms = t0.elapsed().as_millis() as u64;
         assert!(calls.load(Ordering::SeqCst) >= 2, "reopened");
         let blocks: Vec<AudioBlock> = rx.try_iter().collect();
         let late_sound = blocks.iter().filter(|b| b.stream_pos_ms > 4_000).any(|b| b.samples.iter().any(|&x| x > 0.1));
         assert!(late_sound, "audio flows again after the reopen");
-        let total: usize = blocks.iter().map(|b| b.samples.len()).sum();
-        assert!(total as f64 >= 16_000.0 * 5.0, "timeline stays aligned through the gap ({total})");
+        // Unpadded, the dead mic's 2 s gap would be missing. Padded, the timeline trails real time only by
+        // PAD_AFTER_MS plus however late the capture thread last ran, which a busy machine stretches.
+        let total_ms = blocks.iter().map(|b| b.samples.len() as u64).sum::<u64>() * 1_000 / RATE;
+        let missing_ms = ran_ms.saturating_sub(total_ms);
+        assert!(missing_ms < 1_000, "timeline stays aligned through the gap: {total_ms} ms of {ran_ms} ms");
     }
 
     #[test]
