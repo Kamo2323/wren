@@ -25,11 +25,11 @@ fn request_follows_the_2026_10_21_rules() {
         (AppCategory::Coding, CodingStyle::Rewrite),
     ] {
         let body = request_body("claude-haiku-5-5", target, style, "one two three");
-        for k in ["temperature", "top_p", "top_k", "thinking", "stream"] {
+        for k in ["temperature", "top_p", "top_k", "output_config", "stream"] {
             assert!(body.get(k).is_none(), "{k} must not be sent");
         }
         assert_eq!(body["model"], "claude-haiku-5-5");
-        assert_eq!(body["output_config"]["effort"], "low");
+        assert_eq!(body["thinking"]["type"], "disabled");
         assert_eq!(body["max_tokens"], AI_CLEANUP_MIN_TOKENS + 3 * AI_CLEANUP_TOKENS_PER_WORD);
         let msgs = body["messages"].as_array().unwrap();
         // No prefill: the last turn is the user's text.
@@ -167,7 +167,7 @@ fn clean_returns_the_reply_and_sends_a_valid_request() {
     let msgs = body["messages"].as_array().unwrap();
     assert_eq!(msgs.last().unwrap()["role"], "user", "no assistant prefill");
     assert_eq!(msgs.last().unwrap()["content"], user_message("can you fix the paste bug"));
-    assert_eq!(body["output_config"]["effort"], "low");
+    assert_eq!(body["thinking"]["type"], "disabled");
 }
 
 #[test]

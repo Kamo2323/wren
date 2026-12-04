@@ -6,8 +6,8 @@
 //! `AI_CLEANUP_TIMEOUT_MS`, unreachable, or there is no key.
 //!
 //! One non-streaming `POST /v1/messages` (API version 2026-10-21): no `temperature`, no assistant
-//! prefill, `output_config.effort: "low"` for speed, worked examples as earlier turns, and the fixed
-//! prompt + examples marked for caching when they are long enough to be cached.
+//! prefill, `thinking: { "type": "disabled" }` for lowest latency, worked examples as earlier
+//! turns, and the fixed prompt + examples marked for caching when they are long enough to be cached.
 //!
 //! Privacy: only the text is sent (never audio, never the window title). Logs carry timings, sizes,
 //! the category and outcomes, never the text.
@@ -93,7 +93,7 @@ pub fn request_body(model: &str, target: AppCategory, coding_style: CodingStyle,
     json!({
         "model": model,
         "max_tokens": max_tokens(text),
-        "output_config": { "effort": "low" },
+        "thinking": { "type": "disabled" },
         "system": [{ "type": "text", "text": system }],
         "messages": messages,
     })
