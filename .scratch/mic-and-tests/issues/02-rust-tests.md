@@ -86,7 +86,8 @@ Windows-only in `Cargo.toml`, and check the other examples the same way.
     `meetings::capture::mic::tests::a_mic_that_goes_quiet_is_reopened` (fixed in `6a95f96`).
   - **After, set 6, 100 runs** (`test-runs-after-6/`, at `6a95f96`): **100 passed**, 519 passed and 0 failed in every run. CPU
     100 % in all 536 samples. Each run took 24 to 35 s.
-  - **Mac.** Plain `cargo test` at `85dedb9`: 572 passed, 0 failed, 17 ignored. The four examples that call the Windows API
+  - **Plain `cargo test` at `e61c332`.** Windows: 519 passed, 0 failed, 17 ignored. Mac (M2): 573 passed, 0 failed, 17 ignored,
+    no warnings (also 572 passed at `85dedb9`). The four examples that call the Windows API
     (`hotkey_probe`, `live_test`, `paste_probe`, `uia_probe`) are now `examples/<name>/main.rs` with the tool in
     `windows_only.rs`. On the Mac each prints "<name> runs on Windows only." and exits 2. The Mac has not run the loaded loop.
   - **Left alone.** Some tests still sleep a fixed time and then assume (for example `sleep(500); // the first is transcribed

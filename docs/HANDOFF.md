@@ -12,7 +12,7 @@
   `backlog_is_capped_and_marked_not_transcribed` failed every loaded run and is the likely failure of 2 December. One was a real bug:
   a tap made while a slow mic opened flashed the popup (`Session::run` now reads queued key events before `tick()`). The session test
   waits now fail at 10 times their quiet-machine time, since they only guard against hangs. The last set, at `6a95f96`, passed 100 of
-  100. Plain `cargo test`: Windows 519 passed, 0 failed; Mac 572 passed at `85dedb9`. Details: `.scratch/mic-and-tests/issues/02-rust-tests.md`.
+  100. Plain `cargo test` at `e61c332`: Windows 519 passed, 0 failed; Mac 573 passed, 0 failed. Details: `.scratch/mic-and-tests/issues/02-rust-tests.md`.
 - **Tools added.** `examples/mic_probe.rs` (xruns, gaps, lost ms, wall clock, digital-silence runs). The load loop is described in
   ticket 02; its scripts lived in `%TEMP%\wren-flaky` (`loop.sh`, `spin.mjs`) and are not in the repo.
 - **Not done, needs Maximilian:**
