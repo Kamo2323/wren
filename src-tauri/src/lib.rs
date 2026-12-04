@@ -25,6 +25,7 @@ pub mod store;
 pub mod tray;
 pub mod updater;
 pub mod watcher;
+pub mod win_frame;
 
 use parking_lot::RwLock;
 use std::sync::Arc;
@@ -338,7 +339,12 @@ pub fn run() {
                 let theme = app.state::<AppState>().settings.read().theme.clone();
                 apply_window_theme(&main, theme.as_deref());
                 #[cfg(windows)]
-                allow_own_microphone(&main);
+                {
+                    allow_own_microphone(&main);
+                    // No title bar on Windows: the page draws the window buttons (win_frame.rs).
+                    win_frame::undecorate(&main);
+                    win_frame::attach(&main);
+                }
             }
             if start_hidden || popup_check {
                 #[cfg(target_os = "macos")]
@@ -392,6 +398,7 @@ pub fn run() {
             commands::get_settings,
             commands::save_settings,
             commands::set_window_theme,
+            win_frame::set_max_button_rect,
             commands::app_icon,
             commands::accessibility_status,
             commands::open_accessibility_settings,

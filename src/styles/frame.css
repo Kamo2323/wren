@@ -1,9 +1,9 @@
 /* The window frame (C2): the shell, the sidebar (logo and name, nav with counts, Settings, the engine
    status) and the main area's top strip with the page name and the Dark / Light switch, which never
    scrolls. Copied from the C2 mock-up (docs/design/redesign/directions/c2/home.css, "Window and frame",
-   "Sidebar" and "Main area"). The native title bar is outside the page: on Windows it's coloured to
-   match (apply_window_theme in src-tauri/src/lib.rs); on the Mac it's transparent and the traffic lights
-   sit in the sidebar's top strip (tauri.conf.json). */
+   "Sidebar" and "Main area"). There is no title bar over the page: on Windows the window has none and
+   the page draws the window buttons at the top right (WindowControls, src-tauri/src/win_frame.rs); on the
+   Mac it's transparent and the traffic lights sit in the sidebar's top strip (tauri.conf.json). */
 
 /* ---------- shell ---------- */
 .shell {
@@ -14,6 +14,9 @@
   /* Mac: the strip above the logo where the traffic lights sit; the same height as the page's top strip. */
   --mac-top: 48px;
   --head-h: 48px;
+  /* Windows: the three window buttons at the top right (WindowControls), each as wide as Windows' own. */
+  --win-btn-w: 46px;
+  --win-ctl-w: calc(3 * var(--win-btn-w));
   --page-pad-x: 24px;
   /* The page's right padding, less the scrollbar gutter both the top strip and the page reserve (the
      scrollbar is 10 px wide, base.css), so the right margin reads 24 px as in the mock-up. */
@@ -440,6 +443,16 @@
   }
 }
 
+/* Windows: the switch moves left of the window buttons, 12 px clear of them. The strip already keeps
+   the 10 px scrollbar gutter and, on a window wider than the page cap, half the leftover width on its
+   right, so it only adds what those don't cover. */
+.shell--win .main-head__inner {
+  padding-right: max(
+    var(--page-pad-r),
+    calc(var(--win-ctl-w) + 12px - 10px - max(0px, (100cqw - 10px - var(--page-max)) / 2))
+  );
+}
+
 /* The theme switch: the small Dark / Light pill. */
 .theme-switch {
   display: flex;
@@ -549,5 +562,58 @@ html.theme-anim .shell *::after {
     animation: none;
     width: 100%;
     opacity: 0.45;
+  }
+}
+
+/* ---------- window buttons (Windows) ---------- */
+/* Fixed to the window's top right, the top strip's height, above every dialog's scrim (z-index 100). */
+.win-controls {
+  position: fixed;
+  top: 0;
+  right: 0;
+  z-index: 110;
+  display: flex;
+  height: var(--head-h);
+}
+.win-controls__btn {
+  display: grid;
+  place-items: center;
+  width: var(--win-btn-w);
+  height: 100%;
+  color: var(--text-2);
+  transition:
+    background-color 120ms ease,
+    color 120ms ease;
+}
+.win-controls__btn svg {
+  /* A 1 px line on a whole pixel at 100 % scaling. */
+  shape-rendering: crispEdges;
+}
+/* As Windows' own caption buttons: a clear tint on hover, a fainter one while pressed. */
+.win-controls__btn:hover,
+.win-controls__btn.is-hover {
+  background: var(--active);
+  color: var(--text-1);
+}
+.win-controls__btn:active,
+.win-controls__btn.is-pressed {
+  background: var(--hover);
+}
+/* Close: Windows' own red. */
+.win-controls__btn--close:hover {
+  background: var(--win-close);
+  color: #fff;
+}
+.win-controls__btn--close:active {
+  background: var(--win-close-press);
+  color: #fff;
+}
+/* The ring sits inside, since the buttons touch the window's edges. */
+.win-controls__btn:focus-visible {
+  outline-offset: -2px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .win-controls__btn {
+    transition: none;
   }
 }

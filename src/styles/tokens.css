@@ -105,6 +105,9 @@
   --warn-line: rgba(229, 192, 123, 0.3);
   --track: rgba(214, 204, 255, 0.1);
   --scrim: rgba(4, 3, 6, 0.62);
+  /* Windows' close button on hover and press: Windows' own red, the same in both themes. */
+  --win-close: #c42b1c;
+  --win-close-press: #b0291b;
   --shadow-raised: 0 1px 2px rgba(0, 0, 0, 0.24);
   --shadow-float: 0 6px 18px rgba(0, 0, 0, 0.28);
 
@@ -209,6 +212,9 @@
   --warn-line: rgba(132, 84, 15, 0.28);
   --track: rgba(30, 18, 56, 0.1);
   --scrim: rgba(21, 20, 25, 0.28);
+  /* Windows' close button on hover and press: Windows' own red, the same in both themes. */
+  --win-close: #c42b1c;
+  --win-close-press: #b0291b;
   --shadow-raised: 0 1px 2px rgba(24, 14, 48, 0.07);
   --shadow-float: 0 8px 24px rgba(24, 14, 48, 0.14);
 }

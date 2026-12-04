@@ -682,3 +682,56 @@ export const onMainShown = (h: () => void) => on<unknown>("main://shown", () => 
  *  Win+V history and cloud clipboard (copy.ts). False when it could not be copied. */
 export const copyText = (text: string): Promise<boolean> =>
   copyTextWith(text, { inTauri, rustCopy: (t) => call("copy_text", { text: t }), browserCopy });
+
+// ---------- window buttons (Windows: no title bar, src-tauri/src/win_frame.rs) ----------
+
+/** The native maximise hit area over the page's button: hovered or pressed (Rust's `MaxState`). */
+export interface MaxState {
+  hover: boolean;
+  pressed: boolean;
+}
+
+// Browser mock: a pretend window, maximised with ?maximized=1. Its buttons log what they'd do.
+let mockMaximized = mockParams.get("maximized") === "1";
+const MOCK_RESIZED = "wren-mock-resized";
+
+async function currentWindow() {
+  const { getCurrentWindow } = await import("@tauri-apps/api/window");
+  return getCurrentWindow();
+}
+
+export const windowMinimize = async (): Promise<void> => {
+  if (inTauri) return (await currentWindow()).minimize();
+  window.dispatchEvent(new CustomEvent("wren-mock-window", { detail: "minimize" }));
+};
+
+export const windowToggleMaximize = async (): Promise<void> => {
+  if (inTauri) return (await currentWindow()).toggleMaximize();
+  mockMaximized = !mockMaximized;
+  window.dispatchEvent(new Event(MOCK_RESIZED));
+};
+
+/** What the title bar's close did: raises CloseRequested, so the window hides to the tray. */
+export const windowClose = async (): Promise<void> => {
+  if (inTauri) return (await currentWindow()).close();
+  window.dispatchEvent(new CustomEvent("wren-mock-window", { detail: "close" }));
+};
+
+export const windowIsMaximized = async (): Promise<boolean> =>
+  inTauri ? (await currentWindow()).isMaximized() : mockMaximized;
+
+/** Calls `handler` after every resize, maximise and restore. */
+export async function onWindowResized(handler: () => void): Promise<Unlisten> {
+  if (!inTauri) {
+    window.addEventListener(MOCK_RESIZED, handler);
+    return () => window.removeEventListener(MOCK_RESIZED, handler);
+  }
+  return (await currentWindow()).onResized(() => handler());
+}
+
+/** Where the page's maximise button is, in CSS pixels; `null` when it's gone. */
+export const setMaxButtonRect = (rect: { x: number; y: number; w: number; h: number } | null): Promise<void> =>
+  inTauri ? call("set_max_button_rect", { rect }) : Promise.resolve();
+
+export const onMaxState = (handler: (state: MaxState) => void): Promise<Unlisten> =>
+  on<MaxState>("window-max-state", handler);

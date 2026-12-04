@@ -34,8 +34,11 @@ are in the vault items.
 7. **Scope.** Every main-window page (Home, Meetings and the open-meeting view, History,
    Dictionary, Stats, Settings, Setup). The popup keeps its pill shape and motion, takes the new
    accent. The tray menu stays native.
-8. **Title bar.** Mac: transparent title bar, traffic lights inside the sidebar. Windows: native
-   frame, title bar coloured the same black as the app (keeps Snap Layouts).
+8. **Title bar.** Mac: transparent title bar, traffic lights inside the sidebar. Windows: no title
+   bar (changed 2026-12-04, PR #13, at Maximilian's request). The page starts at the window's top
+   edge and draws minimise, maximise and close at the top right of the top row, like T3 Code. An
+   invisible native window over the page's maximise button keeps Snap Layouts
+   (`src-tauri/src/win_frame.rs`). Before that: native frame, title bar coloured like the app.
 9. **Docs.** SPEC §11 rewritten as the new design rules after the pick, with a short decision
    record for the Willow-to-dark change.
 

@@ -365,16 +365,124 @@ check(
   "the theme switch stays on screen at the top right when the page scrolls",
   await page.evaluate(() => {
     const s = document.querySelector(".main-head .theme-switch").getBoundingClientRect();
-    return document.querySelector(".main-scroll").scrollTop > 200 && s.top >= 0 && s.bottom <= 48 && s.right > innerWidth - 60;
+    const c = document.querySelector(".win-controls").getBoundingClientRect();
+    return document.querySelector(".main-scroll").scrollTop > 200 && s.top >= 0 && s.bottom <= 48 && s.right > c.left - 30 && s.right <= c.left - 12;
   }),
 );
 check("the top strip gets its hairline once the page scrolls", (await page.locator(".main-head.is-scrolled").count()) === 1);
 check("the top strip names the page", (await page.locator(".main-head__title").textContent()) === "Settings");
+// Windows has no title bar (PR #13): the page draws minimise, maximise and close at the top right, and the top
+// strip and the logo row drag the window.
+const winFrame = () =>
+  page.evaluate(() => {
+    const box = (el) => {
+      const r = el.getBoundingClientRect();
+      return { l: Math.round(r.left), t: Math.round(r.top), r: Math.round(r.right), b: Math.round(r.bottom) };
+    };
+    const buttons = [...document.querySelectorAll(".win-controls button")];
+    return {
+      labels: buttons.map((b) => b.getAttribute("aria-label")),
+      boxes: buttons.map(box),
+      controls: box(document.querySelector(".win-controls")),
+      sw: box(document.querySelector(".main-head .theme-switch")),
+      // The right edge of the page's content, under the top strip.
+      content: (() => {
+        const stage = document.querySelector(".stage-inner");
+        return Math.round(stage.getBoundingClientRect().right - parseFloat(getComputedStyle(stage).paddingRight));
+      })(),
+    };
+  });
+for (const [w, h] of [
+  [1200, 800],
+  [960, 640],
+]) {
+  await page.setViewportSize({ width: w, height: h });
+  await wait(200);
+  const f = await winFrame();
+  check(
+    `Windows ${w} x ${h}: minimise, maximise and close are 46 x 48 at the window's top right corner`,
+    JSON.stringify(f.labels) === JSON.stringify(["Minimise", "Maximise", "Close"]) &&
+      f.boxes.every((b, i) => b.t === 0 && b.b === 48 && b.r - b.l === 46 && b.r === w - 46 * (2 - i)),
+    JSON.stringify(f.boxes),
+  );
+  check(
+    `Windows ${w} x ${h}: the theme switch sits 12 px left of the window buttons, centred in the same row`,
+    f.sw.r === f.controls.l - 12 && f.sw.t + f.sw.b === 48,
+    JSON.stringify({ sw: f.sw, controls: f.controls }),
+  );
+}
+await page.setViewportSize({ width: 1200, height: 800 });
 check(
-  "Windows: no drag regions (the native title bar moves the window) and the logo sits at the top",
-  (await page.locator("[data-tauri-drag-region]").count()) === 0 &&
-    (await page.evaluate(() => document.querySelector(".sidebar__brand").getBoundingClientRect().top)) === 12,
+  "Windows: the top strip and the logo row drag the window, the logo still sits at the top",
+  await page.evaluate(
+    () =>
+      document.querySelector(".main-head")?.getAttribute("data-tauri-drag-region") === "deep" &&
+      document.querySelector(".sidebar__brand")?.getAttribute("data-tauri-drag-region") === "deep" &&
+      !document.querySelector(".sidebar__drag") &&
+      document.querySelector(".sidebar__brand").getBoundingClientRect().top === 12,
+  ),
 );
+await page.locator(".win-controls button[aria-label='Maximise']").click();
+await wait(100);
+check(
+  "Windows: maximise turns into restore, with the restore glyph, and back",
+  (await page.locator(".win-controls button[aria-label='Restore'] svg rect").count()) === 1 &&
+    (await page.locator(".win-controls button[aria-label='Restore'] svg path").count()) === 1 &&
+    (await page.locator(".win-controls button[aria-label='Restore']").click().then(() => wait(100)).then(() => page.locator(".win-controls button[aria-label='Maximise'] svg path").count())) === 0,
+);
+const closeColours = await page.evaluate(() => {
+  const close = document.querySelector(".win-controls__btn--close");
+  return getComputedStyle(close).backgroundColor;
+});
+await page.locator(".win-controls__btn--close").hover();
+await wait(200);
+check(
+  "Windows: close turns Windows' red with a white cross on hover",
+  closeColours !== "rgb(196, 43, 28)" &&
+    (await page.evaluate(() => {
+      const cs = getComputedStyle(document.querySelector(".win-controls__btn--close"));
+      return cs.backgroundColor === "rgb(196, 43, 28)" && cs.color === "rgb(255, 255, 255)";
+    })),
+);
+await page.mouse.move(600, 400);
+// In the page's order the window buttons come straight after the sidebar, before the top strip.
+await page.evaluate(() => [...document.querySelectorAll(".sidebar button")].at(-1).focus());
+await page.keyboard.press("Tab");
+check(
+  "Windows: Tab from the sidebar reaches minimise, with its focus ring inside the button",
+  await page.evaluate(() => {
+    const el = document.activeElement;
+    const cs = getComputedStyle(el);
+    return el?.getAttribute("aria-label") === "Minimise" && el.matches(":focus-visible") && cs.outlineStyle === "solid" && cs.outlineOffset === "-2px";
+  }),
+);
+await page.evaluate(() => window.dispatchEvent(new Event("wren-mock-confirm-quit")));
+await page.waitForSelector(".modal-scrim");
+check(
+  "Windows: the window buttons stay on top and take clicks while the quit question is open",
+  await page.evaluate(() =>
+    [...document.querySelectorAll(".win-controls button")].every((b) => {
+      const r = b.getBoundingClientRect();
+      return document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)?.closest("button") === b;
+    }),
+  ),
+);
+await page.goto(`${base}/index.html?platform=windows&maximized=1#home`);
+await page.setViewportSize({ width: 1920, height: 1040 });
+await page.waitForSelector(".win-controls");
+await wait(200);
+const wideWin = await winFrame();
+check("Windows: a maximised window starts with restore", wideWin.labels[1] === "Restore", JSON.stringify(wideWin.labels));
+check(
+  "Windows, wider than the page cap: the theme switch stays lined up with the page's right edge",
+  wideWin.sw.r === wideWin.content && wideWin.sw.r <= wideWin.controls.l - 12,
+  `switch ${wideWin.sw.r}, page ${wideWin.content}, buttons from ${wideWin.controls.l}`,
+);
+await page.goto(`${base}/index.html?platform=macos#home`);
+await page.waitForSelector(".shell--mac");
+await wait(200);
+check("Mac: no page-drawn window buttons", (await page.locator(".win-controls").count()) === 0);
+await page.setViewportSize({ width: 1200, height: 800 });
 await page.goto(`${base}/index.html?platform=macos#home`);
 await page.waitForSelector(".shell--mac");
 check(
@@ -428,7 +536,7 @@ check("starfield: the switch reads on", (await starSwitch.getAttribute("aria-che
   check("starfield: stars drawn, none on the logo or the name", n > 30 && onText === 0, `${n} stars, ${onText} on text`);
 }
 check(
-  "starfield: Windows: the patch runs 32 px up under the native title bar, behind the logo, and takes no clicks",
+  "starfield: Windows: the patch starts at the window's top edge (no title bar), behind the logo, and takes no clicks",
   await page.evaluate(() => {
     const patch = document.querySelector(".starfield");
     const sidebar = document.querySelector(".sidebar").getBoundingClientRect();
@@ -436,7 +544,7 @@ check(
     const logo = document.querySelector(".sidebar__brand > svg").getBoundingClientRect();
     const hit = (r) => document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
     return (
-      patch.getBoundingClientRect().top - sidebar.top === -32 &&
+      patch.getBoundingClientRect().top - sidebar.top === 0 &&
       getComputedStyle(patch).pointerEvents === "none" &&
       hit(home)?.closest(".nav-item")?.dataset.page === "home" &&
       !!hit(logo)?.closest(".sidebar__brand")
