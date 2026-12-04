@@ -948,8 +948,14 @@ fn the_warm_up_grace_is_measured_to_the_moment_of_pasting() {
     r.env.reply("Second one.", 0);
     r.hk.send(HotkeyEvent::HoldStart).unwrap();
     r.hk.send(HotkeyEvent::HoldEnd { held_ms: 1_000 }).unwrap();
-    wait_until("first stopped", 1_000, || r.env.recorder.active.lock().is_none());
+    // Counted by starts, not only an idle recorder: the recorder is also idle before the first start.
+    wait_until("first stopped", 1_000, || {
+        r.env.recorder.starts.load(Ordering::SeqCst) == 1 && r.env.recorder.active.lock().is_none()
+    });
     r.hk.send(HotkeyEvent::HoldStart).unwrap();
+    // The second chord must be held before the engine is ready, or the first pastes at once. A fixed
+    // sleep was not enough on a busy machine.
+    wait_until("second started", 1_000, || r.env.recorder.starts.load(Ordering::SeqCst) == 2);
     sleep(300);
     // Ready well inside the grace, but the first paste must wait for the held chord past it.
     *r.env.status.lock() = EngineStatus::Ready { model: "m".into(), device: "cuda".into(), vram_mb: 1 };

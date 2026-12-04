@@ -822,8 +822,15 @@ mod tests {
         let out = dir.join("out.wav");
         let t0 = Instant::now();
         rec.start(out.clone()).unwrap();
-        std::thread::sleep(Duration::from_millis(1_700));
-        assert!(rec.elapsed_ms() >= 1_600);
+        // Stop once the feeder has sent the whole file, not after a fixed 1.7 s: on a busy machine the
+        // feeder ran 300 ms behind and stopping cut the recording short.
+        let fed = || rec.active.lock().as_ref().and_then(|a| a.feeder.as_ref()).is_some_and(|f| f.handle.is_finished());
+        let until = Instant::now() + Duration::from_secs(20);
+        while !fed() {
+            assert!(Instant::now() < until, "the feeder never finished");
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        assert!(rec.elapsed_ms() >= 1_500);
         let r = rec.stop().unwrap();
         assert!(t0.elapsed() >= Duration::from_millis(1_500), "real time, not instant");
         assert_eq!(r.wav_path, out);
