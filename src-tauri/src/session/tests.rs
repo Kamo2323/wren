@@ -688,6 +688,11 @@ fn ready_too_late_after_release_saves_with_a_notice_instead_of_pasting() {
     *r.env.status.lock() = EngineStatus::WarmingUp;
     r.hk.send(HotkeyEvent::HoldStart).unwrap();
     r.hk.send(HotkeyEvent::HoldEnd { held_ms: 2_000 }).unwrap();
+    // The grace runs from when the session handles the release (just before the recorder stops), not
+    // from the send: on a busy machine that can be well after it.
+    wait_until("stopped", 1_000, || {
+        r.env.recorder.starts.load(Ordering::SeqCst) == 1 && r.env.recorder.active.lock().is_none()
+    });
     sleep(WARMUP_PASTE_GRACE_MS + 200);
     *r.env.status.lock() = EngineStatus::Ready { model: "m".into(), device: "cuda".into(), vram_mb: 1 };
     wait_until("saved", 2_000, || r.env.rows().len() == 1);
