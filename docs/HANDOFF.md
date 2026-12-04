@@ -28,6 +28,23 @@
   - `backlog_is_capped_and_marked_not_transcribed` failed every run with the CPU full. Run the loaded loop before calling a test fixed.
 - **Next step:** Maximilian reviews PR #15, does a real meeting on a build from this branch, and says whether to merge and release.
 
+
+## PR #14 built: Mac checks, two banners, bold spacing (2026-12-04)
+
+- **Done, on the MacBook, on `plan/c2-ui-polish`:** with two banners at 960 x 640, an open meeting no longer scrolls the page.
+  Under a banner the meeting's minimum height is 340 px instead of 440. The bold spacing has a known cause: WebKit's fast text path
+  with Inter's variable font. The 0.001 px letter-spacing stays, and now covers My notes and the transcript as well, which had the
+  same narrow space. The traffic lights were confirmed in the released 0.1.16. "Undo", one banner and the starfield's clear area
+  were confirmed in the Mac's WKWebView. Results: the comments in `.scratch/c2-ui-polish/issues/01-mac-checks-and-banner-scroll.md`.
+- **Tests:** build, unit tests and page checks pass, and Home is pixel-identical. The `gallery-home` chart tooltip shot is flaky
+  even with no change.
+- **Costly to rediscover:** the Mac's full-screen T3 hides Wren's window from Accessibility, but `screencapture -l <id>` still captures
+  it. `.scratch/c2-ui-polish/tools/wk.swift` measures pages in the system WebKit without showing a window. It needs animations
+  switched off, and a non-persistent data store, or it measures a cached build.
+- **Not done:** a `tauri dev` run, and seeing two banners in the released app (it needs Accessibility switched off).
+- **Next step:** Maximilian's yes to merge (squash locally with the noreply address, then fast-forward `main`). A release is a separate yes.
+
+
 ## Parked: three more placeholder PRs, and the Mac clean-up (2026-12-04)
 
 - **Maximilian confirmed on 0.1.16:** the Mac updated, dictation and hands-free work on the Mac, and a Teams call works.

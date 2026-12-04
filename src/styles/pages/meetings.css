@@ -258,7 +258,8 @@
   min-height: 440px;
 }
 /* With a banner above it, the open meeting takes what is left, so the page doesn't get a scrollbar beside the
-   meeting's own. A window too short for 440 px still scrolls. */
+   meeting's own. Its minimum drops to 340 px: two banners at 960 x 640 (Accessibility and another dictation app,
+   119 + 82 px) leave it 361 px. A window too short for 340 px still scrolls. */
 .main-scroll:has(> .banner-wrap):has(.meeting-view) {
   display: flex;
   flex-direction: column;
@@ -274,8 +275,9 @@
   flex-direction: column;
 }
 .main-scroll:has(> .banner-wrap) .meeting-view:not(.meeting-view--gone) {
-  flex: 1 1 440px;
+  flex: 1 1 340px;
   height: auto;
+  min-height: 340px;
 }
 .meeting-view--gone {
   align-items: flex-start;
@@ -655,9 +657,13 @@
 .shell--mac .mdoc__scroll {
   overflow-y: scroll;
 }
-/* Mac: WebKit paints long Inter text about 1.5 px wider than it lays it out, so the space before bold text looked
-   narrow. Any letter-spacing at all makes the two agree (checked in the real Mac app). */
-.shell--mac .enh-body {
+/* Mac: on its fast text path, WebKit lays out a long run of Inter (the variable font) narrower than it paints it,
+   so the space before the next inline element shrinks: 2 px before bold in Enhanced notes, under 1 px in My notes,
+   3 px before a transcript line's tag, against 4 to 5 px. Any letter-spacing or word-spacing moves WebKit to its
+   slower per-glyph path, where the two agree. Measured in the Mac's WKWebView (2026-12-04): the system font doesn't
+   do it, and optical sizing, weight, font size, text-rendering, ligatures and kerning neither cause nor fix it.
+   So the cause is WebKit's measuring of this font, and this stays until WebKit or Inter changes. */
+.shell--mac .mdoc__scroll {
   letter-spacing: 0.001px;
 }
 /* An empty state is centred in the panel, not over the text column. */
