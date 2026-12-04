@@ -76,8 +76,18 @@ def test_incremental_vad_pop_ready_phrase_on_pause():
     assert ready is not None
     audio, ms = ready
     assert ms >= 2500 and audio.size > 0
-    # Cursor advanced past the silence; calling again returns None.
+    # Cursor keeps leading silence context before the next phrase, past frame 94 (end of active speech)
+    # and before frame 119 (end of silence), and never re-pops the same phrase.
+    assert 94 <= iv._cursor_frame < 119
     assert iv.pop_ready_phrase(min_speech_ms=2500, pause_ms=700) is None
+    # A second phrase starting immediately after frame 119 retains leading silence context.
+    iv._chunks.append(np.ones((16000 * 2,), dtype=np.float32) * 0.2)
+    iv._total_samples += 16000 * 2
+    iv._probs.extend([0.9] * 40)
+    iv._flushed = True
+    tail, tail_ms = iv.finalize_remaining()
+    # Tail audio includes leading silence padding before frame 119 (> 40 * 512 samples).
+    assert tail.shape[0] > 40 * 512 and tail_ms > 1200
 
 
 def test_handler_stream_without_vad_and_cancel():

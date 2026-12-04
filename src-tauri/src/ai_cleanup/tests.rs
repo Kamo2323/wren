@@ -211,3 +211,78 @@ fn a_refused_or_cut_off_reply_is_no_text_but_still_counted() {
     assert_eq!(c.text, None);
     assert_eq!((c.usage.input, c.usage.output), (30, 3));
 }
+
+#[test]
+fn long_word_preserving_text_splits_for_parallel_cleanup() {
+    let short = "one two three four five six seven eight nine ten.";
+    assert!(split_for_parallel(short, AppCategory::General, CodingStyle::Rewrite).is_none());
+
+    // 70 words with a sentence boundary near the midpoint.
+    let first = "we met earlier today to review the release checklist and verify every single permission dialog across both laptops before shipping the final macos update to everyone on tuesday morning.";
+    let second = "after that we should run the full windows installer check test the updater path from the old build and confirm clipboard restore works across outlook slack chrome and visual studio code without leaving extra entries.";
+    let long = format!("{first} {second}");
+    assert!(long.split_whitespace().count() >= 60);
+
+    // Word-preserving modes split right on the sentence boundary.
+    for (cat, style) in [
+        (AppCategory::General, CodingStyle::Rewrite),
+        (AppCategory::Messaging, CodingStyle::Rewrite),
+        (AppCategory::Coding, CodingStyle::Tidy),
+    ] {
+        let (l, r) = split_for_parallel(&long, cat, style).expect("should split");
+        assert_eq!(l, first);
+        assert_eq!(r, second);
+    }
+    // Email & Coding::Rewrite stay single-call to preserve global layout / reordering.
+    assert!(split_for_parallel(&long, AppCategory::Email, CodingStyle::Rewrite).is_none());
+    assert!(split_for_parallel(&long, AppCategory::Coding, CodingStyle::Rewrite).is_none());
+
+    // Verify clean_with runs both halves concurrently (2 × 180 ms requests finish in < 320 ms).
+    let l = TcpListener::bind("127.0.0.1:0").unwrap();
+    let url = format!("http://{}/v1/messages", l.local_addr().unwrap());
+    let req_count = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let rc2 = req_count.clone();
+    std::thread::spawn(move || {
+        for _ in 0..2 {
+            let Ok((mut s, _)) = l.accept() else { break };
+            let rc3 = rc2.clone();
+            std::thread::spawn(move || {
+                let mut raw = Vec::new();
+                let mut buf = [0u8; 16 * 1024];
+                loop {
+                    let n = s.read(&mut buf).unwrap_or(0);
+                    if n == 0 {
+                        break;
+                    }
+                    raw.extend_from_slice(&buf[..n]);
+                    let text = String::from_utf8_lossy(&raw).into_owned();
+                    if let Some(split) = text.find("\r\n\r\n") {
+                        let len = text[..split]
+                            .lines()
+                            .find_map(|line| line.to_ascii_lowercase().strip_prefix("content-length:").map(|v| v.trim().parse::<usize>().unwrap_or(0)))
+                            .unwrap_or(0);
+                        if raw.len() >= split + 4 + len {
+                            break;
+                        }
+                    }
+                }
+                let idx = rc3.fetch_add(1, std::sync::atomic::Ordering::SeqCst) + 1;
+                std::thread::sleep(Duration::from_millis(180));
+                let body = format!(
+                    r#"{{"content":[{{"type":"text","text":"Part {idx}."}}],"stop_reason":"end_turn","usage":{{"input_tokens":50,"output_tokens":10,"cache_read_input_tokens":500,"cache_creation_input_tokens":0}}}}"#
+                );
+                let resp = format!(
+                    "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                    body.len()
+                );
+                let _ = s.write_all(resp.as_bytes());
+            });
+        }
+    });
+    let t = Instant::now();
+    let c = clean_with(&test_client(4_000), &url, KEY, "claude-haiku-5-5", AppCategory::General, CodingStyle::Rewrite, &long).unwrap();
+    assert_eq!(req_count.load(std::sync::atomic::Ordering::SeqCst), 2);
+    assert!(t.elapsed() < Duration::from_millis(340), "expected concurrent halves, took {:?}", t.elapsed());
+    assert_eq!(c.usage, Usage { input: 100, output: 20, cache_read: 1000, cache_write: 0 });
+    assert!(c.text.as_deref().is_some_and(|s| s.contains("Part 1.") && s.contains("Part 2.")));
+}

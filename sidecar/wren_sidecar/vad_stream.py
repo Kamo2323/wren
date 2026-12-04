@@ -227,14 +227,22 @@ class IncrementalVad:
             if p >= neg_threshold:
                 return None
 
-        # We have >= pause_ms of silence at the current head! Check if there is enough speech before it.
+        # We have >= pause_ms of silence at the current head! Find the exact end of active speech
+        # before the trailing pause, then run timestamps_from_probs with min_silence=2000 so
+        # internal short pauses stay natural (matching batch VAD).
+        last_active = len(sub_probs) - pause_frames
+        while last_active > 0 and sub_probs[last_active - 1] < neg_threshold:
+            last_active -= 1
+        if last_active == 0:
+            return None
+
         segs = timestamps_from_probs(
-            sub_probs,
-            sub_len,
+            sub_probs[:last_active],
+            last_active * WINDOW_SAMPLES,
             threshold=threshold,
             neg_threshold=neg_threshold,
             min_speech_duration_ms=0,
-            min_silence_duration_ms=pause_ms,
+            min_silence_duration_ms=2000,
             speech_pad_ms=speech_pad_ms,
         )
         if not segs:
@@ -243,7 +251,11 @@ class IncrementalVad:
         if speech_samples < min_speech_samples:
             return None
 
-        # Cut right after the last segment's padded end (safely inside the trailing silence).
+        # Extend ONLY the final segment into the trailing silence by speech_pad_ms (capped at sub_len)
+        # so the end of the phrase isn't clipped, without overlapping any earlier internal segments.
+        pad_samples = int(SAMPLE_RATE * speech_pad_ms / 1000)
+        segs[-1]["end"] = min(sub_len, segs[-1]["end"] + pad_samples)
+
         audio = self._full_audio()
         base = self._cursor_sample
         parts = []
@@ -257,8 +269,12 @@ class IncrementalVad:
         if not parts:
             return None
 
-        self._cursor_frame = n
-        self._cursor_sample = min(self._total_samples, n * WINDOW_SAMPLES)
+        # Leave up to ~300 ms (10 frames) of the trailing silence before frame n as leading context
+        # for the NEXT phrase, while staying strictly past last_active so no speech repeats.
+        lead_frames = min(pause_frames // 2, 10)
+        next_frame = max(start_f + last_active, n - lead_frames)
+        self._cursor_frame = next_frame
+        self._cursor_sample = min(self._total_samples, next_frame * WINDOW_SAMPLES)
         speech_ms = int(round(actual_samples * 1000.0 / SAMPLE_RATE))
         return np.concatenate(parts), speech_ms
 

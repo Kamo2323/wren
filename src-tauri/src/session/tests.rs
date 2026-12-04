@@ -1144,3 +1144,30 @@ fn streaming_overlapped_ai_cleans_prefix_while_speaking_and_only_tail_after_rele
         format!("{} {}", prefix.replace("Hello", "Hello,"), tail.replace("Hello", "Hello,"))
     );
 }
+
+#[test]
+fn streaming_overlapped_ai_accumulates_short_chunks_before_cleaning() {
+    let r = rig();
+    r.env.streaming_enabled.store(true, Ordering::SeqCst);
+    r.env.settings.lock().ai_cleanup.enabled = true;
+    // Two short partials (3 + 4 = 7 words >= 6) accumulate into one pre-cleaned prefix batch.
+    r.env.stream_partials.lock().push("Hello Sam thanks".into());
+    r.env.stream_partials.lock().push("for sending the contract".into());
+    let tail = "Hello again please review Friday.";
+    r.env
+        .stream_replies
+        .lock()
+        .push_back(Ok(format!("Hello Sam thanks for sending the contract {tail}")));
+
+    r.hk.send(HotkeyEvent::HoldStart).unwrap();
+    wait_until("accumulated pre-release ai", 2_000, || r.env.ai_calls.load(Ordering::SeqCst) == 1);
+    r.hk.send(HotkeyEvent::HoldEnd { held_ms: 3_000 }).unwrap();
+    wait_until("accumulated paste", 2_000, || r.env.pastes().len() == 1);
+
+    let inputs = r.env.ai_inputs.lock().clone();
+    assert_eq!(inputs, vec!["Hello Sam thanks for sending the contract", tail]);
+    assert_eq!(
+        r.env.pastes()[0],
+        "Hello, Sam thanks for sending the contract Hello, again please review Friday."
+    );
+}
