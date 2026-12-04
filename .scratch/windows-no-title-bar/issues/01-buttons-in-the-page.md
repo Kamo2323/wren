@@ -56,3 +56,39 @@ a plain HTML button doesn't do that. The flyout was switched off on Maximilian's
 ## Comments
 
 - 2026-12-03: ticket written from his message and from reading the code. Nothing built, nothing tested.
+
+## Plan (2026-12-04)
+
+How it fits together, from reading Tauri 2.12.5, tao 0.37.2 and wry 0.57.1:
+
+- **No frame, Windows only.** `setup` in `lib.rs` calls `set_decorations(false)` on the main window under
+  `cfg(windows)`, before the first show. The shared config keeps `decorations` on, so `mac_frame_tests` still holds
+  and nothing is copied into a `tauri.windows.conf.json` (merge patches replace the whole `windows` array).
+  Tauri then does the rest: `shadow` is on by default, which keeps the DWM shadow and Windows 11's rounded corners,
+  and its `undecorated_resizing` module puts a thin native window along the top edge for resizing. The other three
+  edges resize through the invisible DWM border. `apply_window_theme` keeps colouring the 1 px border.
+- **Buttons in the page.** A `WindowControls` component (minimise, maximise / restore, close) renders at the shell
+  level on Windows, fixed to the top right, above the quit dialog's scrim (`z-index` over 100). It calls
+  `getCurrentWindow().minimize()`, `.toggleMaximize()` and `.close()`. `close()` raises `CloseRequested`, the same
+  event the native button raised, so the window still hides to the tray. The maximise icon follows `isMaximized()`
+  on every `onResized`. New permissions: `core:window:allow-minimize`, `allow-toggle-maximize`, `allow-close`.
+- **The switch moves left.** `.shell--win .main-head__inner` reserves the buttons' width on its right, less any free
+  space the 1320 px page cap already leaves, so on a wide maximised window the switch stays lined up with the page.
+- **Dragging.** The top row gets `data-tauri-drag-region="deep"` on Windows too, and the sidebar's logo row. Tauri's
+  drag script skips buttons, so the theme switch takes clicks, and a double-click on empty space maximises.
+- **Snap Layouts.** Windows shows the flyout when a hit test on the button returns `HTMAXBUTTON`. WebView2's own child
+  windows sit in another process and answer `HTCLIENT`, so a new module `win_frame.rs` copies Tauri's resize trick:
+  a native child window of the main window, in Wren's own thread, sized and placed over the HTML maximise button,
+  above the webview. Its `WM_NCHITTEST` returns `HTMAXBUTTON`. It handles the click itself (press, release over it,
+  then toggle maximise) and tells the page about hover and press through a `window-max-state` event, so the HTML
+  button still shows its hover look. The page sends the button's box with a `set_max_button_rect` command on every
+  layout change. Keyboard focus and Enter still go to the HTML button. If the flyout doesn't appear this way, the
+  fallback is the child returning `HTTRANSPARENT` and the main window's subclass returning `HTMAXBUTTON`.
+- **Checks.** `check-pages.mjs`: the Windows drag-region check is rewritten, plus new checks for the buttons, their
+  focus ring, the switch's new place, and the buttons above the quit dialog. Rust tests for the rect maths and the
+  permissions. Then the real app through `scripts/live-check.ps1`, with screenshots at both sizes in both themes,
+  maximised and restored, and the flyout (with `EnableSnapAssistFlyout` switched on for the test, then back to 0).
+- `DECISIONS.md` number 8 is updated once it works.
+
+Open question kept from above: T3 Code as the reference is assumed. Its buttons are 46 px wide, the full height of
+the top row, with a red hover on close, the same as Windows' own.
