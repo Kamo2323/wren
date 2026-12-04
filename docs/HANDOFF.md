@@ -18,7 +18,10 @@
     cursor and sends the leave at once. `.live-test/pr13/pr13-snap.ps1` uses the real mouse, only when the PC
     has been idle 2 minutes, and puts the cursor and the Snap setting back.
   - Writing `EnableSnapAssistFlyout` in the registry doesn't reach a running Explorer.
-- **Next step:** Maximilian sees the flyout once and confirms the look, then, with his yes, merge and release.
+- **Decided (Maximilian, 2026-12-04):** the look is approved as built, the logo row stays 6 px below the page
+  name, and PR #13 is not merged yet.
+- **Next step:** when Maximilian says so, merge PR #13 (a push to `main` releases). Seeing the Snap Layouts
+  flyout once is still open, his to do or to waive.
 
 
 ## Parked: three more placeholder PRs, and the Mac clean-up (2026-12-04)

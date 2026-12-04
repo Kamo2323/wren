@@ -120,7 +120,7 @@ the top row, with a red hover on close, the same as Windows' own.
   the registry for a test didn't reach Explorer: a plain WinForms window with a native title bar showed no
   flyout either. Settings > System > Multitasking > Snap windows > "Show snap layouts when I hover over a
   window's maximise button" tells Explorer properly. Switch it on, hover Wren's maximise button, switch it off.
-- **Confirm T3 Code is the look.** Built as T3 Code / Windows: 46 px buttons, the top row's height, Windows'
-  red on close.
-- **Small design question, not changed:** on Windows the sidebar's "Wren" sits 6 px lower than the page name
-  in the same top band (logo row centre 30 px, top row centre 24 px). It was so before too, under the bar.
+- ~~Confirm T3 Code is the look.~~ Done: Maximilian approved the build as it is ("all of it looks good",
+  2026-12-04).
+- ~~Logo row 6 px lower than the page name.~~ Decided: leave it (Maximilian, 2026-12-04).
+- **Merge and release: not yet** (Maximilian, 2026-12-04). PR #13 stays open until he says so.
