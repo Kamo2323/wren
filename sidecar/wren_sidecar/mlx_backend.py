@@ -506,6 +506,7 @@ class _FastWhisperRunner:
 
             if needs_fallback:
                 # Rare temperature fallback: pass already-encoded `xa` so encoder is NEVER re-run!
+                best = (tok_ids, text, avg_lp, nsp, cr, used_temp)
                 for temp in fallback_temperatures:
                     opts = self._DecodingOptions(
                         language=language,
@@ -514,17 +515,21 @@ class _FastWhisperRunner:
                         prompt=prompt_toks,
                     )
                     res = self.model.decode(xa[0], opts)
-                    tok_ids = list(res.tokens)
-                    text = res.text
-                    avg_lp = float(res.avg_logprob)
-                    nsp = float(res.no_speech_prob)
-                    cr = float(res.compression_ratio)
-                    used_temp = temp
-                    fb_needed = (cr > compression_ratio_threshold) or (avg_lp < logprob_threshold)
-                    if nsp > no_speech_threshold:
+                    fb_toks = list(res.tokens)
+                    fb_text = res.text
+                    fb_lp = float(res.avg_logprob)
+                    fb_nsp = float(res.no_speech_prob)
+                    fb_cr = float(res.compression_ratio)
+                    fb_needed = (fb_cr > compression_ratio_threshold) or (fb_lp < logprob_threshold)
+                    if fb_nsp > no_speech_threshold:
                         fb_needed = False
                     if not fb_needed:
+                        best = (fb_toks, fb_text, fb_lp, fb_nsp, fb_cr, temp)
                         break
+                    # Never overwrite a non-looping decode with a looping higher-temperature sample.
+                    if best[4] > compression_ratio_threshold and fb_cr < best[4]:
+                        best = (fb_toks, fb_text, fb_lp, fb_nsp, fb_cr, temp)
+                tok_ids, text, avg_lp, nsp, cr, used_temp = best
 
             # No-speech skip rule (matches mlx_whisper.transcribe)
             if nsp > no_speech_threshold and avg_lp <= logprob_threshold:
@@ -632,6 +637,10 @@ class MlxTranscriber:
         self.device = "mlx"
         self.compute = compute
         self.engine_name = "mlx-whisper"
+        # Fixed-30s MLX Whisper encoder: only split mid-speech once past 14 s so short/medium clips
+        # stay single-pass while long clips pre-transcribe earlier phrases before release.
+        self.stream_min_speech_ms = 14000
+        self.stream_pause_ms = 750
         self._build_prompt = build_prompt_fn
         self._read_wav = read_wav_fn
 
@@ -663,13 +672,16 @@ class MlxTranscriber:
             except Exception:  # noqa: BLE001
                 self._fast_runner = None
 
-    def transcribe_array(self, audio: np.ndarray, bias_terms: list[str], prompt: str) -> dict[str, Any]:
+    def transcribe_array(
+        self, audio: np.ndarray, bias_terms: list[str], prompt: str, *, vad_filter: bool | None = None
+    ) -> dict[str, Any]:
         t0 = time.perf_counter()
         audio = np.asarray(audio, dtype=np.float32).reshape(-1)
         if audio.shape[0] < MIN_SAMPLES:
             return {"text": "", "speech_ms": 0, "infer_ms": 0, "segments": []}
 
-        if self.cfg.vad:
+        use_vad = self.cfg.vad if vad_filter is None else bool(vad_filter)
+        if use_vad:
             speech_audio, speech_ms = _run_silero_vad(audio)
             if speech_audio.shape[0] < MIN_SAMPLES:
                 infer_ms = int((time.perf_counter() - t0) * 1000)

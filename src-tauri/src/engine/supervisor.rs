@@ -11,19 +11,20 @@
 //! row (CUDA can abort the process instead of raising) → the next launch is forced onto the CPU model.
 
 use super::protocol::{self, ErrorCode, Incoming, LogLevel, Request};
-use super::{EngineConfig, EngineError, EngineStatus, TranscribeRequest, TranscribeResult};
+use super::{EngineConfig, EngineError, EngineStatus, PartialChunk, TranscribeRequest, TranscribeResult};
 use crate::constants::{
     SIDECAR_CPU_AFTER_PRE_READY_CRASHES, SIDECAR_FAILURE_WINDOW_MS, SIDECAR_MAX_FAILURES, SIDECAR_POLL_MS,
     SIDECAR_READY_TIMEOUT_MS, SIDECAR_RESTART_BACKOFF_MS, SIDECAR_SHUTDOWN_GRACE_MS,
 };
 use anyhow::{Context, Result, anyhow, bail};
+use base64::Engine as _;
 use crossbeam_channel::{Receiver, Sender, select};
 use parking_lot::Mutex;
 use std::collections::{HashMap, VecDeque};
 use std::io::{BufRead, BufReader, Write};
 use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
 use std::sync::Arc;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
@@ -59,7 +60,9 @@ pub(super) struct Supervisor {
     cfg: EngineConfig,
     status: Mutex<EngineStatus>,
     status_tx: Sender<EngineStatus>,
+    streaming_cap: AtomicBool,
     pending: Mutex<HashMap<String, Sender<Reply>>>,
+    partials: Mutex<HashMap<String, Sender<PartialChunk>>>,
     stdin: Mutex<Option<ChildStdin>>,
     pong: Mutex<Option<Sender<()>>>,
     /// Last warn/error `log` line from the sidecar (fixed wording, no dictated text), for `Failed`.
@@ -82,7 +85,9 @@ impl Supervisor {
             cfg,
             status: Mutex::new(EngineStatus::Starting),
             status_tx,
+            streaming_cap: AtomicBool::new(false),
             pending: Mutex::new(HashMap::new()),
+            partials: Mutex::new(HashMap::new()),
             stdin: Mutex::new(None),
             pong: Mutex::new(None),
             last_problem: Mutex::new(None),
@@ -119,6 +124,86 @@ impl Supervisor {
             // Sent under the lock so listeners see changes in order.
             let _ = self.status_tx.send(s);
         }
+    }
+
+    pub(super) fn supports_streaming(&self) -> bool {
+        self.streaming_cap.load(Ordering::Acquire) && matches!(*self.status.lock(), EngineStatus::Ready { .. })
+    }
+
+    pub(super) fn stream_start(
+        &self,
+        id: &str,
+        bias_terms: Vec<String>,
+        prompt: String,
+        partials: Option<Sender<PartialChunk>>,
+    ) -> Result<(), EngineError> {
+        if !self.supports_streaming() {
+            return Err(EngineError::NotReady);
+        }
+        if let Some(tx) = partials {
+            self.partials.lock().insert(id.to_string(), tx);
+        }
+        let line = protocol::encode(&Request::StreamStart {
+            id: id.to_string(),
+            bias_terms,
+            prompt,
+        });
+        if let Err(err) = self.write_line(&line) {
+            self.partials.lock().remove(id);
+            return Err(err);
+        }
+        Ok(())
+    }
+
+    pub(super) fn stream_audio_pcm16(&self, id: &str, pcm: &[i16]) -> Result<(), EngineError> {
+        if pcm.is_empty() {
+            return Ok(());
+        }
+        let mut bytes = Vec::with_capacity(pcm.len() * 2);
+        for &s in pcm {
+            bytes.extend_from_slice(&s.to_le_bytes());
+        }
+        let pcm_b64 = base64::engine::general_purpose::STANDARD.encode(&bytes);
+        let line = protocol::encode(&Request::StreamAudio { id: id.to_string(), pcm_b64 });
+        self.write_line(&line)
+    }
+
+    pub(super) fn stream_finish(&self, id: &str, timeout: Duration) -> Reply {
+        if !matches!(*self.status.lock(), EngineStatus::Ready { .. }) {
+            self.partials.lock().remove(id);
+            return Err(EngineError::NotReady);
+        }
+        let (tx, rx) = crossbeam_channel::bounded(1);
+        {
+            let mut pending = self.pending.lock();
+            if pending.contains_key(id) {
+                return Err(EngineError::Internal("duplicate request id".into()));
+            }
+            pending.insert(id.to_string(), tx);
+        }
+        let line = protocol::encode(&Request::StreamFinish { id: id.to_string() });
+        if let Err(err) = self.write_line(&line) {
+            self.pending.lock().remove(id);
+            self.partials.lock().remove(id);
+            return Err(err);
+        }
+        let res = match rx.recv_timeout(timeout) {
+            Ok(reply) => reply,
+            Err(crossbeam_channel::RecvTimeoutError::Timeout) => {
+                self.pending.lock().remove(id);
+                Err(EngineError::Timeout)
+            }
+            Err(crossbeam_channel::RecvTimeoutError::Disconnected) => {
+                Err(EngineError::Internal("the speech engine stopped".into()))
+            }
+        };
+        self.partials.lock().remove(id);
+        res
+    }
+
+    pub(super) fn stream_cancel(&self, id: &str) {
+        self.partials.lock().remove(id);
+        let _ = self.write_line(&protocol::encode(&Request::StreamCancel { id: id.to_string() }));
     }
 
     pub(super) fn transcribe(&self, req: TranscribeRequest, timeout: Duration) -> Reply {
@@ -197,6 +282,8 @@ impl Supervisor {
     }
 
     fn fail_pending(&self) {
+        self.streaming_cap.store(false, Ordering::Release);
+        self.partials.lock().clear();
         let drained: Vec<_> = self.pending.lock().drain().collect();
         for (_, tx) in drained {
             let _ = tx.send(Err(EngineError::Internal("the speech engine stopped".into())));
@@ -457,12 +544,19 @@ impl Supervisor {
             };
             let current = self.generation.load(Ordering::SeqCst) == generation;
             match msg {
-                Incoming::Ready { model, device, compute, vram_mb, .. } => {
-                    tracing::info!(%model, %device, %compute, vram_mb, "speech engine ready");
+                Incoming::Ready { model, device, compute, vram_mb, caps, .. } => {
+                    tracing::info!(%model, %device, %compute, vram_mb, streaming = caps.streaming, "speech engine ready");
                     if current {
+                        self.streaming_cap.store(caps.streaming, Ordering::Release);
                         self.set_status(EngineStatus::Ready { model, device, vram_mb });
                     }
                     let _ = events.send(Event::Ready);
+                }
+                Incoming::Partial { id, chunk_index, text, finalized } => {
+                    let tx = self.partials.lock().get(&id).cloned();
+                    if let Some(tx) = tx {
+                        let _ = tx.send(PartialChunk { chunk_index, text, finalized });
+                    }
                 }
                 Incoming::Result { id, text, speech_ms, infer_ms, segments } => {
                     if let Some(tx) = self.pending.lock().remove(&id) {

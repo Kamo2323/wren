@@ -17,7 +17,7 @@ use crate::constants::{
     ENGINE_SAMPLE_RATE, QUIT_DRAIN_MAX_MS, SOUND_START_HZ, SOUND_STOP_HZ, SOUND_TICK_AMPLITUDE, SOUND_TICK_MS,
     STARTUP_ERROR_POPUP_DELAY_MS,
 };
-use crate::engine::{Engine, EngineError, EngineStatus, TranscribeRequest, TranscribeResult};
+use crate::engine::{Engine, EngineError, EngineStatus, PartialChunk, TranscribeRequest, TranscribeResult};
 use crate::hotkey::{HotkeyEvent, HotkeyService};
 use crate::paste::{self, ForegroundInfo, PasteResult};
 use crate::settings::{EngineSettings, Settings};
@@ -147,6 +147,27 @@ impl Env for AppEnv {
     }
     fn transcribe(&self, req: TranscribeRequest, timeout: Duration) -> Result<TranscribeResult, EngineError> {
         self.engine().transcribe(req, timeout)
+    }
+    fn supports_streaming(&self) -> bool {
+        !self.swapping.load(Ordering::SeqCst) && self.engine().supports_streaming()
+    }
+    fn stream_start(
+        &self,
+        id: &str,
+        bias_terms: Vec<String>,
+        prompt: String,
+        partials: Option<Sender<PartialChunk>>,
+    ) -> Result<(), EngineError> {
+        self.engine().stream_start(id, bias_terms, prompt, partials)
+    }
+    fn stream_audio(&self, id: &str, pcm: &[i16]) {
+        let _ = self.engine().stream_audio_pcm16(id, pcm);
+    }
+    fn stream_finish(&self, id: &str, timeout: Duration) -> Result<TranscribeResult, EngineError> {
+        self.engine().stream_finish(id, timeout)
+    }
+    fn stream_cancel(&self, id: &str) {
+        self.engine().stream_cancel(id);
     }
     fn foreground(&self) -> ForegroundInfo {
         paste::foreground()

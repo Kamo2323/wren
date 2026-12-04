@@ -66,6 +66,24 @@ impl std::fmt::Debug for Segment {
     }
 }
 
+/// A finalized mid-dictation phrase emitted while the user is still speaking (Wave 4/5B).
+#[derive(Clone, PartialEq)]
+pub struct PartialChunk {
+    pub chunk_index: u32,
+    pub text: String,
+    pub finalized: bool,
+}
+
+impl std::fmt::Debug for PartialChunk {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("PartialChunk")
+            .field("chunk_index", &self.chunk_index)
+            .field("text_chars", &self.text.chars().count())
+            .field("finalized", &self.finalized)
+            .finish()
+    }
+}
+
 #[derive(Clone, PartialEq)]
 pub struct TranscribeResult {
     pub text: String,
@@ -209,6 +227,32 @@ impl Engine {
     /// Blocking: send one request and wait up to `timeout` for its result.
     pub fn transcribe(&self, req: TranscribeRequest, timeout: Duration) -> Result<TranscribeResult, EngineError> {
         self.inner.transcribe(req, timeout)
+    }
+
+    pub fn supports_streaming(&self) -> bool {
+        self.inner.supports_streaming()
+    }
+
+    pub fn stream_start(
+        &self,
+        id: &str,
+        bias_terms: Vec<String>,
+        prompt: String,
+        partials: Option<Sender<PartialChunk>>,
+    ) -> Result<(), EngineError> {
+        self.inner.stream_start(id, bias_terms, prompt, partials)
+    }
+
+    pub fn stream_audio_pcm16(&self, id: &str, pcm: &[i16]) -> Result<(), EngineError> {
+        self.inner.stream_audio_pcm16(id, pcm)
+    }
+
+    pub fn stream_finish(&self, id: &str, timeout: Duration) -> Result<TranscribeResult, EngineError> {
+        self.inner.stream_finish(id, timeout)
+    }
+
+    pub fn stream_cancel(&self, id: &str) {
+        self.inner.stream_cancel(id);
     }
 
     pub fn status(&self) -> EngineStatus {

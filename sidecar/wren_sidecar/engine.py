@@ -10,16 +10,17 @@ wording plus exception *type names*, never exception text (which could quote the
 """
 from __future__ import annotations
 
+import base64
 import logging
 import time
 import wave
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Callable
 
 import numpy as np
 
-from . import cuda, mlx_backend, protocol
+from . import cuda, mlx_backend, protocol, vad_stream
 
 SAMPLE_RATE = 16000
 # Clips shorter than this (10 ms) hold no speech; skip the model entirely.
@@ -146,6 +147,10 @@ class Transcriber:
         self.compute = compute
         self.engine_name = protocol.ENGINE
         self.vram_mb = 0
+        # CUDA faster-whisper decodes short chunks in ~180 ms; pre-transcribe phrases >= 5 s on pause
+        # (CPU fallback stays at 14 s to avoid extra 30 s windows on short clips).
+        self.stream_min_speech_ms = 5000 if device == "cuda" else 14000
+        self.stream_pause_ms = 700
         tok = getattr(model, "hf_tokenizer", None)
         if tok is not None:
             # Counted exactly as faster-whisper encodes the prompt (" " + text, no special tokens).
@@ -155,14 +160,17 @@ class Transcriber:
         else:
             self.count_tokens = estimate_tokens
 
-    def transcribe_array(self, audio: np.ndarray, bias_terms: list[str], prompt: str) -> dict[str, Any]:
+    def transcribe_array(
+        self, audio: np.ndarray, bias_terms: list[str], prompt: str, *, vad_filter: bool | None = None
+    ) -> dict[str, Any]:
         t0 = time.perf_counter()
         if audio.shape[0] < MIN_SAMPLES:
             return {"text": "", "speech_ms": 0, "infer_ms": 0, "segments": []}
+        use_vad = self.cfg.vad if vad_filter is None else bool(vad_filter)
         kwargs: dict[str, Any] = dict(
             language=self.cfg.language or None,
             beam_size=max(1, int(self.cfg.beam)),
-            vad_filter=self.cfg.vad,
+            vad_filter=use_vad,
             condition_on_previous_text=self.cfg.condition_on_previous_text,
         )
         initial_prompt = build_prompt(bias_terms, prompt, self.count_tokens)
@@ -181,7 +189,7 @@ class Transcriber:
                 }
             )
         infer_ms = int((time.perf_counter() - t0) * 1000)
-        speech_s = float(getattr(info, "duration_after_vad", None) or 0.0) if self.cfg.vad else float(info.duration)
+        speech_s = float(getattr(info, "duration_after_vad", None) or 0.0) if use_vad else float(info.duration)
         text = " ".join(s["text"] for s in segments if s["text"]).strip()
         return {"text": text, "speech_ms": int(round(speech_s * 1000)), "infer_ms": infer_ms, "segments": segments}
 
@@ -276,21 +284,166 @@ def warmup(t: Transcriber, wav: Path | None) -> int:
     return int((time.perf_counter() - t0) * 1000)
 
 
+@dataclass
+class _StreamState:
+    id: str
+    bias_terms: list[str]
+    prompt: str
+    vad: vad_stream.IncrementalVad | None = None
+    raw_chunks: list[np.ndarray] = field(default_factory=list)
+    parts: list[str] = field(default_factory=list)
+    segments: list[dict[str, Any]] = field(default_factory=list)
+    speech_ms: int = 0
+    chunk_index: int = 0
+
+
+def _decode_pcm16_b64(pcm_b64: str) -> np.ndarray:
+    if not pcm_b64:
+        return np.zeros((0,), dtype=np.float32)
+    raw = base64.b64decode(pcm_b64)
+    if len(raw) < 2:
+        return np.zeros((0,), dtype=np.float32)
+    # Truncate an odd trailing byte defensively rather than crashing.
+    if len(raw) % 2:
+        raw = raw[:-1]
+    return np.frombuffer(raw, dtype="<i2").astype(np.float32) / 32768.0
+
+
+def _transcribe_pre_vad(transcriber: Any, audio: np.ndarray, bias_terms: list[str], prompt: str) -> dict[str, Any]:
+    """Call `transcribe_array` skipping duplicate VAD when the backend supports `vad_filter=`."""
+    try:
+        return transcriber.transcribe_array(audio, bias_terms, prompt, vad_filter=False)
+    except TypeError:
+        return transcriber.transcribe_array(audio, bias_terms, prompt)
+
+
 class Handler:
     """Turns one parsed request into the messages to send back. No I/O of its own."""
 
-    def __init__(self, transcriber: Transcriber | None):
+    def __init__(self, transcriber: Any | None):
         self.transcriber = transcriber
+        self._streams: dict[str, _StreamState] = {}
+        self._cancelled: set[str] = set()
+
+    def mark_cancelled(self, rid: str) -> None:
+        self._cancelled.add(rid)
 
     def handle(self, msg: dict[str, Any]) -> list[dict[str, Any]]:
         kind = msg["type"]
         if kind == "ping":
             return [protocol.pong()]
-        if kind in ("pong", "log", "ready", "result", "error"):
+        if kind in ("pong", "log", "ready", "result", "error", "partial"):
             return []  # nothing to answer
         if kind == "transcribe":
             return [self._transcribe(msg)]
+        if kind == "stream_start":
+            return self._stream_start(msg)
+        if kind == "stream_audio":
+            return self._stream_audio(msg)
+        if kind == "stream_finish":
+            return [self._stream_finish(msg)]
+        if kind == "stream_cancel":
+            rid = msg["id"]
+            self._streams.pop(rid, None)
+            self._cancelled.discard(rid)
+            return []
         return []  # shutdown is handled by the caller
+
+    def _stream_start(self, msg: dict[str, Any]) -> list[dict[str, Any]]:
+        rid = msg["id"]
+        self._cancelled.discard(rid)
+        if self.transcriber is None:
+            return []  # stream_finish will report NOT_READY
+        use_vad = bool(getattr(getattr(self.transcriber, "cfg", None), "vad", True))
+        iv: vad_stream.IncrementalVad | None = None
+        if use_vad:
+            try:
+                iv = vad_stream.IncrementalVad()
+            except Exception:  # noqa: BLE001 - fall back to raw buffer if ONNX VAD unavailable in unit tests
+                iv = None
+        self._streams[rid] = _StreamState(
+            id=rid,
+            bias_terms=list(msg.get("bias_terms") or []),
+            prompt=str(msg.get("prompt") or ""),
+            vad=iv,
+        )
+        return []
+
+    def _stream_audio(self, msg: dict[str, Any]) -> list[dict[str, Any]]:
+        rid = msg["id"]
+        if rid in self._cancelled:
+            self._streams.pop(rid, None)
+            return []
+        st = self._streams.get(rid)
+        if st is None or self.transcriber is None:
+            return []
+        try:
+            samples = _decode_pcm16_b64(msg.get("pcm_b64") or "")
+        except Exception:  # noqa: BLE001
+            return []
+        if samples.size == 0:
+            return []
+        if st.vad is None:
+            st.raw_chunks.append(samples)
+            return []
+        st.vad.feed(samples)
+        min_speech_ms = int(getattr(self.transcriber, "stream_min_speech_ms", 5000))
+        pause_ms = int(getattr(self.transcriber, "stream_pause_ms", 700))
+        ready = st.vad.pop_ready_phrase(min_speech_ms=min_speech_ms, pause_ms=pause_ms, speech_pad_ms=300)
+        if ready is None or rid in self._cancelled:
+            return []
+        phrase_audio, phrase_speech_ms = ready
+        if phrase_audio.shape[0] < MIN_SAMPLES:
+            return []
+        try:
+            r = _transcribe_pre_vad(self.transcriber, phrase_audio, st.bias_terms, st.prompt)
+        except Exception:  # noqa: BLE001 - never break an active stream on a speculative phrase error
+            return []
+        txt = (r.get("text") or "").strip()
+        st.speech_ms += phrase_speech_ms
+        if txt:
+            st.parts.append(txt)
+            st.segments.extend(r.get("segments") or [])
+            idx = st.chunk_index
+            st.chunk_index += 1
+            return [protocol.partial(rid, chunk_index=idx, text=txt, finalized=True)]
+        return []
+
+    def _stream_finish(self, msg: dict[str, Any]) -> dict[str, Any]:
+        rid = msg["id"]
+        st = self._streams.pop(rid, None)
+        self._cancelled.discard(rid)
+        if self.transcriber is None:
+            return protocol.error(rid, "NOT_READY", "model is still loading")
+        if st is None:
+            return protocol.error(rid, "BAD_AUDIO", "stream session not found")
+        t0 = time.perf_counter()
+        try:
+            if st.vad is not None:
+                tail_audio, tail_speech_ms = st.vad.finalize_remaining()
+                if tail_audio.shape[0] >= MIN_SAMPLES:
+                    r = _transcribe_pre_vad(self.transcriber, tail_audio, st.bias_terms, st.prompt)
+                    st.speech_ms += tail_speech_ms
+                    txt = (r.get("text") or "").strip()
+                    if txt:
+                        st.parts.append(txt)
+                        st.segments.extend(r.get("segments") or [])
+            else:
+                full = np.concatenate(st.raw_chunks) if st.raw_chunks else np.zeros((0,), dtype=np.float32)
+                if full.shape[0] >= MIN_SAMPLES:
+                    r = self.transcriber.transcribe_array(full, st.bias_terms, st.prompt)
+                    st.speech_ms += int(r.get("speech_ms") or 0)
+                    txt = (r.get("text") or "").strip()
+                    if txt:
+                        st.parts.append(txt)
+                        st.segments.extend(r.get("segments") or [])
+        except Exception as e:  # noqa: BLE001
+            if is_oom(e):
+                return protocol.error(rid, "OOM", "out of GPU memory")
+            return protocol.error(rid, "INTERNAL", f"transcription failed ({type(e).__name__})")
+        infer_ms = int((time.perf_counter() - t0) * 1000)
+        text = " ".join(p for p in st.parts if p).strip()
+        return protocol.result(rid, text=text, speech_ms=st.speech_ms, infer_ms=infer_ms, segments=st.segments)
 
     def _transcribe(self, msg: dict[str, Any]) -> dict[str, Any]:
         rid = msg["id"]

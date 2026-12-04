@@ -15,7 +15,21 @@ VERSION = 1
 ENGINE = "faster-whisper"
 ERROR_CODES = ("OOM", "BAD_AUDIO", "NOT_READY", "INTERNAL")
 LOG_LEVELS = ("info", "warn", "error")
-TYPES = ("ready", "transcribe", "result", "error", "ping", "pong", "shutdown", "log")
+TYPES = (
+    "ready",
+    "transcribe",
+    "stream_start",
+    "stream_audio",
+    "stream_finish",
+    "stream_cancel",
+    "partial",
+    "result",
+    "error",
+    "ping",
+    "pong",
+    "shutdown",
+    "log",
+)
 
 
 class ProtocolError(ValueError):
@@ -57,13 +71,34 @@ def parse(line: str | bytes) -> dict[str, Any]:
         if not isinstance(prompt, str):
             raise ProtocolError("prompt must be a string")
         msg["prompt"] = prompt
+    elif kind == "stream_start":
+        if not isinstance(msg.get("id"), str) or not msg["id"]:
+            raise ProtocolError("stream_start needs an id")
+        terms = msg.get("bias_terms") or []
+        if not isinstance(terms, list) or not all(isinstance(t, str) for t in terms):
+            raise ProtocolError("bias_terms must be a list of strings")
+        msg["bias_terms"] = terms
+        prompt = msg.get("prompt") or ""
+        if not isinstance(prompt, str):
+            raise ProtocolError("prompt must be a string")
+        msg["prompt"] = prompt
+    elif kind == "stream_audio":
+        if not isinstance(msg.get("id"), str) or not msg["id"]:
+            raise ProtocolError("stream_audio needs an id")
+        if not isinstance(msg.get("pcm_b64"), str):
+            raise ProtocolError("stream_audio needs pcm_b64")
+    elif kind in ("stream_finish", "stream_cancel"):
+        if not isinstance(msg.get("id"), str) or not msg["id"]:
+            raise ProtocolError(f"{kind} needs an id")
     return msg
 
 
 # ------------------------------------------------------------------------------------ constructors
 
 
-def ready(*, model: str, device: str, compute: str, vram_mb: int, engine: str = ENGINE) -> dict[str, Any]:
+def ready(
+    *, model: str, device: str, compute: str, vram_mb: int, engine: str = ENGINE, streaming: bool = True
+) -> dict[str, Any]:
     return {
         "v": VERSION,
         "type": "ready",
@@ -73,7 +108,18 @@ def ready(*, model: str, device: str, compute: str, vram_mb: int, engine: str = 
         "compute": compute,
         "vram_mb": int(vram_mb),
         # hotwords False: bias terms travel only as a Glossary prompt (benchmark, spec §5).
-        "caps": {"hotwords": False, "prompt": True, "vad": True},
+        "caps": {"hotwords": False, "prompt": True, "vad": True, "streaming": bool(streaming)},
+    }
+
+
+def partial(id: str, *, chunk_index: int, text: str, finalized: bool = True) -> dict[str, Any]:
+    return {
+        "v": VERSION,
+        "type": "partial",
+        "id": id,
+        "chunk_index": int(chunk_index),
+        "text": text,
+        "finalized": bool(finalized),
     }
 
 

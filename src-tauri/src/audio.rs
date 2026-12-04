@@ -38,8 +38,13 @@ pub const TEST_AUDIO_ENV: &str = "WREN_TEST_AUDIO";
 
 /// Frames the resampler takes per step.
 const RESAMPLER_CHUNK_FRAMES: usize = 1024;
+/// Streaming PCM tap batch size: 160 ms at 16 kHz (5 Silero VAD 512-sample frames).
+const STREAM_TAP_SAMPLES: usize = 2560;
 /// `last_sound_ms` before any sound arrived.
 const NEVER: u64 = u64::MAX;
+
+/// Optional real-time 16 kHz mono PCM16 tap invoked from the audio writer thread while recording.
+pub type PcmTap = Arc<dyn Fn(&[i16]) + Send + Sync>;
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct Recording {
@@ -180,6 +185,11 @@ impl AudioRecorder {
     /// The device is opened *before* the recorder's lock is taken (a cold WASAPI open can take over a
     /// second), so `silence_ms`/`elapsed_ms`/`stop` callers are never blocked behind it.
     pub fn start(&self, wav_path: PathBuf) -> Result<()> {
+        self.start_with_tap(wav_path, None)
+    }
+
+    /// Start capturing into `wav_path` while also streaming 16 kHz PCM16 batches to `tap` in real time.
+    pub fn start_with_tap(&self, wav_path: PathBuf, tap: Option<PcmTap>) -> Result<()> {
         if self.active.lock().is_some() {
             bail!("already recording");
         }
@@ -236,7 +246,7 @@ impl AudioRecorder {
             let level_tx = self.level_tx.clone();
             match std::thread::Builder::new()
                 .name("wren-audio-writer".into())
-                .spawn(move || run_writer(rx, rate, wav, &clock, &level_tx))
+                .spawn(move || run_writer(rx, rate, wav, &clock, &level_tx, tap))
             {
                 Ok(h) => h,
                 Err(err) => {
@@ -499,9 +509,10 @@ fn run_writer(
     wav: hound::WavWriter<BufWriter<File>>,
     clock: &Clock,
     level_tx: &Sender<f32>,
+    tap: Option<PcmTap>,
 ) -> Result<u64> {
     let mut resampler = Resampler16k::new(rate)?;
-    let mut sink = Sink::new(wav, clock, level_tx);
+    let mut sink = Sink::new(wav, clock, level_tx, tap);
     let mut out = Vec::new();
     for chunk in rx.iter() {
         match chunk {
@@ -518,7 +529,7 @@ fn run_writer(
     sink.finish()
 }
 
-/// 16 kHz samples → WAV + level windows.
+/// 16 kHz samples → WAV + level windows + optional real-time PCM16 tap.
 struct Sink<'a> {
     wav: hound::WavWriter<BufWriter<File>>,
     error: Option<hound::Error>,
@@ -529,10 +540,13 @@ struct Sink<'a> {
     silence: f32,
     clock: &'a Clock,
     level_tx: &'a Sender<f32>,
+    tap: Option<PcmTap>,
+    tap_buf: Vec<i16>,
 }
 
 impl<'a> Sink<'a> {
-    fn new(wav: hound::WavWriter<BufWriter<File>>, clock: &'a Clock, level_tx: &'a Sender<f32>) -> Self {
+    fn new(wav: hound::WavWriter<BufWriter<File>>, clock: &'a Clock, level_tx: &'a Sender<f32>, tap: Option<PcmTap>) -> Self {
+        let cap = if tap.is_some() { STREAM_TAP_SAMPLES } else { 0 };
         Self {
             wav,
             error: None,
@@ -543,16 +557,26 @@ impl<'a> Sink<'a> {
             silence: silence_rms(),
             clock,
             level_tx,
+            tap,
+            tap_buf: Vec::with_capacity(cap),
         }
     }
 
     fn push(&mut self, samples: &[f32]) {
         for &s in samples {
             let s = if s.is_finite() { s.clamp(-1.0, 1.0) } else { 0.0 };
+            let i16_sample = (s * i16::MAX as f32).round() as i16;
             if self.error.is_none() {
-                match self.wav.write_sample((s * i16::MAX as f32).round() as i16) {
+                match self.wav.write_sample(i16_sample) {
                     Ok(()) => self.written += 1,
                     Err(e) => self.error = Some(e),
+                }
+            }
+            if let Some(ref tap) = self.tap {
+                self.tap_buf.push(i16_sample);
+                if self.tap_buf.len() >= STREAM_TAP_SAMPLES {
+                    tap(&self.tap_buf);
+                    self.tap_buf.clear();
                 }
             }
             self.sum_sq += (s as f64) * (s as f64);
@@ -570,7 +594,13 @@ impl<'a> Sink<'a> {
         }
     }
 
-    fn finish(self) -> Result<u64> {
+    fn finish(mut self) -> Result<u64> {
+        if let Some(ref tap) = self.tap
+            && !self.tap_buf.is_empty()
+        {
+            tap(&self.tap_buf);
+            self.tap_buf.clear();
+        }
         if let Some(e) = self.error {
             return Err(anyhow!("writing the recording failed: {e}"));
         }

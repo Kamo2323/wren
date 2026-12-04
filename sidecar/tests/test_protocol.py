@@ -33,7 +33,7 @@ def test_ready_roundtrip():
         "device": "cuda",
         "compute": "int8_float16",
         "vram_mb": 1400,
-        "caps": {"hotwords": False, "prompt": True, "vad": True},
+        "caps": {"hotwords": False, "prompt": True, "vad": True, "streaming": True},
     }
     assert roundtrip(msg) == msg
 
