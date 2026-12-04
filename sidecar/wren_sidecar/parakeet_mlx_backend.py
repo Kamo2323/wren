@@ -336,9 +336,12 @@ class ParakeetMlxTranscriber:
         self.engine_name = "parakeet-mlx"
         self.vram_mb = 0
         # Parakeet encodes arbitrary lengths in ~75 ms; natural-pause pre-transcription cuts
-        # Medium & Long post-release latency by >90% while preserving 100% glossary recall.
+        # Medium & Long post-release latency by >90% while non-destructive speculative tail
+        # snapshots hide STT & AI start latency during the final 256 ms before key-up.
         self.stream_min_speech_ms = 2500
         self.stream_pause_ms = 650
+        self.stream_speculative_pause_ms = 256
+        self.stream_speculative_min_speech_ms = 500
 
         self._read_wav = read_wav_fn
         self._mx = mx

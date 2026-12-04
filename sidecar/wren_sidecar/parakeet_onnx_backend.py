@@ -1039,6 +1039,8 @@ class ParakeetOnnxTranscriber:
 
     stream_min_speech_ms: int = 2500
     stream_pause_ms: int = 650
+    stream_speculative_pause_ms: int = 256
+    stream_speculative_min_speech_ms: int = 500
 
     def __init__(
         self,

@@ -580,15 +580,18 @@ struct InflightAiChunk {
     task: std::thread::JoinHandle<Option<String>>,
 }
 
-/// Background dispatcher launching concurrent AI clean-up for finalized streaming phrases before hotkey release.
-/// Short consecutive phrases accumulate until reaching `min_words` so none are discarded unnecessarily,
-/// and the dispatcher itself never blocks on HTTP calls — letting `finish_job` start cleaning `tail_raw`
-/// in parallel with any still-in-flight pre-cleaned chunks.
+/// Background dispatcher launching concurrent AI clean-up for finalized streaming phrases AND
+/// non-destructive speculative tail snapshots before hotkey release. Short consecutive finalized
+/// phrases accumulate until reaching `min_words` so none are discarded unnecessarily, and the
+/// dispatcher never blocks on HTTP calls — letting `finish_job` either reuse an exact-matching
+/// speculative tail clean-up immediately or clean `tail_raw` in parallel with any still-in-flight
+/// finalized chunks.
 struct StreamAiHandle {
     category: AppCategory,
     coding_style: CodingStyle,
     cancelled: Arc<AtomicBool>,
     inflight: Arc<parking_lot::Mutex<Vec<InflightAiChunk>>>,
+    spec: Arc<parking_lot::Mutex<Option<InflightAiChunk>>>,
     dispatcher: Option<std::thread::JoinHandle<()>>,
 }
 
@@ -602,8 +605,10 @@ impl StreamAiHandle {
     ) -> Option<Self> {
         let cancelled = Arc::new(AtomicBool::new(false));
         let inflight = Arc::new(parking_lot::Mutex::new(Vec::new()));
+        let spec: Arc<parking_lot::Mutex<Option<InflightAiChunk>>> = Arc::new(parking_lot::Mutex::new(None));
         let c_flag = cancelled.clone();
         let c_inflight = inflight.clone();
+        let c_spec = spec.clone();
         let dispatcher = std::thread::Builder::new()
             .name("wren-stream-ai".into())
             .spawn(move || {
@@ -620,9 +625,55 @@ impl StreamAiHandle {
                         break;
                     }
                     let raw = chunk.text.trim();
-                    if !chunk.finalized || raw.is_empty() {
+                    if raw.is_empty() {
                         continue;
                     }
+                    if !chunk.finalized {
+                        // Non-destructive speculative tail: launch pre-cleaning so hotkey release
+                        // can reuse it verbatim if no further speech arrives.
+                        let spec_raw = if pending_raw.is_empty() {
+                            raw.to_string()
+                        } else {
+                            format!("{pending_raw} {raw}")
+                        };
+                        if c_spec.lock().as_ref().is_some_and(|s| s.raw == spec_raw) {
+                            continue;
+                        }
+                        let local = pipeline::run(
+                            &PipelineInput {
+                                raw: &spec_raw,
+                                speech_ms: 2_000,
+                                clip_ms: 2_000,
+                                prompt: &prompt,
+                                replacements: &replacements,
+                                target: category,
+                                coding_style,
+                            },
+                            None,
+                        );
+                        if local.tidied.is_empty() {
+                            continue;
+                        }
+                        let tidied = local.tidied;
+                        let env_c = env.clone();
+                        let cancel_c = c_flag.clone();
+                        if let Ok(task) = std::thread::Builder::new()
+                            .name("wren-stream-ai-spec".into())
+                            .spawn(move || {
+                                if cancel_c.load(Ordering::Acquire) {
+                                    return None;
+                                }
+                                env_c
+                                    .ai_cleanup(&tidied, category)
+                                    .filter(|reply| pipeline::ai_reply_acceptable(check, &tidied, reply))
+                            })
+                        {
+                            *c_spec.lock() = Some(InflightAiChunk { raw: spec_raw, task });
+                        }
+                        continue;
+                    }
+                    // A permanent finalized chunk supersedes any prior speculative tail snapshot.
+                    *c_spec.lock() = None;
                     if !pending_raw.is_empty() {
                         pending_raw.push(' ');
                     }
@@ -663,7 +714,7 @@ impl StreamAiHandle {
                 }
             })
             .ok()?;
-        Some(Self { category, coding_style, cancelled, inflight, dispatcher: Some(dispatcher) })
+        Some(Self { category, coding_style, cancelled, inflight, spec, dispatcher: Some(dispatcher) })
     }
 
     fn cancel(&mut self) {
@@ -671,12 +722,12 @@ impl StreamAiHandle {
     }
 
     /// Joins only the lightweight dispatcher (completes in microseconds once `stream_finish` closes the
-    /// partial channel) and returns all launched chunks WITHOUT waiting on their in-flight HTTP calls.
-    fn take_inflight(mut self) -> Vec<InflightAiChunk> {
+    /// partial channel) and returns all finalized + latest speculative tasks WITHOUT waiting on HTTP.
+    fn take_inflight(mut self) -> (Vec<InflightAiChunk>, Option<InflightAiChunk>) {
         if let Some(h) = self.dispatcher.take() {
             let _ = h.join();
         }
-        std::mem::take(&mut *self.inflight.lock())
+        (std::mem::take(&mut *self.inflight.lock()), self.spec.lock().take())
     }
 }
 
@@ -1312,9 +1363,9 @@ fn finish_job(env: &dyn Env, shared: &Shared, post: &Sender<Msg>, mut job: Job) 
     let category = crate::ai_cleanup::category(&job.target.process_name, &job.target.window_title);
     let ai_step = |tidied: &str| env.ai_cleanup(tidied, category);
 
-    // If Wave 5B/5C launched pre-cleaned finalized streaming chunks while speaking and the target
-    // app/style stayed the same, clean ONLY the short trailing phrase concurrently with any still
-    // in-flight pre-cleaned chunks, then assemble and verify with the full pipeline guard.
+    // If Wave 5B/5C/6 launched pre-cleaned finalized streaming chunks and/or an exact-matching
+    // non-destructive speculative tail while speaking and the target app/style stayed the same,
+    // reuse them (cleaning any non-speculative tail concurrently) and verify with `ai_reply_acceptable`.
     let stream_ai = job.stream_ai.take();
     let mut assembled_ai: Option<pipeline::PipelineOutput> = None;
     if settings.ai_cleanup.enabled
@@ -1322,11 +1373,19 @@ fn finish_job(env: &dyn Env, shared: &Shared, post: &Sender<Msg>, mut job: Job) 
         && let Some(mut handle) = stream_ai
     {
         if handle.category == category && handle.coding_style == settings.ai_cleanup.coding_style {
-            let inflight = handle.take_inflight();
-            if !inflight.is_empty() {
-                let prefix_raw = inflight.iter().map(|c| c.raw.as_str()).collect::<Vec<_>>().join(" ");
-                if let Some(rest) = result.text.trim().strip_prefix(&prefix_raw) {
-                    let tail_raw = rest.trim();
+            let (inflight, latest_spec) = handle.take_inflight();
+            let prefix_raw = inflight.iter().map(|c| c.raw.as_str()).collect::<Vec<_>>().join(" ");
+            let rest_opt = if inflight.is_empty() {
+                Some(result.text.trim())
+            } else {
+                result.text.trim().strip_prefix(&prefix_raw)
+            };
+            if let Some(rest) = rest_opt {
+                let tail_raw = rest.trim();
+                // Exact match on the non-destructive speculative tail lets us reuse an already-in-flight
+                // Claude call even on Short dictations with zero finalized chunks!
+                let matched_spec = latest_spec.filter(|s| !tail_raw.is_empty() && s.raw == tail_raw);
+                if !inflight.is_empty() || matched_spec.is_some() {
                     let full_local = pipeline::run(
                         &PipelineInput {
                             raw: &result.text,
@@ -1340,7 +1399,8 @@ fn finish_job(env: &dyn Env, shared: &Shared, post: &Sender<Msg>, mut job: Job) 
                         None,
                     );
                     if !full_local.final_text.is_empty() {
-                        // Run tail clean-up IN PARALLEL with awaiting any still-in-flight chunk tasks.
+                        // Await finalized chunks IN PARALLEL with either the exact-matching speculative
+                        // tail task or a fresh tail clean-up call.
                         let (pre_results, tail_cleaned) = std::thread::scope(|s| {
                             let h_pre = s.spawn(move || {
                                 inflight
@@ -1350,6 +1410,8 @@ fn finish_job(env: &dyn Env, shared: &Shared, post: &Sender<Msg>, mut job: Job) 
                             });
                             let tail_out = if tail_raw.is_empty() {
                                 Some(None)
+                            } else if let Some(spec_chunk) = matched_spec {
+                                spec_chunk.task.join().ok().flatten().map(Some)
                             } else {
                                 let out = pipeline::run(
                                     &PipelineInput {
@@ -1373,20 +1435,21 @@ fn finish_job(env: &dyn Env, shared: &Shared, post: &Sender<Msg>, mut job: Job) 
                             (pre, tail_out)
                         });
                         if let Some(tail_piece) = tail_cleaned
-                            && !pre_results.is_empty()
                             && pre_results.iter().all(Option::is_some)
                         {
                             let mut pieces: Vec<String> = pre_results.into_iter().flatten().collect();
                             if let Some(t_str) = tail_piece {
                                 pieces.push(t_str);
                             }
-                            let joined = pieces.join(" ");
-                            let check = pipeline::AiCheck::for_target(category, settings.ai_cleanup.coding_style);
-                            if pipeline::ai_reply_acceptable(check, &full_local.tidied, &joined) {
-                                assembled_ai = Some(pipeline::PipelineOutput {
-                                    final_text: joined,
-                                    ..full_local
-                                });
+                            if !pieces.is_empty() {
+                                let joined = pieces.join(" ");
+                                let check = pipeline::AiCheck::for_target(category, settings.ai_cleanup.coding_style);
+                                if pipeline::ai_reply_acceptable(check, &full_local.tidied, &joined) {
+                                    assembled_ai = Some(pipeline::PipelineOutput {
+                                        final_text: joined,
+                                        ..full_local
+                                    });
+                                }
                             }
                         }
                     }

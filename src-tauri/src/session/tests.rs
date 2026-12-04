@@ -236,6 +236,7 @@ struct FakeEnv {
     streaming_enabled: std::sync::atomic::AtomicBool,
     stream_replies: Mutex<VecDeque<Result<String, EngineError>>>,
     stream_partials: Mutex<Vec<String>>,
+    stream_spec_partials: Mutex<Vec<String>>,
     stream_starts: AtomicUsize,
     stream_cancels: AtomicUsize,
     ai_inputs: Mutex<Vec<String>>,
@@ -264,6 +265,7 @@ impl FakeEnv {
             streaming_enabled: std::sync::atomic::AtomicBool::new(false),
             stream_replies: Mutex::new(VecDeque::new()),
             stream_partials: Mutex::new(Vec::new()),
+            stream_spec_partials: Mutex::new(Vec::new()),
             stream_starts: AtomicUsize::new(0),
             stream_cancels: AtomicUsize::new(0),
             ai_inputs: Mutex::new(Vec::new()),
@@ -331,8 +333,14 @@ impl Env for FakeEnv {
         self.stream_starts.fetch_add(1, Ordering::SeqCst);
         if let Some(tx) = partials {
             let scripted = std::mem::take(&mut *self.stream_partials.lock());
-            for (idx, text) in scripted.into_iter().enumerate() {
-                let _ = tx.send(PartialChunk { chunk_index: idx as u32, text, finalized: true });
+            let mut next_idx = 0u32;
+            for text in scripted {
+                let _ = tx.send(PartialChunk { chunk_index: next_idx, text, finalized: true });
+                next_idx += 1;
+            }
+            let spec = std::mem::take(&mut *self.stream_spec_partials.lock());
+            for text in spec {
+                let _ = tx.send(PartialChunk { chunk_index: next_idx, text, finalized: false });
             }
         }
         Ok(())
@@ -1170,4 +1178,31 @@ fn streaming_overlapped_ai_accumulates_short_chunks_before_cleaning() {
         r.env.pastes()[0],
         "Hello, Sam thanks for sending the contract Hello, again please review Friday."
     );
+}
+
+#[test]
+fn streaming_speculative_tail_reuses_pre_release_ai_on_exact_match_and_falls_back_on_mismatch() {
+    let r = rig();
+    r.env.streaming_enabled.store(true, Ordering::SeqCst);
+    r.env.settings.lock().ai_cleanup.enabled = true;
+    // Exact match on a short dictation (zero finalized chunks): reuses the single pre-release AI call!
+    let short = "Hello please send the invoice tomorrow.";
+    r.env.stream_spec_partials.lock().push(short.into());
+    r.env.stream_replies.lock().push_back(Ok(short.into()));
+    r.hk.send(HotkeyEvent::HoldStart).unwrap();
+    wait_until("speculative pre-release ai", 2_000, || r.env.ai_calls.load(Ordering::SeqCst) == 1);
+    r.hk.send(HotkeyEvent::HoldEnd { held_ms: 1_500 }).unwrap();
+    wait_until("speculative paste", 2_000, || r.env.pastes().len() == 1);
+    assert_eq!(r.env.ai_calls.load(Ordering::SeqCst), 1, "reused speculative AI with zero post-release call");
+    assert_eq!(r.env.pastes()[0], "Hello, please send the invoice tomorrow.");
+
+    // Mismatch (user spoke more words after the brief pause): discards speculative reply and cleans full text!
+    r.env.stream_spec_partials.lock().push("Hello please send".into());
+    r.env.stream_replies.lock().push_back(Ok("Hello please send the updated invoice Friday.".into()));
+    r.hk.send(HotkeyEvent::HoldStart).unwrap();
+    wait_until("second speculative ai", 2_000, || r.env.ai_calls.load(Ordering::SeqCst) == 2);
+    r.hk.send(HotkeyEvent::HoldEnd { held_ms: 2_000 }).unwrap();
+    wait_until("mismatch fallback paste", 2_000, || r.env.pastes().len() == 2);
+    assert_eq!(r.env.ai_calls.load(Ordering::SeqCst), 3, "mismatched speculative discarded; cleaned full final text");
+    assert_eq!(r.env.pastes()[1], "Hello, please send the updated invoice Friday.");
 }

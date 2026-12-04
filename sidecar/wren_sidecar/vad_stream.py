@@ -133,6 +133,8 @@ class IncrementalVad:
         # Streaming phrase cursor (in frames / samples already finalized and emitted).
         self._cursor_frame = 0
         self._cursor_sample = 0
+        # Last absolute speech-end frame speculatively decoded (non-destructive; never moves cursor).
+        self._last_spec_frame = -1
 
     @property
     def total_samples(self) -> int:
@@ -275,8 +277,94 @@ class IncrementalVad:
         next_frame = max(start_f + last_active, n - lead_frames)
         self._cursor_frame = next_frame
         self._cursor_sample = min(self._total_samples, next_frame * WINDOW_SAMPLES)
+        self._last_spec_frame = -1
         speech_ms = int(round(actual_samples * 1000.0 / SAMPLE_RATE))
         return np.concatenate(parts), speech_ms
+
+    def peek_speculative_tail(
+        self,
+        *,
+        min_speech_ms: int = 500,
+        pause_ms: int = 256,
+        speech_pad_ms: int = 300,
+        threshold: float = 0.5,
+        neg_threshold: float = 0.35,
+    ) -> tuple[int, np.ndarray, int] | None:
+        """Non-destructively extract the unfinalized speech tail once `pause_ms` of silence follows it.
+
+        Unlike `pop_ready_phrase`, this NEVER advances `_cursor_frame`: if the speaker resumes after
+        a brief breath, `finalize_remaining()` still decodes the full continuous audio with zero cut.
+        Returns `(last_active_abs_frame, audio, speech_ms)` at most once per unique speech endpoint.
+        """
+        probs = self._probs
+        start_f = self._cursor_frame
+        n = len(probs)
+        if n <= start_f:
+            return None
+        pause_frames = max(1, int(round(pause_ms / 32.0)))
+        sub_probs = probs[start_f:n]
+        if len(sub_probs) < pause_frames:
+            return None
+        for p in sub_probs[-pause_frames:]:
+            if p >= neg_threshold:
+                return None
+
+        last_active = len(sub_probs) - pause_frames
+        while last_active > 0 and sub_probs[last_active - 1] < neg_threshold:
+            last_active -= 1
+        if last_active == 0:
+            return None
+
+        last_active_abs = start_f + last_active
+        if last_active_abs <= getattr(self, "_last_spec_frame", -1):
+            return None
+
+        segs = timestamps_from_probs(
+            sub_probs[:last_active],
+            last_active * WINDOW_SAMPLES,
+            threshold=threshold,
+            neg_threshold=neg_threshold,
+            min_speech_duration_ms=0,
+            min_silence_duration_ms=2000,
+            speech_pad_ms=speech_pad_ms,
+        )
+        if not segs:
+            return None
+        min_speech_samples = int(SAMPLE_RATE * min_speech_ms / 1000)
+        speech_samples = sum(s["end"] - s["start"] for s in segs)
+        if speech_samples < min_speech_samples:
+            return None
+
+        sub_len = (n - start_f) * WINDOW_SAMPLES
+        pad_samples = int(SAMPLE_RATE * speech_pad_ms / 1000)
+        segs[-1]["end"] = min(sub_len, segs[-1]["end"] + pad_samples)
+
+        audio = self._full_audio()
+        base = self._cursor_sample
+        parts = []
+        actual_samples = 0
+        for s in segs:
+            a = min(self._total_samples, base + s["start"])
+            b = min(self._total_samples, base + s["end"])
+            if b > a:
+                parts.append(audio[a:b])
+                actual_samples += b - a
+        if not parts:
+            return None
+
+        self._last_spec_frame = last_active_abs
+        speech_ms = int(round(actual_samples * 1000.0 / SAMPLE_RATE))
+        return last_active_abs, np.concatenate(parts), speech_ms
+
+    def last_active_frame_since_cursor(self, *, neg_threshold: float = 0.35) -> int:
+        """Flush final partial frame and return the exclusive end frame of active speech since cursor."""
+        self.flush()
+        probs = self._probs
+        start_f = self._cursor_frame
+        idx = len(probs)
+        while idx > start_f and probs[idx - 1] < neg_threshold:
+            idx -= 1
+        return idx
 
     def finalize_remaining(
         self,

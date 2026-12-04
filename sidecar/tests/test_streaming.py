@@ -106,3 +106,29 @@ def test_handler_stream_without_vad_and_cancel():
     assert h.handle({"v": 1, "type": "stream_cancel", "id": "s2"}) == []
     err = h.handle({"v": 1, "type": "stream_finish", "id": "s2"})
     assert err[0]["type"] == "error" and err[0]["code"] == "BAD_AUDIO"
+
+
+def test_speculative_tail_reuses_exact_result_and_redecodes_if_speech_resumes():
+    iv = IncrementalVad.__new__(IncrementalVad)
+    iv._chunks = [np.ones((16000 * 3,), dtype=np.float32) * 0.1]
+    iv._total_samples = 16000 * 3
+    # 1.0s speech (~32 frames) + 0.32s silence (10 frames)
+    iv._probs = [0.9] * 32 + [0.05] * 10
+    iv._flushed = True
+    iv._cursor_frame = 0
+    iv._cursor_sample = 0
+    iv._last_spec_frame = -1
+
+    spec = iv.peek_speculative_tail(min_speech_ms=500, pause_ms=256, speech_pad_ms=200)
+    assert spec is not None
+    spec_frame, spec_audio, spec_ms = spec
+    assert spec_frame == 32 and spec_audio.size > 0 and spec_ms >= 500
+    # Cursor did NOT move (non-destructive!) and calling again at same endpoint returns None.
+    assert iv._cursor_frame == 0
+    assert iv.peek_speculative_tail(min_speech_ms=500, pause_ms=256) is None
+    # With no new speech, last_active_frame_since_cursor matches spec_frame -> Handler reuses verbatim!
+    assert iv.last_active_frame_since_cursor() == spec_frame
+
+    # If the user resumes speaking after the brief breath, last_active_frame_since_cursor moves past spec_frame!
+    iv._probs.extend([0.9] * 10)
+    assert iv.last_active_frame_since_cursor() > spec_frame

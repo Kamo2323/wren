@@ -335,6 +335,11 @@ class _StreamState:
     segments: list[dict[str, Any]] = field(default_factory=list)
     speech_ms: int = 0
     chunk_index: int = 0
+    # Non-destructive speculative tail cache (reused verbatim on stream_finish if no new speech arrived).
+    spec_frame: int | None = None
+    spec_text: str = ""
+    spec_speech_ms: int = 0
+    spec_segments: list[dict[str, Any]] = field(default_factory=list)
 
 
 def _decode_pcm16_b64(pcm_b64: str) -> np.ndarray:
@@ -430,23 +435,49 @@ class Handler:
         min_speech_ms = int(getattr(self.transcriber, "stream_min_speech_ms", 5000))
         pause_ms = int(getattr(self.transcriber, "stream_pause_ms", 700))
         ready = st.vad.pop_ready_phrase(min_speech_ms=min_speech_ms, pause_ms=pause_ms, speech_pad_ms=300)
-        if ready is None or rid in self._cancelled:
+        if ready is not None and rid not in self._cancelled:
+            phrase_audio, phrase_speech_ms = ready
+            # A permanent phrase pop supersedes any prior speculative tail snapshot.
+            st.spec_frame = None
+            st.spec_text = ""
+            st.spec_speech_ms = 0
+            st.spec_segments = []
+            if phrase_audio.shape[0] < MIN_SAMPLES:
+                return []
+            try:
+                r = _transcribe_pre_vad(self.transcriber, phrase_audio, st.bias_terms, st.prompt)
+            except Exception:  # noqa: BLE001 - never break an active stream on a speculative phrase error
+                return []
+            txt = (r.get("text") or "").strip()
+            st.speech_ms += phrase_speech_ms
+            if txt:
+                st.parts.append(txt)
+                st.segments.extend(r.get("segments") or [])
+                idx = st.chunk_index
+                st.chunk_index += 1
+                return [protocol.partial(rid, chunk_index=idx, text=txt, finalized=True)]
             return []
-        phrase_audio, phrase_speech_ms = ready
-        if phrase_audio.shape[0] < MIN_SAMPLES:
-            return []
-        try:
-            r = _transcribe_pre_vad(self.transcriber, phrase_audio, st.bias_terms, st.prompt)
-        except Exception:  # noqa: BLE001 - never break an active stream on a speculative phrase error
-            return []
-        txt = (r.get("text") or "").strip()
-        st.speech_ms += phrase_speech_ms
-        if txt:
-            st.parts.append(txt)
-            st.segments.extend(r.get("segments") or [])
-            idx = st.chunk_index
-            st.chunk_index += 1
-            return [protocol.partial(rid, chunk_index=idx, text=txt, finalized=True)]
+
+        spec_pause_ms = int(getattr(self.transcriber, "stream_speculative_pause_ms", 0))
+        if spec_pause_ms > 0 and rid not in self._cancelled:
+            spec_min_ms = int(getattr(self.transcriber, "stream_speculative_min_speech_ms", 500))
+            spec = st.vad.peek_speculative_tail(
+                min_speech_ms=spec_min_ms, pause_ms=spec_pause_ms, speech_pad_ms=300
+            )
+            if spec is not None and rid not in self._cancelled:
+                spec_frame, spec_audio, spec_speech_ms = spec
+                if spec_audio.shape[0] >= MIN_SAMPLES:
+                    try:
+                        r = _transcribe_pre_vad(self.transcriber, spec_audio, st.bias_terms, st.prompt)
+                    except Exception:  # noqa: BLE001
+                        return []
+                    txt = (r.get("text") or "").strip()
+                    st.spec_frame = spec_frame
+                    st.spec_text = txt
+                    st.spec_speech_ms = spec_speech_ms
+                    st.spec_segments = list(r.get("segments") or [])
+                    if txt:
+                        return [protocol.partial(rid, chunk_index=st.chunk_index, text=txt, finalized=False)]
         return []
 
     def _stream_finish(self, msg: dict[str, Any]) -> dict[str, Any]:
@@ -460,14 +491,24 @@ class Handler:
         t0 = time.perf_counter()
         try:
             if st.vad is not None:
-                tail_audio, tail_speech_ms = st.vad.finalize_remaining()
-                if tail_audio.shape[0] >= MIN_SAMPLES:
-                    r = _transcribe_pre_vad(self.transcriber, tail_audio, st.bias_terms, st.prompt)
-                    st.speech_ms += tail_speech_ms
-                    txt = (r.get("text") or "").strip()
-                    if txt:
-                        st.parts.append(txt)
-                        st.segments.extend(r.get("segments") or [])
+                if (
+                    st.spec_frame is not None
+                    and st.vad.last_active_frame_since_cursor() == st.spec_frame
+                ):
+                    # No new speech arrived after the non-destructive speculative snapshot: reuse verbatim (0 ms GPU)!
+                    st.speech_ms += st.spec_speech_ms
+                    if st.spec_text:
+                        st.parts.append(st.spec_text)
+                        st.segments.extend(st.spec_segments)
+                else:
+                    tail_audio, tail_speech_ms = st.vad.finalize_remaining()
+                    if tail_audio.shape[0] >= MIN_SAMPLES:
+                        r = _transcribe_pre_vad(self.transcriber, tail_audio, st.bias_terms, st.prompt)
+                        st.speech_ms += tail_speech_ms
+                        txt = (r.get("text") or "").strip()
+                        if txt:
+                            st.parts.append(txt)
+                            st.segments.extend(r.get("segments") or [])
             else:
                 full = np.concatenate(st.raw_chunks) if st.raw_chunks else np.zeros((0,), dtype=np.float32)
                 if full.shape[0] >= MIN_SAMPLES:
