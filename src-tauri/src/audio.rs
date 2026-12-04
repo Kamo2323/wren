@@ -116,7 +116,7 @@ struct Feeder {
 }
 
 struct Active {
-    stream: Option<cpal::Stream>,
+    stream: Option<MicStream>,
     feeder: Option<Feeder>,
     tx: Sender<Chunk>,
     writer: JoinHandle<Result<u64>>,
@@ -181,7 +181,7 @@ impl AudioRecorder {
                 open_stream(name.as_deref(), tx.clone()).map(|(rate, stream)| (rate, Some(stream), None))?
             }
         };
-        let stop_source = |stream: Option<cpal::Stream>, feeder: Option<Feeder>| {
+        let stop_source = |stream: Option<MicStream>, feeder: Option<Feeder>| {
             drop(stream);
             if let Some(f) = feeder {
                 f.stop.store(true, Ordering::Relaxed);
@@ -319,18 +319,125 @@ fn warm_up_input(name: Option<&str>) {
     }
 }
 
-fn open_stream(name: Option<&str>, tx: Sender<Chunk>) -> Result<(u32, cpal::Stream)> {
+fn open_stream(name: Option<&str>, tx: Sender<Chunk>) -> Result<(u32, MicStream)> {
     open_mono_input(name, Arc::new(move |mono| {
         let _ = tx.send(Chunk::Samples(mono));
     }))
 }
 
+/// A gap between two microphone blocks shorter than this is clock jitter, not lost audio.
+pub const MIC_GAP_TOLERANCE: Duration = Duration::from_millis(1);
+
+/// What one microphone stream delivered and lost, counted from the capture time cpal gives each block.
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+pub struct MicHealth {
+    /// Blocks the callback received.
+    pub blocks: u64,
+    /// Frames (one sample per channel) the callback received.
+    pub frames: u64,
+    /// "A buffer underrun or overrun occurred" reports from cpal (WASAPI's data discontinuity flag,
+    /// Core Audio's processor overload).
+    pub xruns: u64,
+    /// Blocks that started later than the previous block ended, by more than `MIC_GAP_TOLERANCE`.
+    pub gaps: u64,
+    /// Gaps on a block that came right after an xrun report.
+    pub gaps_after_xrun: u64,
+    /// Frames missing in those gaps: the audio the device never handed over.
+    pub lost_frames: u64,
+    /// The largest single gap, in microseconds.
+    pub max_gap_us: u64,
+}
+
+impl MicHealth {
+    pub fn lost_ms(&self, rate: u32) -> u64 {
+        if rate == 0 { 0 } else { self.lost_frames * 1000 / rate as u64 }
+    }
+}
+
+/// Finds lost audio: each block should start where the previous one ended. A later start is a gap.
+#[derive(Debug)]
+pub struct GapTracker {
+    rate: u64,
+    next_start_ns: Option<u128>,
+    pub health: MicHealth,
+}
+
+impl GapTracker {
+    pub fn new(rate: u32) -> Self {
+        Self { rate: rate.max(1) as u64, next_start_ns: None, health: MicHealth::default() }
+    }
+
+    /// One block of `frames` captured at `capture_ns`. `after_xrun` is true when cpal reported an
+    /// xrun since the previous block. Returns the gap in nanoseconds when this block counts as one.
+    pub fn block(&mut self, capture_ns: u128, frames: u64, after_xrun: bool) -> Option<u128> {
+        let mut gap = None;
+        if let Some(next) = self.next_start_ns {
+            let late = capture_ns.saturating_sub(next);
+            if late > MIC_GAP_TOLERANCE.as_nanos() {
+                self.health.gaps += 1;
+                if after_xrun {
+                    self.health.gaps_after_xrun += 1;
+                }
+                self.health.lost_frames += (late * self.rate as u128 / 1_000_000_000) as u64;
+                self.health.max_gap_us = self.health.max_gap_us.max((late / 1_000) as u64);
+                gap = Some(late);
+            }
+        }
+        self.health.blocks += 1;
+        self.health.frames += frames;
+        self.next_start_ns = Some(capture_ns + frames as u128 * 1_000_000_000 / self.rate as u128);
+        gap
+    }
+}
+
+struct MicShared {
+    xruns: AtomicU64,
+    xrun_since_block: AtomicBool,
+    tracker: Mutex<GapTracker>,
+}
+
+/// A running microphone stream (drop it to stop). On drop it logs one line with what it delivered
+/// and lost, instead of one warning per xrun.
+pub struct MicStream {
+    stream: Option<cpal::Stream>,
+    shared: Arc<MicShared>,
+    rate: u32,
+    started: Instant,
+}
+
+impl MicStream {
+    /// What the stream has delivered and lost so far.
+    pub fn health(&self) -> MicHealth {
+        let mut h = self.shared.tracker.lock().health;
+        h.xruns = self.shared.xruns.load(Ordering::Relaxed);
+        h
+    }
+}
+
+impl Drop for MicStream {
+    fn drop(&mut self) {
+        drop(self.stream.take()); // no more callbacks
+        let h = self.health();
+        let secs = self.started.elapsed().as_secs_f64();
+        let lost_ms = h.lost_ms(self.rate);
+        let delivered_ms = h.frames * 1000 / self.rate.max(1) as u64;
+        if h.gaps > 0 {
+            tracing::warn!(
+                secs, delivered_ms, xruns = h.xruns, gaps = h.gaps, gaps_after_xrun = h.gaps_after_xrun,
+                lost_ms, max_gap_us = h.max_gap_us, "microphone stream stopped, audio was lost"
+            );
+        } else {
+            tracing::info!(secs, delivered_ms, xruns = h.xruns, gaps = 0, lost_ms = 0, "microphone stream stopped");
+        }
+    }
+}
+
 /// Mono blocks at the device rate, from the chosen microphone (or the default). Shared by dictation
 /// and meetings; returns the device rate and the running stream (drop it to stop).
-pub(crate) fn open_mono_input(
+pub fn open_mono_input(
     name: Option<&str>,
     on_mono: Arc<dyn Fn(Vec<f32>) + Send + Sync>,
-) -> Result<(u32, cpal::Stream)> {
+) -> Result<(u32, MicStream)> {
     let host = cpal::default_host();
     let device = match name {
         Some(n) => match find_input_device(n) {
@@ -347,15 +454,41 @@ pub(crate) fn open_mono_input(
     let channels = (supported.channels() as usize).max(1);
     let format = supported.sample_format();
     let config: cpal::StreamConfig = supported.into();
-    let on_error = |err: cpal::Error| tracing::warn!(error = %err, "microphone stream error");
+    let shared = Arc::new(MicShared {
+        xruns: AtomicU64::new(0),
+        xrun_since_block: AtomicBool::new(false),
+        tracker: Mutex::new(GapTracker::new(rate)),
+    });
+    // Xruns are counted, and the count is logged once when the stream stops (`MicStream::drop`).
+    let on_error = {
+        let shared = shared.clone();
+        move |err: cpal::Error| {
+            if err.kind() == cpal::ErrorKind::Xrun {
+                shared.xruns.fetch_add(1, Ordering::Relaxed);
+                shared.xrun_since_block.store(true, Ordering::Relaxed);
+                tracing::debug!("microphone xrun");
+            } else {
+                tracing::warn!(error = %err, "microphone stream error");
+            }
+        }
+    };
 
     macro_rules! build {
         ($t:ty) => {{
             let on_mono = on_mono.clone();
+            let shared = shared.clone();
             device.build_input_stream::<$t, _, _>(
                 config.clone(),
-                move |data: &[$t], _: &cpal::InputCallbackInfo| on_mono(to_mono(data, channels)),
-                on_error,
+                move |data: &[$t], info: &cpal::InputCallbackInfo| {
+                    let frames = (data.len() / channels) as u64;
+                    let after_xrun = shared.xrun_since_block.swap(false, Ordering::Relaxed);
+                    let capture_ns = info.timestamp().capture.as_nanos();
+                    if let Some(gap) = shared.tracker.lock().block(capture_ns, frames, after_xrun) {
+                        tracing::debug!(gap_us = (gap / 1_000) as u64, after_xrun, "microphone gap");
+                    }
+                    on_mono(to_mono(data, channels))
+                },
+                on_error.clone(),
                 None,
             )
         }};
@@ -373,7 +506,7 @@ pub(crate) fn open_mono_input(
     .context("cannot open the microphone")?;
     stream.play().context("cannot start the microphone")?;
     tracing::info!(rate, channels, format = ?format, "microphone stream started");
-    Ok((rate, stream))
+    Ok((rate, MicStream { stream: Some(stream), shared, rate, started: Instant::now() }))
 }
 
 fn to_mono<T>(data: &[T], channels: usize) -> Vec<f32>
@@ -818,5 +951,97 @@ mod tests {
         std::thread::sleep(Duration::from_millis(100));
         assert!(rec.stop().is_ok());
         let _ = std::fs::remove_dir_all(dir);
+    }
+
+    /// 10 ms blocks at 48 kHz, captured back to back, starting at `t0` ns.
+    fn feed(t: &mut GapTracker, t0: u128, blocks: u64) -> u128 {
+        let mut at = t0;
+        for _ in 0..blocks {
+            assert_eq!(t.block(at, 480, false), None);
+            at += 10_000_000;
+        }
+        at
+    }
+
+    #[test]
+    fn gap_tracker_counts_no_loss_for_back_to_back_blocks() {
+        let mut t = GapTracker::new(48_000);
+        feed(&mut t, 5_000_000_000, 500);
+        assert_eq!(t.health, MicHealth { blocks: 500, frames: 240_000, ..MicHealth::default() });
+    }
+
+    #[test]
+    fn gap_tracker_ignores_jitter_inside_the_tolerance() {
+        let mut t = GapTracker::new(48_000);
+        let at = feed(&mut t, 0, 3);
+        assert_eq!(t.block(at + 900_000, 480, true), None, "0.9 ms late is jitter");
+        assert_eq!(t.block(at + 10_000_000, 480, false), None, "early is never a gap");
+        assert_eq!(t.health.gaps, 0);
+        assert_eq!(t.health.lost_frames, 0);
+    }
+
+    #[test]
+    fn gap_tracker_measures_a_missing_block() {
+        let mut t = GapTracker::new(48_000);
+        let at = feed(&mut t, 0, 10);
+        // One 10 ms block (480 frames) never arrived.
+        assert_eq!(t.block(at + 10_000_000, 480, true), Some(10_000_000));
+        feed(&mut t, at + 20_000_000, 10);
+        let h = t.health;
+        assert_eq!((h.gaps, h.gaps_after_xrun, h.lost_frames, h.max_gap_us), (1, 1, 480, 10_000));
+        assert_eq!(h.lost_ms(48_000), 10);
+        assert_eq!(h.blocks, 21);
+    }
+
+    #[test]
+    fn gap_tracker_follows_uneven_block_sizes() {
+        // Core Audio and WASAPI can hand over blocks of different sizes; each sets the next start.
+        let mut t = GapTracker::new(44_100);
+        assert_eq!(t.block(0, 441, false), None);
+        assert_eq!(t.block(10_000_000, 882, false), None);
+        assert_eq!(t.block(30_000_000, 100, false), None);
+        assert_eq!(t.block(32_267_573 + 5_000_000, 441, false), Some(5_000_000));
+        assert_eq!(t.health.lost_frames, 220);
+    }
+
+    /// Without cpal's `realtime` feature its WASAPI thread runs at normal priority. With every core busy,
+    /// Windows then leaves it unscheduled for 20 to 40 ms, the shared buffer overflows and whole 10 ms
+    /// blocks are lost (measured 2026-12-04: 91 and 110 ms lost in 2 minutes; 0 with the feature on).
+    #[test]
+    fn cpal_capture_thread_runs_at_realtime_priority() {
+        let manifest = include_str!("../Cargo.toml");
+        let cpal = manifest.lines().find(|l| l.starts_with("cpal ")).expect("cpal dependency line");
+        assert!(cpal.contains("\"realtime\""), "cpal needs features = [\"realtime\"]: {cpal}");
+    }
+
+    /// Needs a live microphone and a minute. Fails without the `realtime` feature on Windows:
+    ///   cargo test --release --lib mic_loses_nothing_under_cpu_load -- --ignored --nocapture
+    #[test]
+    #[ignore]
+    fn mic_loses_nothing_under_cpu_load() {
+        let stop = Arc::new(AtomicBool::new(false));
+        let cores = std::thread::available_parallelism().map(|n| n.get()).unwrap_or(4);
+        let spinners: Vec<_> = (0..cores * 2)
+            .map(|_| {
+                let stop = stop.clone();
+                std::thread::spawn(move || {
+                    let mut x: u64 = 1;
+                    while !stop.load(Ordering::Relaxed) {
+                        x = std::hint::black_box(x.wrapping_mul(6364136223846793005).wrapping_add(1));
+                    }
+                })
+            })
+            .collect();
+        let (rate, mic) = open_mono_input(None, Arc::new(|_| {})).expect("a microphone");
+        std::thread::sleep(Duration::from_secs(60));
+        let h = mic.health();
+        drop(mic);
+        stop.store(true, Ordering::Relaxed);
+        for s in spinners {
+            s.join().unwrap();
+        }
+        println!("{h:?}");
+        assert!(h.blocks > 0, "the microphone delivered nothing");
+        assert_eq!((h.gaps, h.lost_ms(rate)), (0, 0), "{h:?}");
     }
 }
