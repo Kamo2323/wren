@@ -163,19 +163,35 @@ def models_dir() -> Path:
 
 @pytest.fixture(scope="module")
 def handler():
-    from wren_sidecar import mlx_backend
+    from wren_sidecar import mlx_backend, parakeet_onnx_backend
     from wren_sidecar.engine import EngineConfig, load_transcriber
 
+    mdir = models_dir()
     if mlx_backend.is_apple_silicon():
-        name = os.environ.get("WREN_TEST_MODEL", "large-v3-turbo-q4")
-        if not mlx_backend.has_mlx_weights(models_dir() / name):
-            pytest.skip(f"MLX model {name} not found under {models_dir()}")
-        cfg = EngineConfig(models_dir=models_dir(), model=name, compute="q4")
+        env_model = os.environ.get("WREN_TEST_MODEL")
+        candidates = [(env_model, "q8" if "parakeet" in env_model else "q4")] if env_model else [
+            ("parakeet-tdt-v2-q8", "q8"),
+            ("large-v3-turbo-q4", "q4"),
+        ]
+        chosen = next(((n, c) for n, c in candidates if mlx_backend.has_mlx_weights(mdir / n)), None)
+        if chosen is None:
+            pytest.skip(f"no MLX model found under {mdir}")
+        cfg = EngineConfig(models_dir=mdir, model=chosen[0], compute=chosen[1])
     else:
-        name = os.environ.get("WREN_TEST_MODEL", "large-v3-turbo")
-        if not (models_dir() / name / "model.bin").is_file():
-            pytest.skip(f"model {name} not found under {models_dir()}")
-        cfg = EngineConfig(models_dir=models_dir(), model=name)
+        env_model = os.environ.get("WREN_TEST_MODEL")
+        candidates = [env_model] if env_model else ["parakeet-tdt-v2", "large-v3-turbo"]
+        chosen = next(
+            (
+                n
+                for n in candidates
+                if parakeet_onnx_backend.has_parakeet_onnx_weights(mdir / n) or (mdir / n / "model.bin").is_file()
+            ),
+            None,
+        )
+        if chosen is None:
+            pytest.skip(f"no CUDA model found under {mdir}")
+        compute = "fp16" if parakeet_onnx_backend.has_parakeet_onnx_weights(mdir / chosen) else "int8_float16"
+        cfg = EngineConfig(models_dir=mdir, model=chosen, compute=compute)
     transcriber = load_transcriber(cfg, log=lambda level, msg: None)
     return Handler(transcriber=transcriber)
 
@@ -384,7 +400,7 @@ def test_transcriber_counts_with_the_model_tokenizer(handler):
 
     t = handler.transcriber
     assert t.count_tokens is not estimate_tokens
-    assert 0 < t.count_tokens("Glossary: Wren, Glaido.") < 15
+    assert 0 < t.count_tokens("Glossary: Wren, Glaido.") <= 20
 
 
 def test_oom_markers():

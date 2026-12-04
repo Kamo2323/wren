@@ -54,24 +54,29 @@ def mlx_problem() -> str | None:
 
 def has_mlx_weights(folder: Path) -> bool:
     return (folder / "config.json").is_file() and (
-        (folder / "weights.npz").is_file() or (folder / "weights.safetensors").is_file()
+        (folder / "weights.npz").is_file()
+        or (folder / "weights.safetensors").is_file()
+        or (folder / "model.safetensors").is_file()
     )
 
 
 def resolve_mlx_model_dir(models_dir: Path, name: str) -> Path:
     """Resolve an MLX model directory strictly on disk (never downloads).
 
-    If `name` is e.g. `large-v3-turbo` (such as from a synced Windows settings.json) and only
-    `large-v3-turbo-q4` is installed locally, fall back to the `-q4` sibling cleanly.
+    If `name` is e.g. `large-v3-turbo` or `parakeet-tdt-0.6b-v2` (such as from a synced Windows
+    settings.json) and only the quantized `-q8` / `-q4` sibling is installed locally, fall back
+    to that sibling cleanly.
     """
     p = Path(name)
     direct = p if p.is_absolute() else Path(models_dir) / name
     if has_mlx_weights(direct):
         return direct
-    if not p.is_absolute() and not name.endswith("-q4"):
-        q4 = Path(models_dir) / f"{name}-q4"
-        if has_mlx_weights(q4):
-            return q4
+    if not p.is_absolute():
+        for suffix in ("-q8", "-q4"):
+            if not name.endswith(suffix):
+                sib = Path(models_dir) / f"{name}{suffix}"
+                if has_mlx_weights(sib):
+                    return sib
     raise FileNotFoundError(f"MLX model {name} is not installed")
 
 

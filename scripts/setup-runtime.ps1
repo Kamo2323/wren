@@ -31,11 +31,11 @@ param(
 $ErrorActionPreference = 'Stop'
 $PythonVersion = '3.12'
 
-# name -> repo + the revision the benchmark tested (docs/research/stt-benchmark.md). Must match
-# sidecar/runtime-manifest.json (the in-app setup's pins); scripts/unit-tests.mjs checks they agree.
+# name -> repo + the revision the benchmark tested. Must match sidecar/runtime-manifest.json (the
+# in-app setup's pins); scripts/unit-tests.mjs checks they agree.
 $ModelRepos = [ordered]@{
-    'large-v3-turbo' = @{ Repo = 'dropbox-dash/faster-whisper-large-v3-turbo'; Revision = '0a363e9161cbc7ed1431c9597a8ceaf0c4f78fcf' }
-    'small.en'       = @{ Repo = 'Systran/faster-whisper-small.en'; Revision = 'd1d751a5f8271d482d14ca55d9e2deeebbae577f' }
+    'parakeet-tdt-v2' = @{ Repo = 'csukuangfj/sherpa-onnx-nemo-parakeet-tdt-0.6b-v2-fp16'; Revision = 'a6cc4e24ed264a93a17575dad416dacc4238497a'; Required = 'encoder.fp16.onnx' }
+    'small.en'        = @{ Repo = 'Systran/faster-whisper-small.en'; Revision = 'd1d751a5f8271d482d14ca55d9e2deeebbae577f'; Required = 'model.bin' }
 }
 
 function Write-Step([string]$msg) { Write-Host "==> $msg" -ForegroundColor Cyan }
@@ -94,11 +94,11 @@ $fetch = @'
 import sys
 from pathlib import Path
 from huggingface_hub import snapshot_download
-name, repo, revision, dest = sys.argv[1:5]
+name, repo, revision, dest, required = sys.argv[1:6]
 path = snapshot_download(repo, revision=revision, local_dir=dest)
 p = Path(path)
-if not (p / "model.bin").is_file():
-    sys.exit(f"{name}: model.bin missing after download")
+if not (p / required).is_file():
+    sys.exit(f"{name}: {required} missing after download")
 mb = sum(f.stat().st_size for f in p.rglob("*") if f.is_file() and ".cache" not in f.parts) / 2**20
 print(f"{name}: {repo}@{revision[:8]} ok, {mb:.0f} MB")
 '@
@@ -107,15 +107,16 @@ Set-Content -Path $fetchPy -Value $fetch -Encoding ascii
 
 foreach ($name in $ModelRepos.Keys) {
     $info = $ModelRepos[$name]
+    $req = $info.Required
     $dest = Join-Path $modelsDir $name
     $marker = Join-Path $dest '.wren-revision'
-    if ((Test-Path $marker) -and ((Get-Content $marker -Raw).Trim() -eq $info.Revision) -and (Test-Path (Join-Path $dest 'model.bin'))) {
+    if ((Test-Path $marker) -and ((Get-Content $marker -Raw).Trim() -eq $info.Revision) -and (Test-Path (Join-Path $dest $req))) {
         Write-Host "$name already at $($info.Revision.Substring(0,8)) ($(Get-FolderMB $dest) MB)"
         continue
     }
-    if ($ModelSource -and -not (Test-Path (Join-Path $dest 'model.bin'))) {
+    if ($ModelSource -and -not (Test-Path (Join-Path $dest $req))) {
         $src = Join-Path $ModelSource $name
-        if (Test-Path (Join-Path $src 'model.bin')) {
+        if (Test-Path (Join-Path $src $req)) {
             Write-Host "Seeding $name from $src"
             # robocopy exit codes below 8 mean success.
             & robocopy $src $dest /E /NFL /NDL /NJH /NJS /NP | Out-Null
@@ -123,7 +124,7 @@ foreach ($name in $ModelRepos.Keys) {
         }
     }
     $before = Get-FolderMB $dest
-    Invoke-Native $venvPython @('-I', $fetchPy, $name, $info.Repo, $info.Revision, $dest)
+    Invoke-Native $venvPython @('-I', $fetchPy, $name, $info.Repo, $info.Revision, $dest, $req)
     $after = Get-FolderMB $dest
     Write-Host "  $name downloaded $([math]::Max(0, $after - $before)) MB (folder now $after MB)"
     Set-Content -Path $marker -Value $info.Revision -Encoding ascii
@@ -135,13 +136,14 @@ $check = @'
 import os, sys
 from pathlib import Path
 root = Path(sys.prefix) / "Lib" / "site-packages" / "nvidia"
-for sub in ("cublas", "cudnn"):
-    b = root / sub / "bin"
-    if b.is_dir():
-        os.add_dll_directory(str(b))
-        os.environ["PATH"] = str(b) + os.pathsep + os.environ.get("PATH", "")
-import ctranslate2, faster_whisper
-print(f"faster-whisper {faster_whisper.__version__}, ctranslate2 {ctranslate2.__version__}, cuda devices: {ctranslate2.get_cuda_device_count()}")
+if root.is_dir():
+    for sub in sorted(root.iterdir()):
+        b = sub / "bin"
+        if b.is_dir():
+            os.add_dll_directory(str(b))
+            os.environ["PATH"] = str(b) + os.pathsep + os.environ.get("PATH", "")
+import ctranslate2, faster_whisper, onnxruntime as ort
+print(f"faster-whisper {faster_whisper.__version__}, ctranslate2 {ctranslate2.__version__}, cuda devices: {ctranslate2.get_cuda_device_count()}, ort providers: {ort.get_available_providers()}")
 '@
 # Run from a file: Windows PowerShell 5.1 strips double quotes from native arguments.
 $checkPy = Join-Path $runtime 'check_runtime.py'

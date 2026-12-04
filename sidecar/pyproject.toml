@@ -8,12 +8,18 @@ version = "0.1.0"
 description = "Wren speech engine sidecar (faster-whisper)"
 requires-python = ">=3.12,<3.13"
 dependencies = [
-    # Versions match the benchmark venv that chose the model (docs/research/stt-benchmark.md).
+    # Parakeet TDT 0.6B v2 FP16 ONNX on CUDA + faster-whisper (Silero VAD, legacy Whisper & CPU fallback).
     "faster-whisper==1.2.1",
     "ctranslate2==4.8.4",
-    # CUDA 12 cuBLAS + cuDNN 9 as wheels; cuda.py puts their DLL folders on the search path.
+    "onnxruntime-gpu==1.23.2",
+    # CUDA 12 + cuDNN 9 runtime wheels; cuda.py puts all nvidia/*/bin DLL folders on the search path.
     "nvidia-cublas-cu12==12.9.2.10",
     "nvidia-cudnn-cu12==9.27.0.42",
+    "nvidia-cuda-runtime-cu12==12.9.79",
+    "nvidia-cufft-cu12==11.4.1.4",
+    "nvidia-curand-cu12==10.3.10.19",
+    "nvidia-cuda-nvrtc-cu12==12.9.86",
+    "nvidia-nvjitlink-cu12==12.9.86",
     "numpy>=2,<3",
 ]
 
@@ -22,6 +28,8 @@ dev = ["pytest>=8"]
 
 [tool.uv]
 package = false
+# Prevent faster-whisper's transitive CPU `onnxruntime` wheel from clobbering `onnxruntime-gpu`.
+exclude-dependencies = ["onnxruntime"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

@@ -20,52 +20,173 @@
   "platforms": {
     "windows-x86_64": {
       "project": "",
-      "verifyImports": ["ctranslate2", "faster_whisper"],
+      "verifyImports": [
+        "ctranslate2",
+        "faster_whisper",
+        "onnxruntime"
+      ],
       "pythonDownloadBytes": 30000000,
-      "packagesDownloadBytes": 1461000000,
-      "runtimeDiskBytes": 2470000000,
-      "models": ["large-v3-turbo", "small.en"]
+      "packagesDownloadBytes": 1900000000,
+      "runtimeDiskBytes": 3200000000,
+      "models": [
+        "parakeet-tdt-v2",
+        "small.en"
+      ]
     },
     "macos-aarch64": {
       "project": "macos",
-      "verifyImports": ["mlx.core", "mlx_whisper", "faster_whisper"],
+      "verifyImports": [
+        "mlx.core",
+        "parakeet_mlx",
+        "mlx_whisper",
+        "faster_whisper"
+      ],
       "pythonDownloadBytes": 20000000,
-      "packagesDownloadBytes": 335000000,
-      "runtimeDiskBytes": 1100000000,
-      "models": ["large-v3-turbo-q4", "small.en"]
+      "packagesDownloadBytes": 345000000,
+      "runtimeDiskBytes": 1120000000,
+      "models": [
+        "parakeet-tdt-v2-q8",
+        "small.en"
+      ]
     }
   },
   "models": {
+    "parakeet-tdt-v2": {
+      "repo": "csukuangfj/sherpa-onnx-nemo-parakeet-tdt-0.6b-v2-fp16",
+      "revision": "a6cc4e24ed264a93a17575dad416dacc4238497a",
+      "required": [
+        "encoder.fp16.onnx",
+        "decoder.fp16.onnx",
+        "joiner.fp16.onnx",
+        "tokens.txt"
+      ],
+      "files": [
+        {
+          "name": "encoder.fp16.onnx",
+          "size": 1239245548,
+          "sha256": "bb1cc16e8223472b36bd637e2f77725d62b9895eaf609fec6cc91183e2753e38"
+        },
+        {
+          "name": "decoder.fp16.onnx",
+          "size": 14446596,
+          "sha256": "45b04b71eb29dddeeb560e13a515291615bc541f8f5e9e336004956c0ce1a538"
+        },
+        {
+          "name": "joiner.fp16.onnx",
+          "size": 3456459,
+          "sha256": "5d9d840eff9a3f3724ebce6d84c52038ee4664a08955c5a69d277f2d9733f9b1"
+        },
+        {
+          "name": "tokens.txt",
+          "size": 9384,
+          "sha256": "ec182b70dd42113aff6c5372c75cac58c952443eb22322f57bbd7f53977d497d"
+        }
+      ]
+    },
+    "parakeet-tdt-v2-q8": {
+      "repo": "johnrobinsn/parakeet-tdt-0.6b-v2-mlx-q8",
+      "revision": "aad991e02731e67298700cf1f2b86ddaa45dd18c",
+      "required": [
+        "model.safetensors"
+      ],
+      "files": [
+        {
+          "name": "model.safetensors",
+          "size": 736486649,
+          "sha256": "4ab85bd6f6a61d37cab6500afe3974e3d9e42631060f1306097a3133acdd6407"
+        },
+        {
+          "name": "config.json",
+          "size": 36176,
+          "sha256": "9bd323e60afe2615c983a5d9fc3a2c0470df2a03edf90c0f861bd59509d07264"
+        },
+        {
+          "name": "quantization.json",
+          "size": 210,
+          "sha256": "14c7d41cd9f84469e1774fa539db50c6928105dcccf463487dfa7554979455a4"
+        }
+      ]
+    },
     "large-v3-turbo": {
       "repo": "dropbox-dash/faster-whisper-large-v3-turbo",
       "revision": "0a363e9161cbc7ed1431c9597a8ceaf0c4f78fcf",
-      "required": ["model.bin"],
+      "required": [
+        "model.bin"
+      ],
       "files": [
-        { "name": "model.bin", "size": 1617884929, "sha256": "e76620f83d5f5b69efd3d87e3dc180c1bd21df9fbebacfd4335e5e1efcc018da" },
-        { "name": "config.json", "size": 2263, "sha256": "b0253ea6c0d3bea6b1e19e91a02acfd3b53f4467362efcb5a3e6b16c9b3a9b7e" },
-        { "name": "preprocessor_config.json", "size": 340, "sha256": "7ccc62c6f2765af1f3b46c00c9b5894426835a05021c8b9c01eecb6dfb542711" },
-        { "name": "tokenizer.json", "size": 2710337, "sha256": "297b13372ac43916285644fb9687add3cc62ee2a1adb60da3dc25cc94c1871fd" },
-        { "name": "vocabulary.json", "size": 1068114, "sha256": "c69260f2ab26d659b7c398f9a2b2b48ed0df16c3b47d7326782fd9cba71690c1" }
+        {
+          "name": "model.bin",
+          "size": 1617884929,
+          "sha256": "e76620f83d5f5b69efd3d87e3dc180c1bd21df9fbebacfd4335e5e1efcc018da"
+        },
+        {
+          "name": "config.json",
+          "size": 2263,
+          "sha256": "b0253ea6c0d3bea6b1e19e91a02acfd3b53f4467362efcb5a3e6b16c9b3a9b7e"
+        },
+        {
+          "name": "preprocessor_config.json",
+          "size": 340,
+          "sha256": "7ccc62c6f2765af1f3b46c00c9b5894426835a05021c8b9c01eecb6dfb542711"
+        },
+        {
+          "name": "tokenizer.json",
+          "size": 2710337,
+          "sha256": "297b13372ac43916285644fb9687add3cc62ee2a1adb60da3dc25cc94c1871fd"
+        },
+        {
+          "name": "vocabulary.json",
+          "size": 1068114,
+          "sha256": "c69260f2ab26d659b7c398f9a2b2b48ed0df16c3b47d7326782fd9cba71690c1"
+        }
       ]
     },
     "large-v3-turbo-q4": {
       "repo": "mlx-community/whisper-large-v3-turbo-q4",
       "revision": "660c343bbf4e52ac257f0b7d952e5388e6f93bef",
-      "required": ["weights.npz"],
+      "required": [
+        "weights.npz"
+      ],
       "files": [
-        { "name": "weights.npz", "size": 463664664, "sha256": "862bbc832b05f3f4ec19dd632b701d61a6d3f5c7906360a10d72a79870642a80" },
-        { "name": "config.json", "size": 341, "sha256": "538e24557b8f9bc504700add5e7bbe32087c2353001ff563e64772ad4398671a" }
+        {
+          "name": "weights.npz",
+          "size": 463664664,
+          "sha256": "862bbc832b05f3f4ec19dd632b701d61a6d3f5c7906360a10d72a79870642a80"
+        },
+        {
+          "name": "config.json",
+          "size": 341,
+          "sha256": "538e24557b8f9bc504700add5e7bbe32087c2353001ff563e64772ad4398671a"
+        }
       ]
     },
     "small.en": {
       "repo": "Systran/faster-whisper-small.en",
       "revision": "d1d751a5f8271d482d14ca55d9e2deeebbae577f",
-      "required": ["model.bin"],
+      "required": [
+        "model.bin"
+      ],
       "files": [
-        { "name": "model.bin", "size": 483545366, "sha256": "62b2a45b05ee59acb4a5341b33ee35e041395d378d418a18acfe4c9e768ee37a" },
-        { "name": "config.json", "size": 2657, "sha256": "666a9605530ac1f61fa8177f3702b4dacec9966749e42610839fcc32661d5fae" },
-        { "name": "tokenizer.json", "size": 2128466, "sha256": "929c5252409436dce1b38a75d1abbcb5e132d170d8e324e4e04ed915fa2d22df" },
-        { "name": "vocabulary.txt", "size": 422309, "sha256": "ff77588746d3a2595d32ab5b69ffd7b95ce2441ac57533cb66fc3eb575a115cf" }
+        {
+          "name": "model.bin",
+          "size": 483545366,
+          "sha256": "62b2a45b05ee59acb4a5341b33ee35e041395d378d418a18acfe4c9e768ee37a"
+        },
+        {
+          "name": "config.json",
+          "size": 2657,
+          "sha256": "666a9605530ac1f61fa8177f3702b4dacec9966749e42610839fcc32661d5fae"
+        },
+        {
+          "name": "tokenizer.json",
+          "size": 2128466,
+          "sha256": "929c5252409436dce1b38a75d1abbcb5e132d170d8e324e4e04ed915fa2d22df"
+        },
+        {
+          "name": "vocabulary.txt",
+          "size": 422309,
+          "sha256": "ff77588746d3a2595d32ab5b69ffd7b95ce2441ac57533cb66fc3eb575a115cf"
+        }
       ]
     }
   }

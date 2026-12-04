@@ -10,6 +10,13 @@ from __future__ import annotations
 
 import argparse
 import os
+
+# Keep small GEMV ops (e.g. Parakeet's 640-dim NumPy joiner) single-threaded before numpy loads.
+os.environ.setdefault("OPENBLAS_NUM_THREADS", "1")
+os.environ.setdefault("OMP_NUM_THREADS", "1")
+os.environ.setdefault("MKL_NUM_THREADS", "1")
+os.environ.setdefault("NUMEXPR_NUM_THREADS", "1")
+
 import queue
 import sys
 import threading

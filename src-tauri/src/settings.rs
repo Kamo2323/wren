@@ -25,9 +25,9 @@ pub struct EngineSettings {
 impl Default for EngineSettings {
     fn default() -> Self {
         #[cfg(target_os = "macos")]
-        let (model, compute_type) = ("large-v3-turbo-q4", "q4");
+        let (model, compute_type) = ("parakeet-tdt-v2-q8", "q8");
         #[cfg(not(target_os = "macos"))]
-        let (model, compute_type) = ("large-v3-turbo", "int8_float16");
+        let (model, compute_type) = ("parakeet-tdt-v2", "fp16");
         Self {
             model: model.into(),
             compute_type: compute_type.into(),
