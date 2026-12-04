@@ -306,7 +306,9 @@ the original Ollama version is gone.
   - **Motion.** The load-in is under 1 s, on the first window open per launch: panels fade up, numbers
     count up, dots fill. Page switches are a short fade. Nothing moves with reduced motion on.
   - **Frame.** On the Mac, the title bar is transparent with the traffic lights in the sidebar. On
-    Windows, the native frame's title bar is coloured to match the app.
+    Windows there is no title bar: the page starts at the window's top edge, and minimise, maximise and
+    close sit at the right end of the top row, 46 px wide and the row's height, with Windows' red on
+    close. The theme switch sits 12 px to their left. The top row and the logo row drag the window.
 - **Sidebar:** Home, Meetings, History, Dictionary, Stats, with counts, and Settings at the bottom. The
   engine status dot is at the bottom (Ready on GPU / Warming up / CPU / Error).
 - **Home:**

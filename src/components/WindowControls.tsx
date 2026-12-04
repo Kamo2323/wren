@@ -4,7 +4,7 @@
 //
 // The maximise button has an invisible native window over it that answers Windows' hit test with
 // "maximise button", so hovering it shows Snap Layouts. That window takes the mouse, so its hover and
-// press arrive as `window-max-state` events and show as is-hover / is-pressed. The keyboard still
+// press arrive as `main://max-button` events and show as is-hover / is-pressed. The keyboard still
 // reaches the button itself.
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
@@ -63,13 +63,15 @@ export function WindowControls() {
       void setMaxButtonRect({ x: r.left, y: r.top, w: r.width, h: r.height }).catch(() => {});
     };
     send();
+    // The page's layout moves it; the window's resize event also covers a restore from minimised (the
+    // hit area hides while the window has no size) and a change of display scaling (same box, other pixels).
     const observer = new ResizeObserver(send);
     observer.observe(button);
     observer.observe(document.documentElement);
-    window.addEventListener("resize", send);
+    const offResized = subscribe(onWindowResized(send));
     return () => {
       observer.disconnect();
-      window.removeEventListener("resize", send);
+      offResized();
       void setMaxButtonRect(null).catch(() => {});
     };
   }, []);

@@ -37,8 +37,10 @@ are in the vault items.
 8. **Title bar.** Mac: transparent title bar, traffic lights inside the sidebar. Windows: no title
    bar (changed 2026-12-04, PR #13, at Maximilian's request). The page starts at the window's top
    edge and draws minimise, maximise and close at the top right of the top row, like T3 Code. An
-   invisible native window over the page's maximise button keeps Snap Layouts
-   (`src-tauri/src/win_frame.rs`). Before that: native frame, title bar coloured like the app.
+   invisible native window over the page's maximise button answers Windows as a maximise button, for
+   Snap Layouts (`src-tauri/src/win_frame.rs`, the set-up tauri-plugin-snap-layout uses). The flyout
+   itself is not yet seen on Maximilian's PC, where it's switched off. Before that: native frame,
+   title bar coloured like the app.
 9. **Docs.** SPEC §11 rewritten as the new design rules after the pick, with a short decision
    record for the Willow-to-dark change.
 

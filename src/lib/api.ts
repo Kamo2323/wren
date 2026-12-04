@@ -691,9 +691,11 @@ export interface MaxState {
   pressed: boolean;
 }
 
-// Browser mock: a pretend window, maximised with ?maximized=1. Its buttons log what they'd do.
+// Browser mock: a pretend window, maximised with ?maximized=1.
 let mockMaximized = mockParams.get("maximized") === "1";
 const MOCK_RESIZED = "wren-mock-resized";
+/** Browser mock: minimise and close have no window to act on, so they announce themselves instead. */
+const MOCK_WINDOW = "wren-mock-window";
 
 async function currentWindow() {
   const { getCurrentWindow } = await import("@tauri-apps/api/window");
@@ -702,7 +704,7 @@ async function currentWindow() {
 
 export const windowMinimize = async (): Promise<void> => {
   if (inTauri) return (await currentWindow()).minimize();
-  window.dispatchEvent(new CustomEvent("wren-mock-window", { detail: "minimize" }));
+  window.dispatchEvent(new CustomEvent(MOCK_WINDOW, { detail: "minimize" }));
 };
 
 export const windowToggleMaximize = async (): Promise<void> => {
@@ -714,7 +716,7 @@ export const windowToggleMaximize = async (): Promise<void> => {
 /** What the title bar's close did: raises CloseRequested, so the window hides to the tray. */
 export const windowClose = async (): Promise<void> => {
   if (inTauri) return (await currentWindow()).close();
-  window.dispatchEvent(new CustomEvent("wren-mock-window", { detail: "close" }));
+  window.dispatchEvent(new CustomEvent(MOCK_WINDOW, { detail: "close" }));
 };
 
 export const windowIsMaximized = async (): Promise<boolean> =>
@@ -734,4 +736,4 @@ export const setMaxButtonRect = (rect: { x: number; y: number; w: number; h: num
   inTauri ? call("set_max_button_rect", { rect }) : Promise.resolve();
 
 export const onMaxState = (handler: (state: MaxState) => void): Promise<Unlisten> =>
-  on<MaxState>("window-max-state", handler);
+  on<MaxState>("main://max-button", handler);
