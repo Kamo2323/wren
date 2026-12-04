@@ -374,10 +374,16 @@ impl Drop for Rig {
     }
 }
 
+/// How many times a wait's quiet-machine time a test waits before calling it a hang.
+const HANG_FACTOR: u64 = 10;
+
+/// Waits for `cond`. `timeout_ms` is what the wait takes on a quiet machine; it fails only at
+/// `HANG_FACTOR` times that. These waits check that something happens, not how fast: with every core
+/// busy, waits of 1 s timed out (2026-12-04).
 fn wait_until(what: &str, timeout_ms: u64, cond: impl Fn() -> bool) {
     let t = Instant::now();
     while !cond() {
-        assert!(t.elapsed() < Duration::from_millis(timeout_ms), "timed out waiting for {what}");
+        assert!(t.elapsed() < Duration::from_millis(timeout_ms * HANG_FACTOR), "timed out waiting for {what}");
         std::thread::sleep(Duration::from_millis(5));
     }
 }

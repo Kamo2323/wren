@@ -158,8 +158,13 @@ fn rig() -> Rig {
     rig_with(20, Duration::from_secs(10))
 }
 
+/// How many times a wait's quiet-machine time a test waits before calling it a hang.
+const HANG_FACTOR: u64 = 10;
+
+/// Waits for `f`. `timeout_ms` is what the wait takes on a quiet machine; it fails only at
+/// `HANG_FACTOR` times that. These waits check that something happens, not how fast.
 fn wait_for(what: &str, timeout_ms: u64, mut f: impl FnMut() -> bool) {
-    let end = Instant::now() + Duration::from_millis(timeout_ms);
+    let end = Instant::now() + Duration::from_millis(timeout_ms * HANG_FACTOR);
     while Instant::now() < end {
         if f() {
             return;
