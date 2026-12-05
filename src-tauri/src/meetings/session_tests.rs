@@ -158,8 +158,13 @@ fn rig() -> Rig {
     rig_with(20, Duration::from_secs(10))
 }
 
+/// How many times a wait's quiet-machine time a test waits before calling it a hang.
+const HANG_FACTOR: u64 = 10;
+
+/// Waits for `f`. `timeout_ms` is what the wait takes on a quiet machine; it fails only at
+/// `HANG_FACTOR` times that. These waits check that something happens, not how fast.
 fn wait_for(what: &str, timeout_ms: u64, mut f: impl FnMut() -> bool) {
-    let end = Instant::now() + Duration::from_millis(timeout_ms);
+    let end = Instant::now() + Duration::from_millis(timeout_ms * HANG_FACTOR);
     while Instant::now() < end {
         if f() {
             return;
@@ -167,6 +172,22 @@ fn wait_for(what: &str, timeout_ms: u64, mut f: impl FnMut() -> bool) {
         std::thread::sleep(Duration::from_millis(20));
     }
     panic!("timed out waiting for {what}");
+}
+
+/// Waits until `count()` reaches `target`. Fails only when the count stops moving for `stall_ms`, so
+/// a loaded machine takes longer but passes, and a stuck pipeline still fails.
+fn wait_for_count(what: &str, target: usize, stall_ms: u64, count: impl Fn() -> usize) {
+    let mut last = count();
+    let mut moved = Instant::now();
+    while last < target {
+        assert!(moved.elapsed() < Duration::from_millis(stall_ms), "{what}: stuck at {last} of {target} for {stall_ms} ms");
+        std::thread::sleep(Duration::from_millis(20));
+        let now = count();
+        if now != last {
+            last = now;
+            moved = Instant::now();
+        }
+    }
 }
 
 fn obs(at: u64, speaking: &[&str], muted: Option<bool>) -> TeamsObservation {
@@ -482,7 +503,8 @@ fn many_queued_clips_keep_sequence_numbers_small() {
     for i in 0..120u64 {
         r.me.utter(i * 1_500, 450, 0.10);
     }
-    wait_for("120 clips", 20_000, || r.store.segments(&m.id).unwrap().len() == 120);
+    wait_for_count("120 clips", 120, 10_000, || r.store.segments(&m.id).unwrap().len());
+    assert_eq!(r.store.segments(&m.id).unwrap().len(), 120);
     r.svc.stop();
 }
 
@@ -547,10 +569,9 @@ fn backlog_is_capped_and_marked_not_transcribed() {
     r.svc.set_max_backlog_ms(60_000);
     let m = r.svc.start(None).unwrap();
     r.me.utter(0, 200_000, 0.10); // ten 20 s clips behind a 2 s-per-clip transcriber
-    std::thread::sleep(Duration::from_millis(300));
+    let dropped = || r.store.segments(&m.id).unwrap().into_iter().filter(|s| s.text == NOT_TRANSCRIBED).count();
+    wait_for_count("oldest clips saved as gaps, not silently lost", 5, 10_000, dropped);
     assert!(r.svc.backlog_ms_for_test() <= 60_000 + 20_000, "{}", r.svc.backlog_ms_for_test());
-    let dropped = r.store.segments(&m.id).unwrap().into_iter().filter(|s| s.text == NOT_TRANSCRIBED).count();
-    assert!(dropped >= 5, "oldest clips saved as gaps, not silently lost ({dropped})");
     r.svc.stop();
     let _ = &mut r;
 }
@@ -772,11 +793,13 @@ fn quitting_while_a_meeting_is_starting_saves_it() {
     std::fs::create_dir_all(&dir).unwrap();
     let store = Arc::new(Store::open(&dir.join("wren.db")).unwrap());
     let (me, them) = (Manual::default(), Manual::default());
+    let (entered_tx, entered_rx) = crossbeam_channel::bounded(1);
     let deps = Deps {
         store: store.clone(),
         transcriber: FakeTranscriber::new(10),
         meetings_dir: dir.join("meetings"),
         make_sources: Arc::new(move || {
+            let _ = entered_tx.try_send(());
             (
                 Box::new(ManualSource(me.clone(), CaptureMode::TeamsOnly)) as Box<dyn AudioSource>,
                 Box::new(SlowStart(them.clone(), Duration::from_millis(600))) as Box<dyn AudioSource>,
@@ -795,7 +818,9 @@ fn quitting_while_a_meeting_is_starting_saves_it() {
     svc.set_listener(Arc::new(move |e| received.lock().push(e)));
     let s2 = svc.clone();
     let starting = std::thread::spawn(move || s2.start(None).unwrap());
-    std::thread::sleep(Duration::from_millis(100));
+    // Quit once the start is under way (inside SlowStart's 600 ms), not after a fixed sleep: a busy
+    // machine can take longer than that to run the thread at all, and a quit before start is refused.
+    entered_rx.recv_timeout(Duration::from_secs(10)).expect("start began making its sources");
     svc.stop_for_quit(Duration::from_secs(1));
     let m = starting.join().unwrap();
     assert!(svc.active().is_none(), "quit stopped the meeting that was starting");

@@ -242,6 +242,14 @@ await page.getByText("Weekly sync with Sarah").first().click();
 await page.waitForSelector(".mdoc__scroll");
 const overBanner = await page.evaluate(() => { const s = document.querySelector(".main-scroll"); return [document.querySelectorAll(".banner").length, s.scrollHeight - s.clientHeight]; });
 check("an open meeting under a banner does not make the page scroll", overBanner[0] === 1 && overBanner[1] <= 1, JSON.stringify(overBanner));
+// Two banners (Accessibility missing and another dictation app) in the smallest window: still one scrollbar.
+await page.setViewportSize({ width: 960, height: 640 });
+await page.goto(`${base}/index.html?mock=c2&platform=macos&others=Glaido&accessibility=0#meetings`);
+await page.getByText("Weekly sync with Sarah").first().click();
+await page.waitForSelector(".mdoc__scroll");
+const overTwo = await page.evaluate(() => { const s = document.querySelector(".main-scroll"); return [document.querySelectorAll(".banner").length, s.scrollHeight - s.clientHeight]; });
+check("an open meeting under two banners at 960x640 does not make the page scroll", overTwo[0] === 2 && overTwo[1] <= 1, JSON.stringify(overTwo));
+await page.setViewportSize({ width: 1200, height: 800 });
 
 // UX polish (Task 11): plain engine words; when something is wrong the footer opens Settings at the engine
 await page.goto(`${base}/index.html#home`);

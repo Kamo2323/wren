@@ -238,7 +238,7 @@ fn probe_app(uia: &Uia, exe: &str, label: &str, reads: usize) {
     );
 }
 
-fn main() {
+pub fn main() {
     let mut reads = 20usize;
     let mut it = std::env::args().skip(1);
     while let Some(a) = it.next() {
