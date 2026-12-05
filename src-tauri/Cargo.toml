@@ -37,7 +37,7 @@ similar = "3.2.1"
 rphonetic = "4.0.0"
 hound = "3.5.1"
 rubato = "5.0.1"
-cpal = "0.18.2"
+cpal = { version = "0.18.2", features = ["realtime"] }
 tracing-subscriber = { version = "0.3.23", features = ["json", "env-filter"] }
 uuid = { version = "1.29.0", features = ["v4"] }
 chrono = { version = "0.4.45", features = ["serde"] }

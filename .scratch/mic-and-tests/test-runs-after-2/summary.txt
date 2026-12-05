@@ -1,0 +1,17 @@
+001 exit=0 secs=23 test result: ok. 519 passed; 0 failed; 17 ignored; 0 measured; 0 filtered out; finished in 19.47s 
+002 exit=0 secs=22 test result: ok. 519 passed; 0 failed; 17 ignored; 0 measured; 0 filtered out; finished in 20.21s 
+003 exit=0 secs=21 test result: ok. 519 passed; 0 failed; 17 ignored; 0 measured; 0 filtered out; finished in 19.36s 
+004 exit=0 secs=23 test result: ok. 519 passed; 0 failed; 17 ignored; 0 measured; 0 filtered out; finished in 21.48s 
+005 exit=0 secs=26 test result: ok. 519 passed; 0 failed; 17 ignored; 0 measured; 0 filtered out; finished in 23.13s 
+006 exit=0 secs=26 test result: ok. 519 passed; 0 failed; 17 ignored; 0 measured; 0 filtered out; finished in 23.49s 
+007 exit=0 secs=26 test result: ok. 519 passed; 0 failed; 17 ignored; 0 measured; 0 filtered out; finished in 23.41s 
+008 exit=101 secs=25 test result: ok. 519 passed; 0 failed; 17 ignored; 0 measured; 0 filtered out; finished in 23.08s 
+009 exit=0 secs=26 test result: ok. 519 passed; 0 failed; 17 ignored; 0 measured; 0 filtered out; finished in 23.16s 
+010 exit=0 secs=27 test result: ok. 519 passed; 0 failed; 17 ignored; 0 measured; 0 filtered out; finished in 22.88s 
+011 exit=0 secs=30 test result: ok. 519 passed; 0 failed; 17 ignored; 0 measured; 0 filtered out; finished in 27.29s 
+012 exit=0 secs=30 test result: ok. 519 passed; 0 failed; 17 ignored; 0 measured; 0 filtered out; finished in 26.70s 
+013 exit=0 secs=36 test result: ok. 519 passed; 0 failed; 17 ignored; 0 measured; 0 filtered out; finished in 31.42s 
+014 exit=101 secs=46 test result: FAILED. 517 passed; 2 failed; 17 ignored; 0 measured; 0 filtered out; finished in 38.70s test session::tests::a_tap_after_the_popup_showed_hides_it ... FAILED test session::tests::ready_too_late_after_release_saves_with_a_notice_instead_of_pasting ... FAILED 
+015 exit=0 secs=38 test result: ok. 519 passed; 0 failed; 17 ignored; 0 measured; 0 filtered out; finished in 30.78s 
+016 exit=0 secs=31 test result: ok. 519 passed; 0 failed; 17 ignored; 0 measured; 0 filtered out; finished in 26.14s 
+017 exit=0 secs=35 test result: ok. 519 passed; 0 failed; 17 ignored; 0 measured; 0 filtered out; finished in 27.78s 
