@@ -29,23 +29,8 @@
   --cy: 66px;
 }
 
-/* Windows: the mock-up runs the patch 32 px up behind its drawn title bar. The real title bar is native
-   (DECISIONS "Title bar": coloured the page's colour, no drawing behind it), so those 32 px sit above the
-   page, under the title bar, and the patch fades in over the page's top 16 px instead of stopping in a line
-   where the page meets the title bar. Below that it's the mock-up's patch, star for star. */
-.shell:not(.shell--mac) .starfield {
-  top: -32px;
-  height: 92px;
-  --cy: 62px;
-  -webkit-mask-image:
-    linear-gradient(to bottom, rgba(0, 0, 0, 0) 32px, #000 48px),
-    linear-gradient(to bottom, #000 calc(100% - 30px), rgba(0, 0, 0, 0) 100%),
-    linear-gradient(to right, #000 45%, rgba(0, 0, 0, 0) 100%);
-  mask-image:
-    linear-gradient(to bottom, rgba(0, 0, 0, 0) 32px, #000 48px),
-    linear-gradient(to bottom, #000 calc(100% - 30px), rgba(0, 0, 0, 0) 100%),
-    linear-gradient(to right, #000 45%, rgba(0, 0, 0, 0) 100%);
-}
+/* Windows: no title bar (PR #13), so the page starts at the window's top edge and the patch is the one above:
+   from the top, centred on the logo row (12 px down, 36 tall). */
 
 .starfield svg {
   position: absolute;

@@ -105,6 +105,9 @@
   --warn-line: rgba(229, 192, 123, 0.3);
   --track: rgba(214, 204, 255, 0.1);
   --scrim: rgba(4, 3, 6, 0.62);
+  /* Windows' close button on hover and press: Windows' own red, the same in both themes. */
+  --win-close: #c42b1c;
+  --win-close-press: #b0291b;
   --shadow-raised: 0 1px 2px rgba(0, 0, 0, 0.24);
   --shadow-float: 0 6px 18px rgba(0, 0, 0, 0.28);
 

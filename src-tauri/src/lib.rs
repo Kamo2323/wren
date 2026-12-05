@@ -25,6 +25,7 @@ pub mod store;
 pub mod tray;
 pub mod updater;
 pub mod watcher;
+pub mod win_frame;
 
 use parking_lot::RwLock;
 use std::sync::Arc;
@@ -81,22 +82,20 @@ fn sweep_store(store: &Store, paths: &Paths) {
     }
 }
 
-/// The Windows title bar's (caption, border, text) colours as COLORREF (0x00BBGGRR), from the C2
-/// colour list in `src/styles/tokens.css`: the caption is the app background (`--bg`), the border is
-/// the window hairline (`--edge` over `--bg`) and the text is `--text-1`. A test keeps them in step.
+/// The Windows window border's colour as COLORREF (0x00BBGGRR), from the C2 colour list in
+/// `src/styles/tokens.css`: the window hairline (`--edge` over `--bg`). A test keeps them in step.
+/// Windows has no title bar (win_frame.rs), so the 1 px border is all of the frame Windows draws.
 #[cfg_attr(not(windows), allow(dead_code))]
-pub(crate) fn caption_colours(dark: bool) -> (u32, u32, u32) {
+pub(crate) fn border_colour(dark: bool) -> u32 {
     if dark {
-        // #08070a, #1b1920, #edecf1
-        (0x000A_0708, 0x0020_191B, 0x00F1_ECED)
+        0x0020_191B // #1b1920
     } else {
-        // #edecf1, #d8d6df, #151419
-        (0x00F1_ECED, 0x00DF_D6D8, 0x0019_1415)
+        0x00DF_D6D8 // #d8d6df
     }
 }
 
-/// Colour the main window's chrome/caption to match the active Light or Dark theme (`None` /
-/// `"system"` follows the OS). Windows 11 uses DWM attributes; macOS uses `NSWindow` appearance.
+/// Colour the main window's frame to match the active Light or Dark theme (`None` / `"system"` follows
+/// the OS). Windows 11: DWM's dark mode and the 1 px border. macOS: `NSWindow` appearance.
 pub fn apply_window_theme(win: &tauri::WebviewWindow, theme: Option<&str>) {
     let dark = match theme.map(|s| s.to_ascii_lowercase()).as_deref() {
         Some("dark") => {
@@ -117,21 +116,11 @@ pub fn apply_window_theme(win: &tauri::WebviewWindow, theme: Option<&str>) {
     {
         use windows::Win32::Foundation::{COLORREF, HWND};
         use windows::Win32::Graphics::Dwm::{
-            DwmSetWindowAttribute, DWMWA_BORDER_COLOR, DWMWA_CAPTION_COLOR, DWMWA_TEXT_COLOR,
-            DWMWA_USE_IMMERSIVE_DARK_MODE,
+            DwmSetWindowAttribute, DWMWA_BORDER_COLOR, DWMWA_USE_IMMERSIVE_DARK_MODE,
         };
 
         let Ok(h) = win.hwnd() else { return };
         let hwnd = HWND(h.0 as *mut core::ffi::c_void);
-        let set_color = |attr, colour: u32| unsafe {
-            let value = COLORREF(colour);
-            DwmSetWindowAttribute(
-                hwnd,
-                attr,
-                &value as *const COLORREF as *const core::ffi::c_void,
-                std::mem::size_of::<COLORREF>() as u32,
-            )
-        };
         let dark_flag: i32 = if dark { 1 } else { 0 };
         let _ = unsafe {
             DwmSetWindowAttribute(
@@ -142,14 +131,17 @@ pub fn apply_window_theme(win: &tauri::WebviewWindow, theme: Option<&str>) {
             )
         };
 
-        let (caption, border, text) = caption_colours(dark);
-        let results = [
-            set_color(DWMWA_CAPTION_COLOR, caption),
-            set_color(DWMWA_BORDER_COLOR, border),
-            set_color(DWMWA_TEXT_COLOR, text),
-        ];
-        if let Some(Err(err)) = results.into_iter().find(|r| r.is_err()) {
-            tracing::info!(error = %err, "caption colour not supported (Windows 10?); using window theme only");
+        let border = COLORREF(border_colour(dark));
+        let result = unsafe {
+            DwmSetWindowAttribute(
+                hwnd,
+                DWMWA_BORDER_COLOR,
+                &border as *const COLORREF as *const core::ffi::c_void,
+                std::mem::size_of::<COLORREF>() as u32,
+            )
+        };
+        if let Err(err) = result {
+            tracing::info!(error = %err, "border colour not supported (Windows 10?); using window theme only");
         }
     }
     #[cfg(not(windows))]
@@ -338,7 +330,12 @@ pub fn run() {
                 let theme = app.state::<AppState>().settings.read().theme.clone();
                 apply_window_theme(&main, theme.as_deref());
                 #[cfg(windows)]
-                allow_own_microphone(&main);
+                {
+                    allow_own_microphone(&main);
+                    // No title bar on Windows: the page draws the window buttons (win_frame.rs).
+                    win_frame::undecorate(&main);
+                    win_frame::attach(&main);
+                }
             }
             if start_hidden || popup_check {
                 #[cfg(target_os = "macos")]
@@ -392,6 +389,7 @@ pub fn run() {
             commands::get_settings,
             commands::save_settings,
             commands::set_window_theme,
+            win_frame::set_max_button_rect,
             commands::app_icon,
             commands::accessibility_status,
             commands::open_accessibility_settings,
@@ -530,14 +528,13 @@ mod caption_tests {
     }
 
     #[test]
-    fn the_windows_title_bar_matches_the_app_in_both_themes() {
+    fn the_windows_window_border_matches_the_app_in_both_themes() {
         for (theme, dark) in [("dark", true), ("light", false)] {
             let bg = token(theme, "--bg");
             let (er, eg, eb, ea) = token(theme, "--edge");
             // The window hairline: --edge painted over the background.
             let edge = (er * ea + bg.0 * (1.0 - ea), eg * ea + bg.1 * (1.0 - ea), eb * ea + bg.2 * (1.0 - ea), 1.0);
-            let want = (colorref(bg), colorref(edge), colorref(token(theme, "--text-1")));
-            assert_eq!(super::caption_colours(dark), want, "{theme}");
+            assert_eq!(super::border_colour(dark), colorref(edge), "{theme}");
         }
     }
 }

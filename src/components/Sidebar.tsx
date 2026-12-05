@@ -1,6 +1,6 @@
 // The sidebar of the window frame (C2): logo and name, the pages with their counts, Settings, and the
 // speech engine's status at the bottom. On the Mac its top strip holds the traffic lights and drags the
-// window. Styles: styles/frame.css.
+// window; on Windows the logo row drags it. Styles: styles/frame.css.
 import type { CSSProperties, ReactNode } from "react";
 import type { EngineStatus, SetupStatus, UpdateStatus } from "../lib/types";
 import { inTauri } from "../lib/api";
@@ -179,7 +179,8 @@ export function Sidebar({
           <span className="mock-traffic__l mock-traffic__l--zoom" />
         </div>
       )}
-      <div className="sidebar__brand">
+      {/* Windows has no title bar: the logo row drags the window, as the strip above it does on the Mac. */}
+      <div className="sidebar__brand" data-tauri-drag-region={mac ? undefined : "deep"}>
         <WrenTile size={26} />
         <span className="sidebar__name">Wren</span>
       </div>

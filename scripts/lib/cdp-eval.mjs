@@ -3,6 +3,7 @@
 //   node scripts/lib/cdp-eval.mjs <port> <main|popup> <script.js | -e "<async function body>">
 // The body runs in the page as an async function; `return` a JSON-able value.
 // With --click <selector> (before the body) it clicks that element through DevTools first;
+// with --press <key> it presses that key through DevTools first;
 // with --shot <file.png> it saves the page (content only, device pixels) after the body has run;
 // with --reduced-motion it keeps prefers-reduced-motion: reduce emulated while the body runs (and reloads first
 // with --reload, so a launch-time choice like the load-in sees it).
@@ -45,6 +46,8 @@ try {
   if (click) await page.click(click, { timeout: 5000 });
   const hover = opt("--hover");
   if (hover) await page.hover(hover, { timeout: 5000 });
+  const press = opt("--press");
+  if (press) await page.keyboard.press(press);
   const result = await page.evaluate(`(async () => { ${body} })()`);
   const shot = opt("--shot");
   if (shot) await page.screenshot({ path: shot });

@@ -14,6 +14,7 @@ A's round-dot charts and Inter, and has stats row D. Light stays as a second the
 - Keeping the old light look.
 
 **Consequences.** Every main-window page and the popup's accent change. The Windows title bar is
-coloured to match. The Mac gets a transparent title bar with the traffic lights in the sidebar.
+coloured to match. (Changed 2026-12-04 in PR #13: Windows has no title bar, and the page draws the
+window buttons. See DECISIONS 8.) The Mac gets a transparent title bar with the traffic lights in the sidebar.
 The starfield is a user setting, off by default. The decision list is
 `docs/design/redesign/DECISIONS.md`.

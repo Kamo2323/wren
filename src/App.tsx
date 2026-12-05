@@ -39,6 +39,7 @@ import {
   type ThemeChoice,
 } from "./lib/theme";
 import { Sidebar, type PageId } from "./components/Sidebar";
+import { WindowControls } from "./components/WindowControls";
 import { setupActive } from "./lib/sidebar";
 import { ToastProvider, useToast } from "./components/Toast";
 import { AccessibilityBanner, OthersBanner } from "./components/Banner";
@@ -346,7 +347,7 @@ function AppShell() {
   );
 
   return (
-    <div className={`shell${mac ? " shell--mac" : ""}`}>
+    <div className={`shell ${mac ? "shell--mac" : "shell--win"}`}>
       <Sidebar
         page={page}
         onSelect={select}
@@ -360,11 +361,13 @@ function AppShell() {
         starfield={savedSettings?.starfield ?? false}
       />
       {confirmQuit && <QuitConfirm onClose={() => setConfirmQuit(false)} />}
+      {!mac && <WindowControls />}
       <main className="main">
-        {/* On the Mac the title bar is transparent, so this strip (beside the traffic lights) drags the window. */}
+        {/* There's no title bar (transparent on the Mac, none on Windows), so this strip drags the window. Its
+            buttons don't: Tauri's drag script skips them. */}
         <header
           className={`main-head${scrolled ? " is-scrolled" : ""}${titleOnScreen ? "" : " has-title"}`}
-          data-tauri-drag-region={mac ? "deep" : undefined}
+          data-tauri-drag-region="deep"
         >
           <div className="main-head__inner">
             <div className="main-head__title" aria-hidden={titleOnScreen || undefined}>

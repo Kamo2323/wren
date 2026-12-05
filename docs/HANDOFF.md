@@ -1,5 +1,30 @@
 # Wren — handoff and decision log
 
+## PR #13 built: Windows has no title bar (2026-12-04, night)
+
+- **Decided (Maximilian, 2026-12-05):** the Snap Layouts flyout check is waived. PR #13 ships with the speed work.
+
+- **Branch:** `plan/windows-no-title-bar`, pushed, PR #13 (no longer a placeholder). Not merged, not released.
+  `main` is merged in.
+- **Done:** the window buttons in the page, Snap Layouts hit area, top-corner resize fix, the review's fixes.
+  Ticket with every check and number: `.scratch/windows-no-title-bar/issues/01-buttons-in-the-page.md`.
+- **Not done:** the Snap Layouts flyout hasn't been seen (off on Maximilian's PC; see "Left for Maximilian" in
+  the ticket). Not run on a Mac: the Mac code path is unchanged and its 64 shots match main.
+- **For PR #15:** a new flaky-test suspect, `meetings::session::tests::backlog_is_capped_and_marked_not_transcribed`
+  (sleeps 300 ms, then wants 5 dropped clips). It failed once in a full `cargo test` right after a screenshot
+  run, then passed 20 of 20 alone and in the next full run.
+- **Costly to rediscover:**
+  - Windows PowerShell 5.1 strips double quotes from arguments to `node`, so live scripts pass page
+    JavaScript to `scripts/lib/cdp-eval.mjs` as a file. `cdp-eval.mjs` now has `--press <key>`.
+  - Posted mouse messages can't test the maximise hit area's hover or click: `TrackMouseEvent` checks the real
+    cursor and sends the leave at once. `.live-test/pr13/pr13-snap.ps1` uses the real mouse, only when the PC
+    has been idle 2 minutes, and puts the cursor and the Snap setting back.
+  - Writing `EnableSnapAssistFlyout` in the registry doesn't reach a running Explorer.
+- **Decided (Maximilian, 2026-12-04):** the look is approved as built, the logo row stays 6 px below the page
+  name, and PR #13 is not merged yet.
+- **Next step:** when Maximilian says so, merge PR #13 (a push to `main` releases). Seeing the Snap Layouts
+  flyout once is still open, his to do or to waive.
+
 ## PR #15 merged: microphone audio loss fixed, timing-sensitive tests fixed (2026-12-04, early morning)
 
 - **Merged 2026-12-04** as `b763d58` (squash), after Maximilian said to merge it. CI "Type-check and build" passed on `29782cc`. Not released.
