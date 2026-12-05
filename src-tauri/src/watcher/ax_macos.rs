@@ -174,6 +174,19 @@ fn attr_settable(elem: AXUIElementRef, attr: &str) -> bool {
     err == K_AX_ERROR_SUCCESS && settable != 0
 }
 
+/// Lightweight window identity hash for `pid` without reading `AXTitle` (saves an AX IPC on
+/// paste focus checks where only window identity is needed).
+pub fn focused_window_token(pid: u32) -> Option<u32> {
+    if pid == 0 || !crate::hotkey::accessibility_trusted(false) {
+        return None;
+    }
+    let app = CfGuard::new(unsafe { AXUIElementCreateApplication(pid as i32) })?;
+    unsafe { AXUIElementSetMessagingTimeout(app.as_ptr(), 0.05) };
+    let win = copy_attr(app.as_ptr(), "AXFocusedWindow")?;
+    let hash = unsafe { CFHash(win.as_ptr()) };
+    Some((hash as u32) ^ ((hash >> 32) as u32))
+}
+
 /// A stable-ish 32-bit hash token for the currently focused window of `pid` (used by
 /// `paste::foreground` to notice when the user switched windows inside the same app) and that
 /// window's `AXTitle` (used to pick the AI clean-up style), from one `AXFocusedWindow` read. Both

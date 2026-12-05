@@ -8,9 +8,13 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
-use crossbeam_channel::{Sender, bounded, unbounded};
+use crossbeam_channel::{Receiver, Sender, bounded, unbounded};
+use parking_lot::Mutex;
 
 use crate::constants::PREPASTE_CHECK_MAX_MS;
+
+/// Max age of a speculative overlapped pre-paste check before we re-query synchronously.
+const SPECULATIVE_MAX_AGE_MS: u64 = 1_500;
 
 /// What to do with a paste.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -83,10 +87,17 @@ mod platform {
         reply: Sender<Option<FocusFacts>>,
     }
 
+    struct PendingCheck {
+        target_pid: u32,
+        started: Instant,
+        rx: Receiver<Option<FocusFacts>>,
+    }
+
     #[derive(Clone)]
     pub struct Checker {
         tx: Sender<Request>,
         busy: Arc<AtomicBool>,
+        pending: Arc<Mutex<Option<PendingCheck>>>,
     }
 
     impl Checker {
@@ -108,7 +119,7 @@ mod platform {
                     worker_busy.store(false, Ordering::SeqCst);
                 }
             })?;
-            Ok(Self { tx, busy })
+            Ok(Self { tx, busy, pending: Arc::new(Mutex::new(None)) })
         }
 
         pub fn prime(&self) {
@@ -121,8 +132,41 @@ mod platform {
             }
         }
 
+        /// Launch a speculative focus-editability query in parallel with STT / AI clean-up so
+        /// `check` can consume the already-completed answer with ~0 ms wait.
+        pub fn start_check(&self, target_pid: u32) {
+            if target_pid == 0 || self.busy.swap(true, Ordering::SeqCst) {
+                return;
+            }
+            let (reply, rx) = bounded(1);
+            if self.tx.send(Request { target_pid, reply }).is_err() {
+                self.busy.store(false, Ordering::SeqCst);
+                return;
+            }
+            *self.pending.lock() = Some(PendingCheck { target_pid, started: Instant::now(), rx });
+        }
+
         pub fn check(&self, target_pid: u32, app: &str) -> PrePaste {
             let t = Instant::now();
+            if let Some(p) = self.pending.lock().take()
+                && p.target_pid == target_pid
+                && p.started.elapsed() < Duration::from_millis(SPECULATIVE_MAX_AGE_MS)
+            {
+                let rem = Duration::from_millis(PREPASTE_CHECK_MAX_MS).saturating_sub(p.started.elapsed());
+                if let Ok(facts) = p.rx.recv_timeout(rem) {
+                    let decision = decide(facts.as_ref(), target_pid, app);
+                    tracing::info!(
+                        %app,
+                        ms = t.elapsed().as_millis() as u64,
+                        speculative = true,
+                        control = facts.as_ref().map(|f| control_type_name(f.control_type)).unwrap_or("none"),
+                        writable_value = facts.as_ref().is_some_and(|f| f.value_pattern && !f.value_read_only),
+                        decision = ?decision,
+                        "pre-paste check"
+                    );
+                    return decision;
+                }
+            }
             if self.busy.swap(true, Ordering::SeqCst) {
                 tracing::info!(%app, "pre-paste check still busy with the last one; pasting");
                 return PrePaste::Paste;
@@ -212,10 +256,17 @@ mod platform {
         Check { reply: Sender<Option<FocusFacts>> },
     }
 
+    struct PendingCheck {
+        target_pid: u32,
+        started: Instant,
+        rx: Receiver<Option<FocusFacts>>,
+    }
+
     #[derive(Clone)]
     pub struct Checker {
         tx: Sender<Request>,
         busy: Arc<AtomicBool>,
+        pending: Arc<Mutex<Option<PendingCheck>>>,
     }
 
     impl Checker {
@@ -245,7 +296,7 @@ mod platform {
                     worker_busy.store(false, Ordering::SeqCst);
                 }
             })?;
-            Ok(Self { tx, busy })
+            Ok(Self { tx, busy, pending: Arc::new(Mutex::new(None)) })
         }
 
         pub fn prime(&self) {
@@ -257,8 +308,41 @@ mod platform {
             }
         }
 
+        /// Launch a speculative focus-editability query in parallel with STT / AI clean-up so
+        /// `check` can consume the already-completed answer with ~0 ms wait.
+        pub fn start_check(&self, target_pid: u32) {
+            if target_pid == 0 || self.busy.swap(true, Ordering::SeqCst) {
+                return;
+            }
+            let (reply, rx) = bounded(1);
+            if self.tx.send(Request::Check { reply }).is_err() {
+                self.busy.store(false, Ordering::SeqCst);
+                return;
+            }
+            *self.pending.lock() = Some(PendingCheck { target_pid, started: Instant::now(), rx });
+        }
+
         pub fn check(&self, target_pid: u32, app: &str) -> PrePaste {
             let t = Instant::now();
+            if let Some(p) = self.pending.lock().take()
+                && p.target_pid == target_pid
+                && p.started.elapsed() < Duration::from_millis(SPECULATIVE_MAX_AGE_MS)
+            {
+                let rem = Duration::from_millis(PREPASTE_CHECK_MAX_MS).saturating_sub(p.started.elapsed());
+                if let Ok(facts) = p.rx.recv_timeout(rem) {
+                    let decision = decide(facts.as_ref(), target_pid, app);
+                    tracing::info!(
+                        %app,
+                        ms = t.elapsed().as_millis() as u64,
+                        speculative = true,
+                        role = facts.as_ref().map(|f| f.role.as_str()).unwrap_or("none"),
+                        writable_value = facts.as_ref().is_some_and(|f| f.value_settable),
+                        decision = ?decision,
+                        "pre-paste check"
+                    );
+                    return decision;
+                }
+            }
             if self.busy.swap(true, Ordering::SeqCst) {
                 tracing::info!(%app, "pre-paste check still busy with the last one; pasting");
                 return PrePaste::Paste;

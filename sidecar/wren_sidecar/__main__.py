@@ -10,6 +10,13 @@ from __future__ import annotations
 
 import argparse
 import os
+
+# Keep small GEMV ops (e.g. Parakeet's 640-dim NumPy joiner) single-threaded before numpy loads.
+os.environ.setdefault("OPENBLAS_NUM_THREADS", "1")
+os.environ.setdefault("OMP_NUM_THREADS", "1")
+os.environ.setdefault("MKL_NUM_THREADS", "1")
+os.environ.setdefault("NUMEXPR_NUM_THREADS", "1")
+
 import queue
 import sys
 import threading
@@ -82,7 +89,11 @@ def main(argv: list[str] | None = None) -> int:
                     if handler.transcriber is None:
                         os._exit(0)  # still loading: nothing to finish
                     return
-                if kind == "transcribe" and handler.transcriber is not None:
+                if kind == "stream_cancel":
+                    handler.mark_cancelled(msg["id"])
+                    work.put(msg)
+                    continue
+                if kind in ("transcribe", "stream_start", "stream_audio", "stream_finish") and handler.transcriber is not None:
                     work.put(msg)
                     continue
                 for reply in handler.handle(msg):  # ping, or transcribe before ready

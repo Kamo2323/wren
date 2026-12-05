@@ -127,11 +127,13 @@ pub const REPETITION_MAX_PHRASE_WORDS: usize = 8;
 pub const PROMPT_ECHO_MIN_WORDS: usize = 3;
 
 /// Paste (spec §7): while waiting for the chord keys to come up, check this often.
-pub const KEYUP_POLL_MS: u64 = 10;
-/// After Ctrl+V, check for the clipboard read receipt this often…
-pub const PASTE_READ_POLL_MS: u64 = 10;
+pub const KEYUP_POLL_MS: u64 = 2;
+/// After Ctrl+V, check for the clipboard read receipt this often (fallback when not condvar-signalled)…
+pub const PASTE_READ_POLL_MS: u64 = 1;
 /// …for at most this long (then Ctrl+Shift+V once, waited for just as long).
 pub const PASTE_READ_WAIT_MS: u64 = 1_000;
+/// Delay between synthetic ⌘V key-down and key-up on macOS (ms).
+pub const MACOS_CMD_V_HOLD_MS: u64 = 2;
 /// `OpenClipboard` is retried this many times, this far apart, when another app holds it.
 pub const CLIPBOARD_OPEN_RETRIES: u32 = 5;
 pub const CLIPBOARD_OPEN_RETRY_MS: u64 = 20;

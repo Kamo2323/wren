@@ -14,6 +14,10 @@ pub const VERSION: u32 = 1;
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum Request {
     Transcribe { id: String, audio_path: String, bias_terms: Vec<String>, prompt: String },
+    StreamStart { id: String, bias_terms: Vec<String>, prompt: String },
+    StreamAudio { id: String, pcm_b64: String },
+    StreamFinish { id: String },
+    StreamCancel { id: String },
     Ping,
     Pong,
     Shutdown,
@@ -43,6 +47,8 @@ pub struct Caps {
     pub hotwords: bool,
     pub prompt: bool,
     pub vad: bool,
+    /// true when the sidecar accepts `stream_start`/`stream_audio`/`stream_finish`/`stream_cancel`.
+    pub streaming: bool,
 }
 
 /// Sidecar → Wren.
@@ -57,6 +63,13 @@ pub enum Incoming {
         vram_mb: u64,
         #[serde(default)]
         caps: Caps,
+    },
+    Partial {
+        id: String,
+        chunk_index: u32,
+        text: String,
+        #[serde(default)]
+        finalized: bool,
     },
     Result {
         id: String,
@@ -83,6 +96,13 @@ pub enum Incoming {
 impl std::fmt::Debug for Incoming {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
+            Incoming::Partial { id, chunk_index, text, finalized } => f
+                .debug_struct("Partial")
+                .field("id", id)
+                .field("chunk_index", chunk_index)
+                .field("text_chars", &text.chars().count())
+                .field("finalized", finalized)
+                .finish(),
             Incoming::Result { id, text, speech_ms, infer_ms, segments } => f
                 .debug_struct("Result")
                 .field("id", id)
@@ -192,7 +212,7 @@ mod tests {
                 device: "cuda".into(),
                 compute: "int8_float16".into(),
                 vram_mb: 1400,
-                caps: Caps { hotwords: false, prompt: true, vad: true },
+                caps: Caps { hotwords: false, prompt: true, vad: true, streaming: false },
             }
         );
     }

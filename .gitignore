@@ -6,6 +6,9 @@ bench/.venv/
 bench/.venv-sherpa/
 bench/models/
 bench/out/
+bench/speed-dashboard.html
+bench/speed-dashboard-data.js
+bench/speed-dashboard-data.json
 
 # Build output
 node_modules/

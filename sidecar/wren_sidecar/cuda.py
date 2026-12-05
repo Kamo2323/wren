@@ -28,15 +28,32 @@ def nvidia_root() -> Path:
 
 
 def add_dll_directories() -> list[str]:
-    """Idempotent. Returns the folders added."""
+    """Idempotent. Adds all `site-packages/nvidia/*/bin` folders to PATH and Windows DLL search path.
+
+    Covers cuBLAS, cuDNN 9 (including lazy-loaded sublibraries for ONNX Runtime CUDA EP), cuFFT,
+    cuRAND, NVRTC, and CUDA runtime wheels.
+    """
     if _added:
         return list(_added)
-    for sub in REQUIRED_DLLS:
-        bin_dir = nvidia_root() / sub / "bin"
+    root = nvidia_root()
+    if not root.is_dir():
+        return []
+    cur_path = os.environ.get("PATH", "")
+    new_paths: list[str] = []
+    for sub in sorted(root.iterdir()):
+        bin_dir = sub / "bin"
         if bin_dir.is_dir():
-            os.add_dll_directory(str(bin_dir))
-            os.environ["PATH"] = str(bin_dir) + os.pathsep + os.environ.get("PATH", "")
-            _added.append(str(bin_dir))
+            s = str(bin_dir)
+            if hasattr(os, "add_dll_directory"):
+                try:
+                    os.add_dll_directory(s)
+                except OSError:
+                    pass
+            if s not in cur_path:
+                new_paths.append(s)
+            _added.append(s)
+    if new_paths:
+        os.environ["PATH"] = os.pathsep.join(new_paths) + os.pathsep + cur_path
     return list(_added)
 
 

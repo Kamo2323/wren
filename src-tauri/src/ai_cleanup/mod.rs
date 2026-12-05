@@ -6,8 +6,8 @@
 //! `AI_CLEANUP_TIMEOUT_MS`, unreachable, or there is no key.
 //!
 //! One non-streaming `POST /v1/messages` (API version 2026-10-21): no `temperature`, no assistant
-//! prefill, `output_config.effort: "low"` for speed, worked examples as earlier turns, and the fixed
-//! prompt + examples marked for caching when they are long enough to be cached.
+//! prefill, `thinking: { "type": "disabled" }` for lowest latency, worked examples as earlier
+//! turns, and the fixed prompt + examples marked for caching when they are long enough to be cached.
 //!
 //! Privacy: only the text is sent (never audio, never the window title). Logs carry timings, sizes,
 //! the category and outcomes, never the text.
@@ -93,7 +93,7 @@ pub fn request_body(model: &str, target: AppCategory, coding_style: CodingStyle,
     json!({
         "model": model,
         "max_tokens": max_tokens(text),
-        "output_config": { "effort": "low" },
+        "thinking": { "type": "disabled" },
         "system": [{ "type": "text", "text": system }],
         "messages": messages,
     })
@@ -160,9 +160,84 @@ pub struct Cleaned {
     pub ms: u64,
 }
 
-/// The clean-up request through `client` to `url` (the Messages API, or a fake in tests).
+/// Minimum word count before a word-preserving dictation is split into two concurrent Claude calls.
+/// Below this, a single request is already fast; above it, splitting halves output-token decode time.
+const PARALLEL_SPLIT_MIN_WORDS: usize = 60;
+
+/// Splits a long word-preserving dictation (`General`, `Messaging`, `Coding::Tidy`) at a sentence
+/// or clause boundary near the midpoint so both halves can be cleaned concurrently over the shared
+/// HTTP/2 connection. `Email` (global greeting/sign-off layout) and `Coding::Rewrite` (global
+/// reordering and self-corrections) always run as a single call.
+pub fn split_for_parallel(text: &str, target: AppCategory, coding_style: CodingStyle) -> Option<(&str, &str)> {
+    let word_preserving = match target {
+        AppCategory::General | AppCategory::Messaging => true,
+        AppCategory::Coding => coding_style == CodingStyle::Tidy,
+        AppCategory::Email => false,
+    };
+    if !word_preserving {
+        return None;
+    }
+    let mut spans: Vec<(usize, usize, &str)> = Vec::new();
+    let mut in_word = false;
+    let mut start = 0;
+    for (idx, ch) in text.char_indices() {
+        if ch.is_whitespace() {
+            if in_word {
+                spans.push((start, idx, &text[start..idx]));
+                in_word = false;
+            }
+        } else if !in_word {
+            start = idx;
+            in_word = true;
+        }
+    }
+    if in_word {
+        spans.push((start, text.len(), &text[start..]));
+    }
+    let n = spans.len();
+    if n < PARALLEL_SPLIT_MIN_WORDS {
+        return None;
+    }
+    let lo = (n * 35) / 100;
+    let hi = (n * 65) / 100;
+    let mid = n / 2;
+
+    // 1. Prefer splitting right after sentence-ending punctuation near the midpoint.
+    let mut cut_byte: Option<usize> = None;
+    let mut best_dist = usize::MAX;
+    for (i, &(_, end, word)) in spans.iter().enumerate().take(hi).skip(lo.max(1)) {
+        if word.ends_with(['.', '?', '!']) {
+            let d = (i + 1).abs_diff(mid);
+            if d < best_dist {
+                best_dist = d;
+                cut_byte = Some(end);
+            }
+        }
+    }
+    // 2. Otherwise split right before a natural clause conjunction near the midpoint.
+    if cut_byte.is_none() {
+        for (i, &(w_start, _, word)) in spans.iter().enumerate().take(hi).skip(lo.max(1)) {
+            let lower = word.to_ascii_lowercase();
+            if matches!(lower.as_str(), "and" | "so" | "but" | "then" | "also" | "because" | "however") {
+                let d = i.abs_diff(mid);
+                if d < best_dist {
+                    best_dist = d;
+                    cut_byte = Some(w_start);
+                }
+            }
+        }
+    }
+    let split_at = cut_byte.unwrap_or(spans[mid].0);
+    let left = text[..split_at].trim();
+    let right = text[split_at..].trim();
+    if left.split_whitespace().count() < 20 || right.split_whitespace().count() < 20 {
+        return None;
+    }
+    Some((left, right))
+}
+
 #[allow(clippy::too_many_arguments)]
-pub fn clean_with(
+fn clean_single_with(
     client: &reqwest::blocking::Client,
     url: &str,
     key: &str,
@@ -183,6 +258,42 @@ pub fn clean_with(
         tracing::info!(ms, stop = %stop, category = target.as_str(), "AI clean-up gave no usable text");
     }
     Ok(Cleaned { text: reply, usage, ms })
+}
+
+/// The clean-up request through `client` to `url` (the Messages API, or a fake in tests).
+/// Long word-preserving dictations are split at a sentence/clause boundary and cleaned concurrently.
+#[allow(clippy::too_many_arguments)]
+pub fn clean_with(
+    client: &reqwest::blocking::Client,
+    url: &str,
+    key: &str,
+    model: &str,
+    target: AppCategory,
+    coding_style: CodingStyle,
+    text: &str,
+) -> Result<Cleaned, ClaudeError> {
+    if let Some((left, right)) = split_for_parallel(text, target, coding_style) {
+        let t = Instant::now();
+        let (r1, r2) = std::thread::scope(|s| {
+            let h1 = s.spawn(|| clean_single_with(client, url, key, model, target, coding_style, left));
+            let r2 = clean_single_with(client, url, key, model, target, coding_style, right);
+            let r1 = h1.join().unwrap_or_else(|_| Err(ClaudeError::Network("clean-up worker panicked".into())));
+            (r1, r2)
+        });
+        let (c1, c2) = (r1?, r2?);
+        let usage = Usage {
+            input: c1.usage.input + c2.usage.input,
+            output: c1.usage.output + c2.usage.output,
+            cache_read: c1.usage.cache_read + c2.usage.cache_read,
+            cache_write: c1.usage.cache_write + c2.usage.cache_write,
+        };
+        let joined = match (c1.text, c2.text) {
+            (Some(a), Some(b)) => Some(format!("{a} {b}")),
+            _ => None,
+        };
+        return Ok(Cleaned { text: joined, usage, ms: t.elapsed().as_millis() as u64 });
+    }
+    clean_single_with(client, url, key, model, target, coding_style, text)
 }
 
 /// One client for every clean-up, so its pooled connection to the API is reused (and can be opened

@@ -22,7 +22,7 @@ use crate::constants::{
 use anyhow::{Context, Result, anyhow, bail};
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
 use crossbeam_channel::{Receiver, Sender};
-use parking_lot::Mutex;
+use parking_lot::{Condvar, Mutex};
 use rubato::audioadapter_buffers::direct::InterleavedSlice;
 use rubato::{Fft, FixedSync, Indexing, Resampler};
 use std::fs::File;
@@ -38,8 +38,13 @@ pub const TEST_AUDIO_ENV: &str = "WREN_TEST_AUDIO";
 
 /// Frames the resampler takes per step.
 const RESAMPLER_CHUNK_FRAMES: usize = 1024;
+/// Streaming PCM tap batch size: 160 ms at 16 kHz (5 Silero VAD 512-sample frames).
+const STREAM_TAP_SAMPLES: usize = 2560;
 /// `last_sound_ms` before any sound arrived.
 const NEVER: u64 = u64::MAX;
+
+/// Optional real-time 16 kHz mono PCM16 tap invoked from the audio writer thread while recording.
+pub type PcmTap = Arc<dyn Fn(&[i16]) + Send + Sync>;
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct Recording {
@@ -111,12 +116,13 @@ impl Clock {
 }
 
 struct Feeder {
-    stop: Arc<AtomicBool>,
+    stop: Arc<(Mutex<bool>, Condvar)>,
     handle: JoinHandle<()>,
 }
 
 struct Active {
     stream: Option<MicStream>,
+    stopped: Arc<AtomicBool>,
     feeder: Option<Feeder>,
     tx: Sender<Chunk>,
     writer: JoinHandle<Result<u64>>,
@@ -130,6 +136,8 @@ pub struct AudioRecorder {
     level_tx: Sender<f32>,
     test_audio: Option<PathBuf>,
     active: Mutex<Option<Active>>,
+    /// Previous stream being torn down off the dictation-stop critical path.
+    reaper: Mutex<Option<JoinHandle<()>>>,
 }
 
 impl AudioRecorder {
@@ -157,7 +165,19 @@ impl AudioRecorder {
     }
 
     fn with_test_audio(device: Option<String>, level_tx: Sender<f32>, test_audio: Option<PathBuf>) -> Self {
-        Self { device: Mutex::new(device), level_tx, test_audio, active: Mutex::new(None) }
+        Self {
+            device: Mutex::new(device),
+            level_tx,
+            test_audio,
+            active: Mutex::new(None),
+            reaper: Mutex::new(None),
+        }
+    }
+
+    fn join_reaper(&self) {
+        if let Some(h) = self.reaper.lock().take() {
+            let _ = h.join();
+        }
     }
 
     /// Start capturing into `wav_path` (the stream is opened here). One recording at a time.
@@ -165,26 +185,37 @@ impl AudioRecorder {
     /// The device is opened *before* the recorder's lock is taken (a cold WASAPI open can take over a
     /// second), so `silence_ms`/`elapsed_ms`/`stop` callers are never blocked behind it.
     pub fn start(&self, wav_path: PathBuf) -> Result<()> {
+        self.start_with_tap(wav_path, None)
+    }
+
+    /// Start capturing into `wav_path` while also streaming 16 kHz PCM16 batches to `tap` in real time.
+    pub fn start_with_tap(&self, wav_path: PathBuf, tap: Option<PcmTap>) -> Result<()> {
         if self.active.lock().is_some() {
             bail!("already recording");
         }
+        // Finish any prior async stream teardown before opening a new input stream.
+        self.join_reaper();
         if let Some(dir) = wav_path.parent() {
             std::fs::create_dir_all(dir).with_context(|| format!("cannot create {}", dir.display()))?;
         }
         let clock = Arc::new(Clock::new());
+        let stopped = Arc::new(AtomicBool::new(false));
         let (tx, rx) = crossbeam_channel::unbounded::<Chunk>();
         // Blocks are buffered in the channel until the writer thread starts below.
         let (rate, stream, feeder) = match &self.test_audio {
             Some(path) => start_feeder(path, tx.clone()).map(|(rate, feeder)| (rate, None, Some(feeder)))?,
             None => {
                 let name = self.device.lock().clone();
-                open_stream(name.as_deref(), tx.clone()).map(|(rate, stream)| (rate, Some(stream), None))?
+                open_stream(name.as_deref(), tx.clone(), stopped.clone())
+                    .map(|(rate, stream)| (rate, Some(stream), None))?
             }
         };
         let stop_source = |stream: Option<MicStream>, feeder: Option<Feeder>| {
+            stopped.store(true, Ordering::Release);
             drop(stream);
             if let Some(f) = feeder {
-                f.stop.store(true, Ordering::Relaxed);
+                *f.stop.0.lock() = true;
+                f.stop.1.notify_all();
                 let _ = f.handle.join();
             }
         };
@@ -215,7 +246,7 @@ impl AudioRecorder {
             let level_tx = self.level_tx.clone();
             match std::thread::Builder::new()
                 .name("wren-audio-writer".into())
-                .spawn(move || run_writer(rx, rate, wav, &clock, &level_tx))
+                .spawn(move || run_writer(rx, rate, wav, &clock, &level_tx, tap))
             {
                 Ok(h) => h,
                 Err(err) => {
@@ -226,7 +257,7 @@ impl AudioRecorder {
                 }
             }
         };
-        *active = Some(Active { stream, feeder, tx, writer, wav_path, clock });
+        *active = Some(Active { stream, stopped, feeder, tx, writer, wav_path, clock });
         Ok(())
     }
 
@@ -235,7 +266,13 @@ impl AudioRecorder {
         let active = self.active.lock().take().ok_or_else(|| anyhow!("not recording"))?;
         let heard = active.clock.heard.load(Ordering::Relaxed);
         let wav_path = active.wav_path.clone();
-        let samples = finish(active)?;
+        let (samples, stream_reap) = finish(active, true)?;
+        if let Some(h) = stream_reap {
+            let prev = self.reaper.lock().replace(h);
+            if let Some(p) = prev {
+                let _ = p.join();
+            }
+        }
         Ok(Recording {
             wav_path,
             duration_ms: samples * 1000 / ENGINE_SAMPLE_RATE as u64,
@@ -247,8 +284,16 @@ impl AudioRecorder {
     pub fn cancel(&self) {
         if let Some(active) = self.active.lock().take() {
             let path = active.wav_path.clone();
-            if let Err(err) = finish(active) {
-                tracing::warn!(error = %err, "recording cancel: writer failed");
+            match finish(active, true) {
+                Ok((_, stream_reap)) => {
+                    if let Some(h) = stream_reap {
+                        let prev = self.reaper.lock().replace(h);
+                        if let Some(p) = prev {
+                            let _ = p.join();
+                        }
+                    }
+                }
+                Err(err) => tracing::warn!(error = %err, "recording cancel: writer failed"),
             }
             let _ = std::fs::remove_file(path);
         }
@@ -289,22 +334,41 @@ impl AudioRecorder {
 impl Drop for AudioRecorder {
     fn drop(&mut self) {
         if let Some(active) = self.active.get_mut().take() {
-            let _ = finish(active);
+            let _ = finish(active, false);
+        }
+        if let Some(h) = self.reaper.get_mut().take() {
+            let _ = h.join();
         }
     }
 }
 
-/// Stop the source, flush the writer, finalise the WAV. Returns 16 kHz samples written.
-fn finish(active: Active) -> Result<u64> {
-    let Active { stream, feeder, tx, writer, .. } = active;
-    drop(stream); // no more callbacks
+/// Stop the source, flush the writer, finalise the WAV. Returns 16 kHz samples written and an
+/// optional background handle tearing down the audio device stream off the critical path.
+fn finish(active: Active, async_reap: bool) -> Result<(u64, Option<JoinHandle<()>>)> {
+    let Active { stream, stopped, feeder, tx, writer, .. } = active;
+    // Gate audio callbacks first so no further blocks are queued after release.
+    stopped.store(true, Ordering::Release);
     if let Some(f) = feeder {
-        f.stop.store(true, Ordering::Relaxed);
+        *f.stop.0.lock() = true;
+        f.stop.1.notify_all();
         let _ = f.handle.join();
     }
+    // End the writer immediately before blocking on CoreAudio/WASAPI device teardown.
     let _ = tx.send(Chunk::End);
     drop(tx);
-    writer.join().map_err(|_| anyhow!("audio writer thread panicked"))?
+    let reaper = match (stream, async_reap) {
+        (Some(s), true) => std::thread::Builder::new()
+            .name("wren-audio-reap".into())
+            .spawn(move || drop(s))
+            .ok(),
+        (Some(s), false) => {
+            drop(s);
+            None
+        }
+        (None, _) => None,
+    };
+    let samples = writer.join().map_err(|_| anyhow!("audio writer thread panicked"))??;
+    Ok((samples, reaper))
 }
 
 /// Open the device once at startup (WASAPI and COM set-up cost a few hundred ms the first time), so
@@ -319,9 +383,11 @@ fn warm_up_input(name: Option<&str>) {
     }
 }
 
-fn open_stream(name: Option<&str>, tx: Sender<Chunk>) -> Result<(u32, MicStream)> {
+fn open_stream(name: Option<&str>, tx: Sender<Chunk>, stopped: Arc<AtomicBool>) -> Result<(u32, MicStream)> {
     open_mono_input(name, Arc::new(move |mono| {
-        let _ = tx.send(Chunk::Samples(mono));
+        if !stopped.load(Ordering::Acquire) {
+            let _ = tx.send(Chunk::Samples(mono));
+        }
     }))
 }
 
@@ -523,7 +589,7 @@ where
 /// each when it would have been captured.
 fn start_feeder(path: &Path, tx: Sender<Chunk>) -> Result<(u32, Feeder)> {
     let (rate, samples) = read_wav_mono(path)?;
-    let stop = Arc::new(AtomicBool::new(false));
+    let stop = Arc::new((Mutex::new(false), Condvar::new()));
     let stop2 = stop.clone();
     let handle = std::thread::Builder::new()
         .name("wren-test-audio".into())
@@ -532,13 +598,18 @@ fn start_feeder(path: &Path, tx: Sender<Chunk>) -> Result<(u32, Feeder)> {
             let started = Instant::now();
             for (i, block) in samples.chunks(chunk).enumerate() {
                 let due = started + Duration::from_millis(TEST_AUDIO_CHUNK_MS * (i as u64 + 1));
-                while Instant::now() < due {
-                    if stop2.load(Ordering::Relaxed) {
+                {
+                    let mut flag = stop2.0.lock();
+                    while !*flag && Instant::now() < due {
+                        if stop2.1.wait_until(&mut flag, due).timed_out() {
+                            break;
+                        }
+                    }
+                    if *flag {
                         return;
                     }
-                    std::thread::sleep((due - Instant::now()).min(Duration::from_millis(TEST_AUDIO_CHUNK_MS)));
                 }
-                if stop2.load(Ordering::Relaxed) || tx.send(Chunk::Samples(block.to_vec())).is_err() {
+                if tx.send(Chunk::Samples(block.to_vec())).is_err() {
                     return;
                 }
             }
@@ -571,9 +642,10 @@ fn run_writer(
     wav: hound::WavWriter<BufWriter<File>>,
     clock: &Clock,
     level_tx: &Sender<f32>,
+    tap: Option<PcmTap>,
 ) -> Result<u64> {
     let mut resampler = Resampler16k::new(rate)?;
-    let mut sink = Sink::new(wav, clock, level_tx);
+    let mut sink = Sink::new(wav, clock, level_tx, tap);
     let mut out = Vec::new();
     for chunk in rx.iter() {
         match chunk {
@@ -590,7 +662,7 @@ fn run_writer(
     sink.finish()
 }
 
-/// 16 kHz samples → WAV + level windows.
+/// 16 kHz samples → WAV + level windows + optional real-time PCM16 tap.
 struct Sink<'a> {
     wav: hound::WavWriter<BufWriter<File>>,
     error: Option<hound::Error>,
@@ -601,10 +673,13 @@ struct Sink<'a> {
     silence: f32,
     clock: &'a Clock,
     level_tx: &'a Sender<f32>,
+    tap: Option<PcmTap>,
+    tap_buf: Vec<i16>,
 }
 
 impl<'a> Sink<'a> {
-    fn new(wav: hound::WavWriter<BufWriter<File>>, clock: &'a Clock, level_tx: &'a Sender<f32>) -> Self {
+    fn new(wav: hound::WavWriter<BufWriter<File>>, clock: &'a Clock, level_tx: &'a Sender<f32>, tap: Option<PcmTap>) -> Self {
+        let cap = if tap.is_some() { STREAM_TAP_SAMPLES } else { 0 };
         Self {
             wav,
             error: None,
@@ -615,16 +690,26 @@ impl<'a> Sink<'a> {
             silence: silence_rms(),
             clock,
             level_tx,
+            tap,
+            tap_buf: Vec::with_capacity(cap),
         }
     }
 
     fn push(&mut self, samples: &[f32]) {
         for &s in samples {
             let s = if s.is_finite() { s.clamp(-1.0, 1.0) } else { 0.0 };
+            let i16_sample = (s * i16::MAX as f32).round() as i16;
             if self.error.is_none() {
-                match self.wav.write_sample((s * i16::MAX as f32).round() as i16) {
+                match self.wav.write_sample(i16_sample) {
                     Ok(()) => self.written += 1,
                     Err(e) => self.error = Some(e),
+                }
+            }
+            if let Some(ref tap) = self.tap {
+                self.tap_buf.push(i16_sample);
+                if self.tap_buf.len() >= STREAM_TAP_SAMPLES {
+                    tap(&self.tap_buf);
+                    self.tap_buf.clear();
                 }
             }
             self.sum_sq += (s as f64) * (s as f64);
@@ -642,7 +727,13 @@ impl<'a> Sink<'a> {
         }
     }
 
-    fn finish(self) -> Result<u64> {
+    fn finish(mut self) -> Result<u64> {
+        if let Some(ref tap) = self.tap
+            && !self.tap_buf.is_empty()
+        {
+            tap(&self.tap_buf);
+            self.tap_buf.clear();
+        }
         if let Some(e) = self.error {
             return Err(anyhow!("writing the recording failed: {e}"));
         }

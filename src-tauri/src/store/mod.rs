@@ -108,11 +108,21 @@ pub enum StoreError {
 
 pub type StoreResult<T> = Result<T, StoreError>;
 
+/// Cached dictionary views invalidated on every dictionary write (eliminates repeated SQLite
+/// scans on the dictation critical path).
+#[derive(Default)]
+struct DictCache {
+    bias_terms: Option<(usize, Vec<String>)>,
+    active_replacements: Option<Vec<Replacement>>,
+    active_terms: Option<Vec<(i64, String)>>,
+}
+
 /// The database handle. If the file could not be opened at startup the store is *unavailable*:
 /// the app keeps running and every call returns `StoreError::Unavailable` with the reason.
 pub struct Store {
     conn: Option<Mutex<Connection>>,
     unavailable: Option<String>,
+    dict_cache: Mutex<DictCache>,
 }
 
 /// RFC 3339 UTC with milliseconds — sorts correctly as text.
@@ -418,12 +428,19 @@ impl Store {
         if let schema::Migrated::TooNew { found, known } = schema::migrate(&mut conn)? {
             return Err(StoreError::TooNew { found, known });
         }
-        Ok(Store { conn: Some(Mutex::new(conn)), unavailable: None })
+        Ok(Store { conn: Some(Mutex::new(conn)), unavailable: None, dict_cache: Mutex::new(DictCache::default()) })
     }
 
     /// A store that could not be opened; every call fails with `reason`.
     pub fn unavailable(reason: impl Into<String>) -> Store {
-        Store { conn: None, unavailable: Some(reason.into()) }
+        Store { conn: None, unavailable: Some(reason.into()), dict_cache: Mutex::new(DictCache::default()) }
+    }
+
+    fn invalidate_dict_cache(&self) {
+        let mut c = self.dict_cache.lock();
+        c.bias_terms = None;
+        c.active_replacements = None;
+        c.active_terms = None;
     }
 
     pub fn unavailable_reason(&self) -> Option<&str> {
@@ -732,7 +749,7 @@ impl Store {
             return Err(StoreError::Invalid("Type a word first.".into()));
         }
         let conn = self.conn()?;
-        match find_term(&conn, word)? {
+        let res = match find_term(&conn, word)? {
             Some(e) => {
                 if e.status != Status::Active {
                     update_status(&conn, e.id, Status::Active)?;
@@ -743,7 +760,11 @@ impl Store {
                 let id = insert_entry(&conn, EntryKind::Term, None, word, source, Status::Active, None, None)?;
                 entry_by_id(&conn, id)
             }
+        };
+        if res.is_ok() {
+            self.invalidate_dict_cache();
         }
+        res
     }
 
     /// Add a replacement. An active one replaces any live rule for the same `from` (ignoring case).
@@ -761,6 +782,7 @@ impl Store {
         };
         let entry = entry_by_id(&txn, id)?;
         txn.commit()?;
+        self.invalidate_dict_cache();
         Ok(entry)
     }
 
@@ -777,12 +799,18 @@ impl Store {
             }
         }
         txn.commit()?;
+        self.invalidate_dict_cache();
         Ok(())
     }
 
     pub fn delete_entry(&self, id: i64) -> StoreResult<()> {
         let n = self.conn()?.execute("DELETE FROM dictionary_entries WHERE id = ?1", [id])?;
-        if n == 0 { Err(StoreError::NotFound) } else { Ok(()) }
+        if n == 0 {
+            Err(StoreError::NotFound)
+        } else {
+            self.invalidate_dict_cache();
+            Ok(())
+        }
     }
 
     /// Add one hit per id (an id listed twice counts twice). Unknown ids are skipped.
@@ -799,12 +827,19 @@ impl Store {
             }
         }
         txn.commit()?;
+        // Hit counts can change `bias_terms` ordering; replacements & active term ids are unchanged.
+        self.dict_cache.lock().bias_terms = None;
         Ok(())
     }
 
     /// Terms to bias the model (spec §8): active manual and learned terms by hits then recency,
     /// then seed terms, at most `max`.
     pub fn bias_terms(&self, max: usize) -> StoreResult<Vec<String>> {
+        if let Some((cached_max, ref terms)) = self.dict_cache.lock().bias_terms
+            && cached_max == max
+        {
+            return Ok(terms.clone());
+        }
         let conn = self.conn()?;
         let mut st = conn.prepare(
             "SELECT to_text FROM dictionary_entries
@@ -813,11 +848,31 @@ impl Store {
              LIMIT ?1",
         )?;
         let rows = st.query_map([max as i64], |r| r.get(0))?.collect::<rusqlite::Result<Vec<_>>>()?;
+        self.dict_cache.lock().bias_terms = Some((max, rows.clone()));
+        Ok(rows)
+    }
+
+    /// Active terms `(id, to_text)` cached in memory for fast post-paste hit accounting.
+    pub fn active_terms(&self) -> StoreResult<Vec<(i64, String)>> {
+        if let Some(ref terms) = self.dict_cache.lock().active_terms {
+            return Ok(terms.clone());
+        }
+        let conn = self.conn()?;
+        let mut st = conn.prepare(
+            "SELECT id, to_text FROM dictionary_entries
+             WHERE kind = 'term' AND status = 'active'
+             ORDER BY created_at DESC, id DESC",
+        )?;
+        let rows = st.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?.collect::<rusqlite::Result<Vec<_>>>()?;
+        self.dict_cache.lock().active_terms = Some(rows.clone());
         Ok(rows)
     }
 
     /// Active replacements, longest `from` first (the pipeline applies them in this order).
     pub fn active_replacements(&self) -> StoreResult<Vec<Replacement>> {
+        if let Some(ref reps) = self.dict_cache.lock().active_replacements {
+            return Ok(reps.clone());
+        }
         let conn = self.conn()?;
         let mut st = conn.prepare(
             "SELECT id, from_text, to_text FROM dictionary_entries
@@ -827,6 +882,7 @@ impl Store {
         let rows = st
             .query_map([], |r| Ok(Replacement { id: r.get(0)?, from: r.get(1)?, to: r.get(2)? }))?
             .collect::<rusqlite::Result<Vec<_>>>()?;
+        self.dict_cache.lock().active_replacements = Some(rows.clone());
         Ok(rows)
     }
 
@@ -911,6 +967,7 @@ impl Store {
         };
         record_event(&txn, transcription_id, from, to, source, &label)?;
         txn.commit()?;
+        self.invalidate_dict_cache();
         Ok(decision)
     }
 
@@ -938,6 +995,7 @@ impl Store {
             params![entry_id, batch, Status::Disabled.as_db(), now_ts()],
         )?;
         txn.commit()?;
+        self.invalidate_dict_cache();
         Ok(())
     }
 
@@ -975,6 +1033,7 @@ impl Store {
         }
         let rep = entry_by_id(&txn, id)?;
         txn.commit()?;
+        self.invalidate_dict_cache();
         Ok((rep, term))
     }
 }

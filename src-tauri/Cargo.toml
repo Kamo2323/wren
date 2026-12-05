@@ -42,7 +42,7 @@ tracing-subscriber = { version = "0.3.23", features = ["json", "env-filter"] }
 uuid = { version = "1.29.0", features = ["v4"] }
 chrono = { version = "0.4.45", features = ["serde"] }
 rusqlite = { version = "0.41.1", features = ["bundled"] }
-reqwest = { version = "0.13", default-features = false, features = ["native-tls", "stream", "blocking", "json"] }
+reqwest = { version = "0.13", default-features = false, features = ["native-tls", "http2", "stream", "blocking", "json"] }
 minisign-verify = "0.2"
 sha2 = "0.10"
 semver = "1"

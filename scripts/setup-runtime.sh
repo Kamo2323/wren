@@ -18,9 +18,9 @@ PYTHON_VERSION="3.12"
 
 # Pinned revisions verified from Hugging Face API. Must match sidecar/runtime-manifest.json (the
 # in-app setup's pins); scripts/unit-tests.mjs checks they agree.
-PRIMARY_NAME="large-v3-turbo-q4"
-PRIMARY_REPO="mlx-community/whisper-large-v3-turbo-q4"
-PRIMARY_REV="660c343bbf4e52ac257f0b7d952e5388e6f93bef"
+PRIMARY_NAME="parakeet-tdt-v2-q8"
+PRIMARY_REPO="johnrobinsn/parakeet-tdt-0.6b-v2-mlx-q8"
+PRIMARY_REV="aad991e02731e67298700cf1f2b86ddaa45dd18c"
 
 FALLBACK_NAME="small.en"
 FALLBACK_REPO="Systran/faster-whisper-small.en"
@@ -123,7 +123,7 @@ download_model() {
   printf '%s\n' "$rev" > "$marker"
 }
 
-download_model "$PRIMARY_NAME" "$PRIMARY_REPO" "$PRIMARY_REV" "weights.npz|weights.safetensors"
+download_model "$PRIMARY_NAME" "$PRIMARY_REPO" "$PRIMARY_REV" "model.safetensors|weights.npz|weights.safetensors"
 download_model "$FALLBACK_NAME" "$FALLBACK_REPO" "$FALLBACK_REV" "model.bin"
 rm -f "$FETCH_PY"
 
@@ -131,9 +131,10 @@ step "Checking the runtime"
 "$VENV_PYTHON" -I -c '
 import platform
 import mlx.core as mx
+import parakeet_mlx
 import mlx_whisper
 import faster_whisper
-print(f"arch={platform.machine()}, mlx={mx.__version__}, default_device={mx.default_device()}, faster-whisper={faster_whisper.__version__}")
+print(f"arch={platform.machine()}, mlx={mx.__version__}, default_device={mx.default_device()}, parakeet-mlx={getattr(parakeet_mlx, \"__version__\", \"ok\")}, faster-whisper={faster_whisper.__version__}")
 '
 
 echo ""

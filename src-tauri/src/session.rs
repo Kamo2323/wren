@@ -32,7 +32,7 @@ use crossbeam_channel::{Receiver, Sender};
 use serde::Serialize;
 
 use crate::ai_cleanup::AppCategory;
-use crate::audio::Recording;
+use crate::audio::{PcmTap, Recording};
 use crate::constants::{
     BIAS_TERMS_MAX, CANCEL_SAVE_AFTER_MS, HANDSFREE_SILENCE_STOP_MS, KEYSTATE_POLL_MS, KEYUP_POLL_MS,
     MAX_RECORDING_MS, NO_SOUND_WARN_MS, POPUP_DELAY_MS, POPUP_ERROR_MS, POPUP_HIDE_AFTER_DISMISS_MS,
@@ -40,12 +40,11 @@ use crate::constants::{
     QUIT_DRAIN_MAX_MS, QUIT_ENGINE_WAIT_MS, RECORDING_WARN_MS, SIDECAR_POLL_MS, SIDECAR_READY_TIMEOUT_MS,
     TRANSCRIBE_TIMEOUT_MS, TRANSCRIBE_TIMEOUT_PER_CLIP, WARMUP_PASTE_GRACE_MS,
 };
-use crate::dictionary::{EntryKind, Status};
-use crate::engine::{EngineError, EngineStatus, TranscribeRequest, TranscribeResult};
+use crate::engine::{EngineError, EngineStatus, PartialChunk, TranscribeRequest, TranscribeResult};
 use crate::hotkey::HotkeyEvent;
 use crate::paste::{ForegroundInfo, PasteResult, REASON_NOT_READ};
 use crate::pipeline::{self, PipelineInput};
-use crate::settings::Settings;
+use crate::settings::{CodingStyle, Settings};
 use crate::store::{Mode, NewTranscription, PasteOutcome, Store};
 
 // ---------------------------------------------------------------------------------------------
@@ -223,6 +222,9 @@ fn ms(d: Duration) -> u64 {
 /// The recorder as the session uses it (`audio::AudioRecorder` in the app, a fake in tests).
 pub trait Recorder: Send + Sync {
     fn start(&self, wav_path: PathBuf) -> anyhow::Result<()>;
+    fn start_with_tap(&self, wav_path: PathBuf, _tap: Option<PcmTap>) -> anyhow::Result<()> {
+        self.start(wav_path)
+    }
     fn stop(&self) -> anyhow::Result<Recording>;
     fn cancel(&self);
     fn silence_ms(&self) -> u64;
@@ -232,6 +234,9 @@ pub trait Recorder: Send + Sync {
 impl Recorder for crate::audio::AudioRecorder {
     fn start(&self, wav_path: PathBuf) -> anyhow::Result<()> {
         crate::audio::AudioRecorder::start(self, wav_path)
+    }
+    fn start_with_tap(&self, wav_path: PathBuf, tap: Option<PcmTap>) -> anyhow::Result<()> {
+        crate::audio::AudioRecorder::start_with_tap(self, wav_path, tap)
     }
     fn stop(&self) -> anyhow::Result<Recording> {
         crate::audio::AudioRecorder::stop(self)
@@ -279,6 +284,24 @@ pub trait Env: Send + Sync + 'static {
     fn recorder(&self) -> Option<&dyn Recorder>;
     fn engine_status(&self) -> EngineStatus;
     fn transcribe(&self, req: TranscribeRequest, timeout: Duration) -> Result<TranscribeResult, EngineError>;
+    /// True when the live engine supports incremental streaming (`stream_start`/`stream_audio`/`stream_finish`).
+    fn supports_streaming(&self) -> bool {
+        false
+    }
+    fn stream_start(
+        &self,
+        _id: &str,
+        _bias_terms: Vec<String>,
+        _prompt: String,
+        _partials: Option<Sender<PartialChunk>>,
+    ) -> Result<(), EngineError> {
+        Err(EngineError::NotReady)
+    }
+    fn stream_audio(&self, _id: &str, _pcm: &[i16]) {}
+    fn stream_finish(&self, _id: &str, _timeout: Duration) -> Result<TranscribeResult, EngineError> {
+        Err(EngineError::NotReady)
+    }
+    fn stream_cancel(&self, _id: &str) {}
     fn foreground(&self) -> ForegroundInfo;
     fn paste(&self, text: &str, target: &ForegroundInfo) -> PasteResult;
     fn copy_text(&self, text: &str) -> anyhow::Result<()>;
@@ -296,6 +319,9 @@ pub trait Env: Send + Sync + 'static {
     fn dictation_started(&self) {}
     /// Text was pasted and read by the target (Task 9: start the correction watcher here).
     fn pasted(&self, _dictation: &PastedDictation) {}
+    /// Optional speculative pre-paste check started in parallel with STT or AI clean-up so
+    /// `target_not_editable` returns immediately when ready.
+    fn prepare_prepaste(&self, _target: &ForegroundInfo) {}
     /// Ruling 24 (Task 9): true only when what has focus in `target` is definitely not editable, so
     /// the text is copied instead of pasted. Must answer within `PREPASTE_CHECK_MAX_MS`.
     fn target_not_editable(&self, _target: &ForegroundInfo) -> bool {
@@ -548,6 +574,163 @@ enum Intent {
     SaveNotice,
 }
 
+/// One finalized streaming phrase batch whose AI clean-up was launched while the user was still speaking.
+struct InflightAiChunk {
+    raw: String,
+    task: std::thread::JoinHandle<Option<String>>,
+}
+
+/// Background dispatcher launching concurrent AI clean-up for finalized streaming phrases AND
+/// non-destructive speculative tail snapshots before hotkey release. Short consecutive finalized
+/// phrases accumulate until reaching `min_words` so none are discarded unnecessarily, and the
+/// dispatcher never blocks on HTTP calls — letting `finish_job` either reuse an exact-matching
+/// speculative tail clean-up immediately or clean `tail_raw` in parallel with any still-in-flight
+/// finalized chunks.
+struct StreamAiHandle {
+    category: AppCategory,
+    coding_style: CodingStyle,
+    cancelled: Arc<AtomicBool>,
+    inflight: Arc<parking_lot::Mutex<Vec<InflightAiChunk>>>,
+    spec: Arc<parking_lot::Mutex<Option<InflightAiChunk>>>,
+    dispatcher: Option<std::thread::JoinHandle<()>>,
+}
+
+impl StreamAiHandle {
+    fn spawn(
+        env: Arc<dyn Env>,
+        rx: Receiver<PartialChunk>,
+        category: AppCategory,
+        coding_style: CodingStyle,
+        prompt: String,
+    ) -> Option<Self> {
+        let cancelled = Arc::new(AtomicBool::new(false));
+        let inflight = Arc::new(parking_lot::Mutex::new(Vec::new()));
+        let spec: Arc<parking_lot::Mutex<Option<InflightAiChunk>>> = Arc::new(parking_lot::Mutex::new(None));
+        let c_flag = cancelled.clone();
+        let c_inflight = inflight.clone();
+        let c_spec = spec.clone();
+        let dispatcher = std::thread::Builder::new()
+            .name("wren-stream-ai".into())
+            .spawn(move || {
+                let replacements = env.store().active_replacements().unwrap_or_default();
+                let check = pipeline::AiCheck::for_target(category, coding_style);
+                let min_words = if category == AppCategory::Coding && coding_style == CodingStyle::Rewrite {
+                    16
+                } else {
+                    6
+                };
+                let mut pending_raw = String::new();
+                for chunk in rx {
+                    if c_flag.load(Ordering::Acquire) {
+                        break;
+                    }
+                    let raw = chunk.text.trim();
+                    if raw.is_empty() {
+                        continue;
+                    }
+                    if !chunk.finalized {
+                        // Non-destructive speculative tail: launch pre-cleaning so hotkey release
+                        // can reuse it verbatim if no further speech arrives.
+                        let spec_raw = if pending_raw.is_empty() {
+                            raw.to_string()
+                        } else {
+                            format!("{pending_raw} {raw}")
+                        };
+                        if c_spec.lock().as_ref().is_some_and(|s| s.raw == spec_raw) {
+                            continue;
+                        }
+                        let local = pipeline::run(
+                            &PipelineInput {
+                                raw: &spec_raw,
+                                speech_ms: 2_000,
+                                clip_ms: 2_000,
+                                prompt: &prompt,
+                                replacements: &replacements,
+                                target: category,
+                                coding_style,
+                            },
+                            None,
+                        );
+                        if local.tidied.is_empty() {
+                            continue;
+                        }
+                        let tidied = local.tidied;
+                        let env_c = env.clone();
+                        let cancel_c = c_flag.clone();
+                        if let Ok(task) = std::thread::Builder::new()
+                            .name("wren-stream-ai-spec".into())
+                            .spawn(move || {
+                                if cancel_c.load(Ordering::Acquire) {
+                                    return None;
+                                }
+                                env_c
+                                    .ai_cleanup(&tidied, category)
+                                    .filter(|reply| pipeline::ai_reply_acceptable(check, &tidied, reply))
+                            })
+                        {
+                            *c_spec.lock() = Some(InflightAiChunk { raw: spec_raw, task });
+                        }
+                        continue;
+                    }
+                    // A permanent finalized chunk supersedes any prior speculative tail snapshot.
+                    *c_spec.lock() = None;
+                    if !pending_raw.is_empty() {
+                        pending_raw.push(' ');
+                    }
+                    pending_raw.push_str(raw);
+                    let local = pipeline::run(
+                        &PipelineInput {
+                            raw: &pending_raw,
+                            speech_ms: 5_000,
+                            clip_ms: 5_000,
+                            prompt: &prompt,
+                            replacements: &replacements,
+                            target: category,
+                            coding_style,
+                        },
+                        None,
+                    );
+                    if local.tidied.split_whitespace().count() < min_words {
+                        continue;
+                    }
+                    let batch_raw = std::mem::take(&mut pending_raw);
+                    let tidied = local.tidied;
+                    let env_c = env.clone();
+                    let cancel_c = c_flag.clone();
+                    let Ok(task) = std::thread::Builder::new()
+                        .name("wren-stream-ai-req".into())
+                        .spawn(move || {
+                            if cancel_c.load(Ordering::Acquire) {
+                                return None;
+                            }
+                            env_c
+                                .ai_cleanup(&tidied, category)
+                                .filter(|reply| pipeline::ai_reply_acceptable(check, &tidied, reply))
+                        })
+                    else {
+                        break;
+                    };
+                    c_inflight.lock().push(InflightAiChunk { raw: batch_raw, task });
+                }
+            })
+            .ok()?;
+        Some(Self { category, coding_style, cancelled, inflight, spec, dispatcher: Some(dispatcher) })
+    }
+
+    fn cancel(&mut self) {
+        self.cancelled.store(true, Ordering::Release);
+    }
+
+    /// Joins only the lightweight dispatcher (completes in microseconds once `stream_finish` closes the
+    /// partial channel) and returns all finalized + latest speculative tasks WITHOUT waiting on HTTP.
+    fn take_inflight(mut self) -> (Vec<InflightAiChunk>, Option<InflightAiChunk>) {
+        if let Some(h) = self.dispatcher.take() {
+            let _ = h.join();
+        }
+        (std::mem::take(&mut *self.inflight.lock()), self.spec.lock().take())
+    }
+}
+
 /// The recording in progress.
 struct Active {
     id: String,
@@ -566,6 +749,10 @@ struct Active {
     cpu: bool,
     /// Epoch ms of the start (the hands-free timer counts from this).
     started_epoch_ms: i64,
+    /// Audio is streaming incrementally to the sidecar while recording.
+    streamed: bool,
+    /// Optional overlapped AI clean-up for finalized streaming phrases.
+    stream_ai: Option<StreamAiHandle>,
 }
 
 /// A stopped recording handed to the finisher.
@@ -581,6 +768,8 @@ struct Job {
     stop_ms: u64,
     target: ForegroundInfo,
     intent: Intent,
+    streamed: bool,
+    stream_ai: Option<StreamAiHandle>,
 }
 
 struct SessionLoop {
@@ -734,8 +923,38 @@ impl SessionLoop {
         // on a cold or Bluetooth mic): an earlier dictation must not paste meanwhile (I-1).
         self.shared.hold_recording.store(mode == Mode::Hold, Ordering::SeqCst);
         crate::meetings::dictation_hook(true, started);
+
+        // If the engine is ready and supports streaming, start a live stream so incremental VAD
+        // and natural-pause phrase pre-transcription overlap with speaking.
+        let mut streamed = false;
+        let mut partial_rx: Option<Receiver<PartialChunk>> = None;
+        let mut bias_terms_for_ai: Vec<String> = Vec::new();
+        let tap: Option<PcmTap> = if env.supports_streaming() {
+            let terms = env.store().bias_terms(BIAS_TERMS_MAX).unwrap_or_default();
+            let (ptx, prx) = crossbeam_channel::unbounded();
+            let wants_ai = env.settings().ai_cleanup.enabled;
+            let partials_arg = if wants_ai { Some(ptx) } else { None };
+            if env.stream_start(&id, terms.clone(), String::new(), partials_arg).is_ok() {
+                streamed = true;
+                if wants_ai {
+                    partial_rx = Some(prx);
+                    bias_terms_for_ai = terms;
+                }
+                let env_tap = env.clone();
+                let id_tap = id.clone();
+                Some(Arc::new(move |pcm: &[i16]| env_tap.stream_audio(&id_tap, pcm)))
+            } else {
+                None
+            }
+        } else {
+            None
+        };
+
         // The microphone first: nothing else may delay the first word.
-        if let Err(err) = rec.start(wav) {
+        if let Err(err) = rec.start_with_tap(wav, tap) {
+            if streamed {
+                env.stream_cancel(&id);
+            }
             crate::meetings::dictation_hook(false, Instant::now());
             self.shared.hold_recording.store(false, Ordering::SeqCst);
             tracing::error!(error = %err, "cannot start recording");
@@ -744,6 +963,14 @@ impl SessionLoop {
             return;
         }
         env.dictation_started();
+        let stream_ai = if let Some(prx) = partial_rx {
+            let fg = env.foreground();
+            let cat = crate::ai_cleanup::category(&fg.process_name, &fg.window_title);
+            let style = env.settings().ai_cleanup.coding_style;
+            StreamAiHandle::spawn(env.clone(), prx, cat, style, glossary_prompt(&bias_terms_for_ai))
+        } else {
+            None
+        };
         let status = env.engine_status();
         let (warming, cpu) = (!is_ready(&status), is_cpu(&status));
         let started_epoch_ms = created_at.timestamp_millis();
@@ -755,7 +982,7 @@ impl SessionLoop {
                 None
             }
         };
-        tracing::info!(%id, ?mode, warming, "recording started");
+        tracing::info!(%id, ?mode, warming, streamed, "recording started");
         self.active = Some(Active {
             id,
             mode,
@@ -768,6 +995,8 @@ impl SessionLoop {
             warming,
             cpu,
             started_epoch_ms,
+            streamed,
+            stream_ai,
         });
     }
 
@@ -839,10 +1068,16 @@ impl SessionLoop {
     /// Drop the recording and its audio. Takes down only this recording's popup: an earlier
     /// dictation's notice still on screen stays (a tap or Ctrl+Win+→ must not hide it).
     fn discard(&mut self, reason: &'static str) {
-        let Some(a) = self.active.take() else { return };
+        let Some(mut a) = self.active.take() else { return };
         let t = Instant::now();
+        if let Some(ref mut ai) = a.stream_ai {
+            ai.cancel();
+        }
         if let Some(rec) = self.env.recorder() {
             rec.cancel();
+        }
+        if a.streamed {
+            self.env.stream_cancel(&a.id);
         }
         crate::meetings::dictation_hook(false, Instant::now());
         let stop_ms = ms(t.elapsed());
@@ -853,9 +1088,15 @@ impl SessionLoop {
 
     /// Stop the recording and hand it to the finisher.
     fn stop(&mut self, intent: Intent) {
-        let Some(a) = self.active.take() else { return };
+        let Some(mut a) = self.active.take() else { return };
         let env = self.env.clone();
         let Some(rec) = env.recorder() else {
+            if let Some(ref mut ai) = a.stream_ai {
+                ai.cancel();
+            }
+            if a.streamed {
+                env.stream_cancel(&a.id);
+            }
             crate::meetings::dictation_hook(false, Instant::now());
             return;
         };
@@ -873,12 +1114,24 @@ impl SessionLoop {
         let recording = match stopped {
             Ok(r) => r,
             Err(err) => {
+                if let Some(ref mut ai) = a.stream_ai {
+                    ai.cancel();
+                }
+                if a.streamed {
+                    env.stream_cancel(&a.id);
+                }
                 tracing::error!(id = %a.id, error = %err, "cannot finish the recording");
                 self.popup.recording_ended_with(PopupState::Error { message: "Wren couldn't finish the recording.".into() });
                 return;
             }
         };
         if !recording.heard_sound {
+            if let Some(ref mut ai) = a.stream_ai {
+                ai.cancel();
+            }
+            if a.streamed {
+                env.stream_cancel(&a.id);
+            }
             tracing::info!(id = %a.id, "nothing above the silence floor; not transcribed");
             let _ = std::fs::remove_file(&recording.wav_path);
             if intent == Intent::SaveQuiet {
@@ -915,6 +1168,8 @@ impl SessionLoop {
             stop_ms,
             target,
             intent,
+            streamed: a.streamed,
+            stream_ai: a.stream_ai,
         };
         if self.jobs.send(job).is_err() {
             self.shared.pending.fetch_sub(1, Ordering::SeqCst);
@@ -1009,7 +1264,7 @@ fn save_untranscribed(env: &dyn Env, job: &Job, model: &str, device: &str, why: 
     }
 }
 
-fn finish_job(env: &dyn Env, shared: &Shared, post: &Sender<Msg>, job: Job) {
+fn finish_job(env: &dyn Env, shared: &Shared, post: &Sender<Msg>, mut job: Job) {
     let quiet = job.intent == Intent::SaveQuiet;
     let popup = |state: PopupState| {
         let _ = post.send(Msg::PopupResult(state));
@@ -1020,6 +1275,12 @@ fn finish_job(env: &dyn Env, shared: &Shared, post: &Sender<Msg>, job: Job) {
         }
     };
     if shared.quit_at().is_some_and(|q| Instant::now() >= q) {
+        if let Some(ref mut ai) = job.stream_ai {
+            ai.cancel();
+        }
+        if job.streamed {
+            env.stream_cancel(&job.id);
+        }
         save_untranscribed(env, &job, "", "", "quit before it could be transcribed");
         return;
     }
@@ -1034,8 +1295,12 @@ fn finish_job(env: &dyn Env, shared: &Shared, post: &Sender<Msg>, job: Job) {
     }
 
     // 2. Transcribe with the ranked dictionary terms (the sidecar builds the Glossary prompt).
-    //    On an engine error, retry once when the engine is ready again; then save without text.
+    //    If audio streamed live while speaking, finish the stream first (0 ms post-release VAD &
+    //    pre-transcribed earlier phrases); on any error fall back cleanly to batch WAV transcription.
     let settings = env.settings();
+    if job.intent == Intent::Paste && !settings.ai_cleanup.enabled {
+        env.prepare_prepaste(&job.target);
+    }
     let store = env.store();
     let bias_terms = store.bias_terms(BIAS_TERMS_MAX).unwrap_or_else(|err| {
         tracing::warn!(error = %err, "cannot read bias terms");
@@ -1051,13 +1316,21 @@ fn finish_job(env: &dyn Env, shared: &Shared, post: &Sender<Msg>, job: Job) {
     let (mut model, mut device) = (String::new(), String::new());
     let mut transcribe_ms = 0;
     let mut attempts = 0;
+    let mut used_stream = false;
     let result = loop {
         attempts += 1;
         let error = match ready {
             EngineReady::Yes { model: m, device: d } => {
                 (model, device) = (m, d);
                 let t = Instant::now();
-                let r = env.transcribe(request.clone(), transcribe_timeout(shared, job.recording.duration_ms));
+                let timeout = transcribe_timeout(shared, job.recording.duration_ms);
+                let r = if attempts == 1 && job.streamed {
+                    used_stream = true;
+                    env.stream_finish(&job.id, timeout)
+                } else {
+                    used_stream = false;
+                    env.transcribe(request.clone(), timeout)
+                };
                 transcribe_ms += ms(t.elapsed());
                 match r {
                     Ok(r) => break Some(r),
@@ -1066,7 +1339,7 @@ fn finish_job(env: &dyn Env, shared: &Shared, post: &Sender<Msg>, job: Job) {
             }
             EngineReady::No(reason) => reason,
         };
-        tracing::warn!(id = %job.id, attempt = attempts, error = %error, "transcription failed");
+        tracing::warn!(id = %job.id, attempt = attempts, used_stream, error = %error, "transcription failed");
         if attempts >= 2 || shared.quit_at().is_some() {
             break None;
         }
@@ -1074,12 +1347,18 @@ fn finish_job(env: &dyn Env, shared: &Shared, post: &Sender<Msg>, job: Job) {
         ready = wait_ready(env, engine_wait_limit(shared), &mut waited);
     };
     let Some(result) = result else {
+        if let Some(ref mut ai) = job.stream_ai {
+            ai.cancel();
+        }
         save_untranscribed(env, &job, &model, &device, "the engine failed");
         show(PopupState::Error { message: NOT_TRANSCRIBED_MESSAGE.into() });
         return;
     };
 
     // 3. Text pipeline (spec §6), with the AI step only when it is switched on.
+    if job.intent == Intent::Paste && settings.ai_cleanup.enabled {
+        env.prepare_prepaste(&job.target);
+    }
     let replacements = store.active_replacements().unwrap_or_else(|err| {
         tracing::warn!(error = %err, "cannot read replacements");
         Vec::new()
@@ -1088,19 +1367,124 @@ fn finish_job(env: &dyn Env, shared: &Shared, post: &Sender<Msg>, job: Job) {
     // The kind of app the text goes into (from its name and, for browsers, the tab title).
     let category = crate::ai_cleanup::category(&job.target.process_name, &job.target.window_title);
     let ai_step = |tidied: &str| env.ai_cleanup(tidied, category);
-    let ai: Option<AiStep> = if settings.ai_cleanup.enabled { Some(&ai_step) } else { None };
-    let out = pipeline::run(
-        &PipelineInput {
-            raw: &result.text,
-            speech_ms: result.speech_ms,
-            clip_ms: job.recording.duration_ms,
-            prompt: &prompt,
-            replacements: &replacements,
-            target: category,
-            coding_style: settings.ai_cleanup.coding_style,
-        },
-        ai,
-    );
+
+    // If Wave 5B/5C/6 launched pre-cleaned finalized streaming chunks and/or an exact-matching
+    // non-destructive speculative tail while speaking and the target app/style stayed the same,
+    // reuse them (cleaning any non-speculative tail concurrently) and verify with `ai_reply_acceptable`.
+    let stream_ai = job.stream_ai.take();
+    let mut assembled_ai: Option<pipeline::PipelineOutput> = None;
+    if settings.ai_cleanup.enabled
+        && used_stream
+        && let Some(mut handle) = stream_ai
+    {
+        if handle.category == category && handle.coding_style == settings.ai_cleanup.coding_style {
+            let (inflight, latest_spec) = handle.take_inflight();
+            let prefix_raw = inflight.iter().map(|c| c.raw.as_str()).collect::<Vec<_>>().join(" ");
+            let rest_opt = if inflight.is_empty() {
+                Some(result.text.trim())
+            } else {
+                result.text.trim().strip_prefix(&prefix_raw)
+            };
+            if let Some(rest) = rest_opt {
+                let tail_raw = rest.trim();
+                // Exact match on the non-destructive speculative tail lets us reuse an already-in-flight
+                // Claude call even on Short dictations with zero finalized chunks!
+                let matched_spec = latest_spec.filter(|s| !tail_raw.is_empty() && s.raw == tail_raw);
+                if !inflight.is_empty() || matched_spec.is_some() {
+                    let full_local = pipeline::run(
+                        &PipelineInput {
+                            raw: &result.text,
+                            speech_ms: result.speech_ms,
+                            clip_ms: job.recording.duration_ms,
+                            prompt: &prompt,
+                            replacements: &replacements,
+                            target: category,
+                            coding_style: settings.ai_cleanup.coding_style,
+                        },
+                        None,
+                    );
+                    if !full_local.final_text.is_empty() {
+                        // Await finalized chunks IN PARALLEL with either the exact-matching speculative
+                        // tail task or a fresh tail clean-up call.
+                        let (pre_results, tail_cleaned) = std::thread::scope(|s| {
+                            let h_pre = s.spawn(move || {
+                                inflight
+                                    .into_iter()
+                                    .map(|c| c.task.join().ok().flatten())
+                                    .collect::<Vec<_>>()
+                            });
+                            let tail_out = if tail_raw.is_empty() {
+                                Some(None)
+                            } else if let Some(spec_chunk) = matched_spec {
+                                spec_chunk.task.join().ok().flatten().map(Some)
+                            } else {
+                                let out = pipeline::run(
+                                    &PipelineInput {
+                                        raw: tail_raw,
+                                        speech_ms: result.speech_ms.max(1_000),
+                                        clip_ms: job.recording.duration_ms.max(1_000),
+                                        prompt: &prompt,
+                                        replacements: &replacements,
+                                        target: category,
+                                        coding_style: settings.ai_cleanup.coding_style,
+                                    },
+                                    Some(&ai_step),
+                                );
+                                if !out.final_text.is_empty() {
+                                    Some(Some(out.final_text))
+                                } else {
+                                    None
+                                }
+                            };
+                            let pre = h_pre.join().unwrap_or_default();
+                            (pre, tail_out)
+                        });
+                        if let Some(tail_piece) = tail_cleaned
+                            && pre_results.iter().all(Option::is_some)
+                        {
+                            let mut pieces: Vec<String> = pre_results.into_iter().flatten().collect();
+                            if let Some(t_str) = tail_piece {
+                                pieces.push(t_str);
+                            }
+                            if !pieces.is_empty() {
+                                let joined = pieces.join(" ");
+                                let check = pipeline::AiCheck::for_target(category, settings.ai_cleanup.coding_style);
+                                if pipeline::ai_reply_acceptable(check, &full_local.tidied, &joined) {
+                                    assembled_ai = Some(pipeline::PipelineOutput {
+                                        final_text: joined,
+                                        ..full_local
+                                    });
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        } else {
+            handle.cancel();
+        }
+    } else if let Some(mut handle) = stream_ai {
+        handle.cancel();
+    }
+
+    let out = match assembled_ai {
+        Some(out) => out,
+        None => {
+            let ai: Option<AiStep> = if settings.ai_cleanup.enabled { Some(&ai_step) } else { None };
+            pipeline::run(
+                &PipelineInput {
+                    raw: &result.text,
+                    speech_ms: result.speech_ms,
+                    clip_ms: job.recording.duration_ms,
+                    prompt: &prompt,
+                    replacements: &replacements,
+                    target: category,
+                    coding_style: settings.ai_cleanup.coding_style,
+                },
+                ai,
+            )
+        }
+    };
     let pipeline_ms = ms(t.elapsed());
     if out.final_text.is_empty() {
         tracing::info!(id = %job.id, speech_ms = result.speech_ms, transcribe_ms, "nothing to paste");
@@ -1145,12 +1529,8 @@ fn finish_job(env: &dyn Env, shared: &Shared, post: &Sender<Msg>, job: Job) {
             false
         }
     };
-    if saved {
-        record_hits(store, &text, &out.applied_rule_ids);
-        env.history_changed();
-    }
 
-    // 5. Paste (or not), then the popup.
+    // 5. Paste (or not), then record dictionary hits, paste outcome, and notify History.
     let mut outcome = PasteOutcome::NotPasted;
     let (mut paste_ms, mut release_to_paste_ms, mut held_wait_ms, mut late) = (None, None, 0, false);
     if job.intent == Intent::Paste {
@@ -1175,6 +1555,13 @@ fn finish_job(env: &dyn Env, shared: &Shared, post: &Sender<Msg>, job: Job) {
         if must_copy && let Err(err) = env.copy_text(&text) {
             tracing::warn!(id = %job.id, error = %err, "cannot copy the unpasted text");
         }
+        if saved {
+            record_hits(store, &text, &out.applied_rule_ids);
+            if let Err(err) = store.set_paste_outcome(&job.id, outcome) {
+                tracing::warn!(id = %job.id, error = %err, "cannot record the paste outcome");
+            }
+            env.history_changed();
+        }
         if r == PasteResult::Pasted {
             popup(PopupState::Pasted);
             env.pasted(&PastedDictation { id: job.id.clone(), text: text.clone(), target: job.target.clone() });
@@ -1182,15 +1569,15 @@ fn finish_job(env: &dyn Env, shared: &Shared, post: &Sender<Msg>, job: Job) {
             tracing::info!(id = %job.id, result = ?r, "not pasted");
             popup(PopupState::NotPasted { text: text.clone() });
         }
+    } else {
         if saved {
-            if let Err(err) = store.set_paste_outcome(&job.id, outcome) {
-                tracing::warn!(id = %job.id, error = %err, "cannot record the paste outcome");
-            }
+            record_hits(store, &text, &out.applied_rule_ids);
             env.history_changed();
         }
-    } else if !quiet {
-        // Warm-up took too long, or hands-free stopped on silence: saved, offered to copy.
-        popup(PopupState::NotPasted { text: text.clone() });
+        if !quiet {
+            // Warm-up took too long, or hands-free stopped on silence: saved, offered to copy.
+            popup(PopupState::NotPasted { text: text.clone() });
+        }
     }
 
     tracing::info!(
@@ -1221,17 +1608,10 @@ fn finish_job(env: &dyn Env, shared: &Shared, post: &Sender<Msg>, job: Job) {
 
 /// Spec §8 / Task 4: hits for applied replacements and for active terms found in the final text.
 fn record_hits(store: &Store, text: &str, applied: &[i64]) {
-    let terms: Vec<(i64, String)> = match store.dictionary_list() {
-        Ok(list) => list
-            .into_iter()
-            .filter(|e| e.kind == EntryKind::Term && e.status == Status::Active)
-            .map(|e| (e.id, e.to_text))
-            .collect(),
-        Err(err) => {
-            tracing::warn!(error = %err, "cannot read dictionary terms");
-            Vec::new()
-        }
-    };
+    let terms: Vec<(i64, String)> = store.active_terms().unwrap_or_else(|err| {
+        tracing::warn!(error = %err, "cannot read dictionary terms");
+        Vec::new()
+    });
     let mut ids = applied.to_vec();
     for id in term_hits(text, &terms) {
         if !ids.contains(&id) {

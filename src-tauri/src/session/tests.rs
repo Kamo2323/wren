@@ -232,6 +232,14 @@ struct FakeEnv {
     ai_targets: Mutex<Vec<AppCategory>>,
     /// The pre-paste check's answer (Task 9).
     not_editable: std::sync::atomic::AtomicBool,
+    /// Optional streaming mode & scripted streaming replies/partials (Wave 4/5B tests).
+    streaming_enabled: std::sync::atomic::AtomicBool,
+    stream_replies: Mutex<VecDeque<Result<String, EngineError>>>,
+    stream_partials: Mutex<Vec<String>>,
+    stream_spec_partials: Mutex<Vec<String>>,
+    stream_starts: AtomicUsize,
+    stream_cancels: AtomicUsize,
+    ai_inputs: Mutex<Vec<String>>,
 }
 
 impl FakeEnv {
@@ -254,6 +262,13 @@ impl FakeEnv {
             ai_calls: AtomicUsize::new(0),
             ai_targets: Mutex::new(Vec::new()),
             not_editable: std::sync::atomic::AtomicBool::new(false),
+            streaming_enabled: std::sync::atomic::AtomicBool::new(false),
+            stream_replies: Mutex::new(VecDeque::new()),
+            stream_partials: Mutex::new(Vec::new()),
+            stream_spec_partials: Mutex::new(Vec::new()),
+            stream_starts: AtomicUsize::new(0),
+            stream_cancels: AtomicUsize::new(0),
+            ai_inputs: Mutex::new(Vec::new()),
         })
     }
     fn push(&self, e: Ev) {
@@ -305,6 +320,38 @@ impl Env for FakeEnv {
         let text = text?;
         Ok(TranscribeResult { speech_ms: if text.is_empty() { 0 } else { 2_000 }, text, infer_ms: 1, segments: vec![] })
     }
+    fn supports_streaming(&self) -> bool {
+        self.streaming_enabled.load(Ordering::SeqCst)
+    }
+    fn stream_start(
+        &self,
+        _id: &str,
+        _bias_terms: Vec<String>,
+        _prompt: String,
+        partials: Option<Sender<PartialChunk>>,
+    ) -> Result<(), EngineError> {
+        self.stream_starts.fetch_add(1, Ordering::SeqCst);
+        if let Some(tx) = partials {
+            let scripted = std::mem::take(&mut *self.stream_partials.lock());
+            let mut next_idx = 0u32;
+            for text in scripted {
+                let _ = tx.send(PartialChunk { chunk_index: next_idx, text, finalized: true });
+                next_idx += 1;
+            }
+            let spec = std::mem::take(&mut *self.stream_spec_partials.lock());
+            for text in spec {
+                let _ = tx.send(PartialChunk { chunk_index: next_idx, text, finalized: false });
+            }
+        }
+        Ok(())
+    }
+    fn stream_finish(&self, _id: &str, _timeout: Duration) -> Result<TranscribeResult, EngineError> {
+        let text = self.stream_replies.lock().pop_front().unwrap_or(Ok("Streamed words.".into()))?;
+        Ok(TranscribeResult { speech_ms: if text.is_empty() { 0 } else { 2_000 }, text, infer_ms: 1, segments: vec![] })
+    }
+    fn stream_cancel(&self, _id: &str) {
+        self.stream_cancels.fetch_add(1, Ordering::SeqCst);
+    }
     fn foreground(&self) -> ForegroundInfo {
         self.fg.lock().clone()
     }
@@ -351,6 +398,7 @@ impl Env for FakeEnv {
     fn ai_cleanup(&self, tidied: &str, target: AppCategory) -> Option<String> {
         self.ai_calls.fetch_add(1, Ordering::SeqCst);
         self.ai_targets.lock().push(target);
+        self.ai_inputs.lock().push(tidied.to_string());
         Some(tidied.replace("Hello", "Hello,"))
     }
 }
@@ -1094,4 +1142,106 @@ fn a_result_does_not_cover_a_new_recording() {
     sleep(50);
     assert!(matches!(r.env.popups().last(), Some(PopupState::HandsFree { .. })), "{:?}", r.env.popups());
     r.session.send(Msg::Discard);
+}
+
+#[test]
+fn streaming_uses_stream_finish_and_falls_back_to_batch_on_error() {
+    let r = rig();
+    r.env.streaming_enabled.store(true, Ordering::SeqCst);
+    r.env.stream_replies.lock().push_back(Ok("Streamed dictation.".into()));
+    r.hk.send(HotkeyEvent::HoldStart).unwrap();
+    r.hk.send(HotkeyEvent::HoldEnd { held_ms: 1_500 }).unwrap();
+    wait_until("streamed paste", 2_000, || r.env.pastes().len() == 1);
+    assert_eq!(r.env.pastes()[0], "Streamed dictation.");
+    assert_eq!(r.env.stream_starts.load(Ordering::SeqCst), 1);
+    assert!(!r.env.events().iter().any(|e| matches!(e, Ev::Transcribe { .. })), "should not call batch transcribe");
+
+    // If stream_finish errors, fall back cleanly to batch transcribe(wav_path).
+    r.env.stream_replies.lock().push_back(Err(EngineError::BadAudio("dropped".into())));
+    r.env.reply("Batch fallback text.", 0);
+    r.hk.send(HotkeyEvent::HoldStart).unwrap();
+    r.hk.send(HotkeyEvent::HoldEnd { held_ms: 1_500 }).unwrap();
+    wait_until("fallback paste", 2_000, || r.env.pastes().len() == 2);
+    assert_eq!(r.env.pastes()[1], "Batch fallback text.");
+    assert!(r.env.events().iter().any(|e| matches!(e, Ev::Transcribe { .. })));
+}
+
+#[test]
+fn streaming_overlapped_ai_cleans_prefix_while_speaking_and_only_tail_after_release() {
+    let r = rig();
+    r.env.streaming_enabled.store(true, Ordering::SeqCst);
+    r.env.settings.lock().ai_cleanup.enabled = true;
+    let prefix = "Hello everyone we finished the first milestone of the release and verified every single check on macOS";
+    let tail = "Hello again let us ship the final update tomorrow morning.";
+    r.env.stream_partials.lock().push(prefix.into());
+    r.env.stream_replies.lock().push_back(Ok(format!("{prefix} {tail}")));
+
+    r.hk.send(HotkeyEvent::HoldStart).unwrap();
+    // Wait until the pre-release background AI worker cleaned the prefix BEFORE hotkey release!
+    wait_until("pre-release ai", 2_000, || r.env.ai_calls.load(Ordering::SeqCst) == 1);
+    r.hk.send(HotkeyEvent::HoldEnd { held_ms: 4_000 }).unwrap();
+    wait_until("overlapped paste", 2_000, || r.env.pastes().len() == 1);
+
+    let inputs = r.env.ai_inputs.lock().clone();
+    assert_eq!(inputs.len(), 2, "prefix before release + short tail after release: {inputs:?}");
+    assert_eq!(inputs[0], prefix);
+    assert_eq!(inputs[1], tail);
+    assert_eq!(
+        r.env.pastes()[0],
+        format!("{} {}", prefix.replace("Hello", "Hello,"), tail.replace("Hello", "Hello,"))
+    );
+}
+
+#[test]
+fn streaming_overlapped_ai_accumulates_short_chunks_before_cleaning() {
+    let r = rig();
+    r.env.streaming_enabled.store(true, Ordering::SeqCst);
+    r.env.settings.lock().ai_cleanup.enabled = true;
+    // Two short partials (3 + 4 = 7 words >= 6) accumulate into one pre-cleaned prefix batch.
+    r.env.stream_partials.lock().push("Hello Sam thanks".into());
+    r.env.stream_partials.lock().push("for sending the contract".into());
+    let tail = "Hello again please review Friday.";
+    r.env
+        .stream_replies
+        .lock()
+        .push_back(Ok(format!("Hello Sam thanks for sending the contract {tail}")));
+
+    r.hk.send(HotkeyEvent::HoldStart).unwrap();
+    wait_until("accumulated pre-release ai", 2_000, || r.env.ai_calls.load(Ordering::SeqCst) == 1);
+    r.hk.send(HotkeyEvent::HoldEnd { held_ms: 3_000 }).unwrap();
+    wait_until("accumulated paste", 2_000, || r.env.pastes().len() == 1);
+
+    let inputs = r.env.ai_inputs.lock().clone();
+    assert_eq!(inputs, vec!["Hello Sam thanks for sending the contract", tail]);
+    assert_eq!(
+        r.env.pastes()[0],
+        "Hello, Sam thanks for sending the contract Hello, again please review Friday."
+    );
+}
+
+#[test]
+fn streaming_speculative_tail_reuses_pre_release_ai_on_exact_match_and_falls_back_on_mismatch() {
+    let r = rig();
+    r.env.streaming_enabled.store(true, Ordering::SeqCst);
+    r.env.settings.lock().ai_cleanup.enabled = true;
+    // Exact match on a short dictation (zero finalized chunks): reuses the single pre-release AI call!
+    let short = "Hello please send the invoice tomorrow.";
+    r.env.stream_spec_partials.lock().push(short.into());
+    r.env.stream_replies.lock().push_back(Ok(short.into()));
+    r.hk.send(HotkeyEvent::HoldStart).unwrap();
+    wait_until("speculative pre-release ai", 2_000, || r.env.ai_calls.load(Ordering::SeqCst) == 1);
+    r.hk.send(HotkeyEvent::HoldEnd { held_ms: 1_500 }).unwrap();
+    wait_until("speculative paste", 2_000, || r.env.pastes().len() == 1);
+    assert_eq!(r.env.ai_calls.load(Ordering::SeqCst), 1, "reused speculative AI with zero post-release call");
+    assert_eq!(r.env.pastes()[0], "Hello, please send the invoice tomorrow.");
+
+    // Mismatch (user spoke more words after the brief pause): discards speculative reply and cleans full text!
+    r.env.stream_spec_partials.lock().push("Hello please send".into());
+    r.env.stream_replies.lock().push_back(Ok("Hello please send the updated invoice Friday.".into()));
+    r.hk.send(HotkeyEvent::HoldStart).unwrap();
+    wait_until("second speculative ai", 2_000, || r.env.ai_calls.load(Ordering::SeqCst) == 2);
+    r.hk.send(HotkeyEvent::HoldEnd { held_ms: 2_000 }).unwrap();
+    wait_until("mismatch fallback paste", 2_000, || r.env.pastes().len() == 2);
+    assert_eq!(r.env.ai_calls.load(Ordering::SeqCst), 3, "mismatched speculative discarded; cleaned full final text");
+    assert_eq!(r.env.pastes()[1], "Hello, please send the updated invoice Friday.");
 }
