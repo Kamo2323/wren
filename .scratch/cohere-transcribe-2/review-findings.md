@@ -39,6 +39,22 @@ Status: open. The fix pass starts once 06c and 06d report.
 13. **A model switch can overwrite a settings save in flight.** The `reloadKey` effect in `Settings.tsx` replaces `latest.current`, so a field save that is in flight during an automatic switch is lost on the next page save.
 14. **Leftover blank lines** at `Setup.tsx:46-48`.
 
+## From the Windows live check (06c, 2026-12-09)
+
+The full report and screenshots are in worktree `t3-d7f6a5c9-30b527d1b1a1fc79`, under `bench/out/ticket06-windows/` (`REPORT.md`, `shots/`). Gate V7 passed on Windows, and so did the real-app checks for Setup, the picker, the banner, the meeting lock and dictation.
+
+15. **An old download note stays in the picker.** Download Parakeet, let it switch to Parakeet on its own, then click Use on Cohere. "Switched to Parakeet TDT v2." stays visible while Cohere loads and after Cohere is active. The cause: `speech_model_select` (`commands.rs:512-520`) never resets the download status, and `Settings.tsx:888` together with `speechModels.ts:78-82` show any finished status. This is the same issue Ticket 05 flagged as "a stale result line can reappear".
+    - **Fix.** Reset the download status to idle on a successful select and on Remove. Show a finished note only for the model it names.
+16. **The sidecar reports too little graphics memory right after another sidecar exits.** It reported `vram_mb` 886 where about 2108 was expected, in 2 of 2 direct runs. In-app switches reported 2039 to 2086 MB. The cause: `engine.py` around lines 326-347 reads the whole card's usage before loading, while the old process is still freeing its memory.
+    - **Fix.** Measure the process's own usage, or re-read once memory settles.
+17. **No "Checking" text while a download is verified.** The progress bar sat between 92% and 100% for 37 s during the hash check.
+    - **Fix.** Show "Checking..." once the bytes have arrived.
+18. **Streaming clean mode adds a trailing "." on a 25.7 s clip**, where batch mode and upstream do not. Low priority; note it in the ledger.
+
+**Load times measured (Cohere, Windows).** Warm loads took 6.1 to 12.1 s with a 7.9 s median. Cold loads took 8.0 and 8.9 s. In the app: 10.0 s on the first load, 5.5 s on a relaunch, 5.9 s after a switch. One load took 27.3 s, straight after a Parakeet process exited, and it did not happen again. Warm-up after loading takes 107 to 126 ms.
+
+**For later agents.** The bench venv's base Python lives in `%LOCALAPPDATA%\Wrenuntime\python`. Set `PYTHONDONTWRITEBYTECODE=1` for every bench-venv run, or Python writes `.pyc` files into Maximilian's install. 06c left `cProfile`, `profile` and `pstats` `.pyc` files in that install's `Lib\__pycache__`; they are stdlib caches and harmless, and were left in place. Seeded test homes with the runtime, Cohere and small.en already downloaded are in `%TEMP%\wren-t06-live\homeA`, alongside `homeC` and `%TEMP%\wren-t06-v7\models`. Reuse them to skip the 3.4 GB Setup.
+
 ## Gates still open or missed (record these; nothing to fix)
 
 - **Not run yet:** Gate V7 live on both platforms, the Mac pytest of the integration copy, and the Mac `cargo test`. These are in progress in 06c and 06d.
