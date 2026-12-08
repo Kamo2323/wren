@@ -1,6 +1,7 @@
 // Words for the sidebar (the window frame): the engine status in the footer and the counts beside the
 // nav items. Pure, so scripts/unit-tests.mjs checks them directly.
 import type { EngineStatus, SetupStatus } from "./types";
+import { modelShortName } from "./speechModels.ts";
 
 /** Speech engine status in plain words, for the footer dot and the Settings row. */
 export function engineWords(s: EngineStatus): { tone: "ok" | "busy" | "setup" | "warn" | "bad"; text: string; detail?: string } {
@@ -26,12 +27,12 @@ export function engineWords(s: EngineStatus): { tone: "ok" | "busy" | "setup" | 
   }
 }
 
-/** The footer's second line, under "Ready": the engine's name and where it runs, as in the C2 mock-up
- *  ("large-v3-turbo on GPU"). Apple Silicon (MLX) runs on the GPU too. Nothing until the engine is ready.
- *  The Mac model's "-q4" ending is left out, because the line doesn't fit with it. Settings shows the full name. */
+/** The footer's second line, under "Ready": the model's short name and where it runs, as in the C2 mock-up
+ *  ("Cohere Nano on GPU"). Apple Silicon (MLX) runs on the GPU too. Nothing until the engine is ready.
+ *  The short name, because the full one doesn't fit the line. Settings shows the full name. */
 export function engineLine(s: EngineStatus): string | null {
   if (s.state !== "ready" || !s.model) return null;
-  return `${s.model.replace(/-q\d+$/, "")} on ${s.device === "cpu" ? "CPU" : "GPU"}`;
+  return `${modelShortName(s.model)} on ${s.device === "cpu" ? "CPU" : "GPU"}`;
 }
 
 /** The count beside a nav item (Meetings, History, Dictionary). None for zero or before it has loaded,

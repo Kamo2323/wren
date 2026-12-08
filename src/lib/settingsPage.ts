@@ -1,5 +1,6 @@
 // Pure helpers for the Settings page (ticket 11), so scripts/unit-tests.mjs checks them directly.
 import type { EngineStatus } from "./types";
+import { modelName } from "./speechModels.ts";
 
 /** The section the index marks as the one being read. `top` is each section's top in px from the top of
  *  the visible page, in page order; `line` is the reading line in the same units. `picked` is a section
@@ -21,14 +22,14 @@ export interface EngineSpec {
   value: string;
 }
 
-/** The speech engine's facts under its status: the model, where it runs and how much memory it holds.
- *  Before the engine is ready, the model falls back to the one in settings and the rest is a dash. */
+/** The speech engine's facts under its status: the model's friendly name, where it runs and how much memory
+ *  it holds. Before the engine is ready, the model falls back to the one in settings and the rest is a dash. */
 export function engineSpecs(engine: EngineStatus, settingsModel: string, isMac: boolean): EngineSpec[] {
   const ready = engine.state === "ready" ? engine : null;
   const runsOn = ready ? (ready.device === "cpu" ? "Processor (slower)" : ready.device === "mlx" ? "Apple Silicon (MLX)" : "Graphics card") : "–";
   const memory = ready && ready.vramMb > 0 ? (ready.vramMb < 1024 ? `${ready.vramMb} MB` : `${(ready.vramMb / 1024).toFixed(1)} GB`) : "–";
   return [
-    { label: "Model", value: ready?.model || settingsModel },
+    { label: "Model", value: modelName(ready?.model || settingsModel) },
     { label: "Runs on", value: runsOn },
     { label: ready?.device === "mlx" || isMac ? "Unified memory" : "Graphics memory", value: memory },
   ];

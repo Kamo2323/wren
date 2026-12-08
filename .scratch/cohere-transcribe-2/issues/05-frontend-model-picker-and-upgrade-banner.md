@@ -1,6 +1,6 @@
 # 05: Frontend Model picker UI, non-blocking upgrade banner, and friendly model labels
 
-Status: open
+Status: resolved
 Type: task
 Blocked by: 04
 
@@ -42,3 +42,67 @@ Blocked by: 04
 
 - Gate V6 passes completely with raw build/test output and screenshot verification logged in `.scratch/cohere-transcribe-2/verification.md`.
 - Zero console errors, zero clipped text, zero layout regressions across both themes and both window sizes.
+
+## Answer
+
+Done on 2026-12-08 by the Ticket 05 agent (Claude Opus 5.5) on branch `t3/cohere-model-picker-banner`. Browser mock and Rust unit tests only. The picker has not run against a live Tauri build yet, which is Ticket 06's live check.
+
+### Results (raw lines)
+
+- `npm run build` (`tsc && vite build`): exit 0, `✓ built in 1.45s`. The only warning is Vite's existing chunk-size note.
+- `node scripts/unit-tests.mjs`: exit 0, 171 PASS, 0 FAIL, `all unit tests passed`.
+- `node scripts/check-pages.mjs`: exit 0, 348 PASS, 0 FAIL, `all checks passed`, including `PASS  no page errors or console errors` and `PASS  picker and offer: nothing clipped, overlapping or wrapping, dark and light, 1200x800 and 960x640`. One earlier run failed `the recording timer ticks`, an existing 1.3 s timing check, while `cargo test` compiled in parallel. The rerun on an idle machine passed.
+- `npm run shots -- --pages <list> --out bench/out/ticket05-shots/mac` and `node scripts/shots.mjs --no-build --windows --pages <list> --out bench/out/ticket05-shots/windows`: `40 of 40 shots clean` each. Both themes, 1200x800 and 960x640 (the script's defaults).
+- `cargo test --manifest-path src-tauri\Cargo.toml --lib`: `test result: ok. 554 passed; 0 failed; 17 ignored; 0 measured; 0 filtered out; finished in 20.41s`.
+
+### Screenshots (not in git)
+
+`C:\Users\maxha\.t3\worktrees\Wren\t3-33f5ae50-c3ddb909bf237547\bench\out\ticket05-shots\{mac,windows}\<page>-<theme>-<size>.png`, plus `contact-sheet.png`, `sheet-dark.png`, `sheet-light.png`, `sheet-1200.png` and `sheet-960.png` in each folder. Pages:
+
+- `settings`: top of Settings, unchanged.
+- `settings-models`: the picker with Cohere active, Parakeet on disk (Use, Remove), Whisper to download.
+- `settings-models-download`: Parakeet at 40% with the dot bar, "40% · 503 MB of 1.3 GB" and Cancel. Whisper's Download is off until it finishes.
+- `settings-models-meeting`: the meeting note, Use off, Download still on.
+- `settings-models-custom`: a read-only `distil-large-v3` row, active. The engine facts and the sidebar show its own name.
+- `settings-models-old`: Whisper active on a pre-v0.1.20 runtime, with the note that Setup runs first.
+- `setup`: Setup's part list with "Speech model (Cohere Transcribe 2 Nano)" and "Backup model for slower computers (Whisper Small)".
+- `home`: Home with no banner.
+- `home-offer`: the Cohere banner for a Parakeet updater.
+- `home-offer-old`: the Cohere banner for a Whisper updater whose runtime needs Setup.
+
+I read every Windows picker and banner shot at full size in both themes and both sizes, plus the Mac 960 download and the Mac 1200 banner. I checked the rest on the per-size contact sheets.
+
+### What changed
+
+- `src/lib/speechModels.ts` (new, pure, tested) has `modelName`, `modelShortName`, `pickerRows`, `pickerNote`, `downloadProgress`, `downloadNote`, `upgradeOffer` and `setupPartLabel`. Rust decides installed, active, downloadable and removable. These helpers turn that into row states: active, loading, installed, available, downloading and custom. On top of Rust's flags, the helpers never show Remove on the active model or on `small.en`.
+- `src/lib/useSpeechModels.ts` (new) is the shared state hook that App owns. Settings and the banner share one download. It handles select, download, cancel, remove and dismiss, the `app://model-download` events, and the Loading state after a switch. Loading ends when the engine has reported Starting and then Ready, with a 60 s fallback. A `runtimeUpdateNeeded` row or error runs Setup. When Setup reports `done`, App calls `afterSetup`. That call selects the model, or starts its download if Setup didn't bring it (Parakeet).
+- `src/pages/Settings.tsx` and `settings.css` add the Model picker in Speech engine. It is a soft box of rows with a radio mark, the name, a chip, the trade-off, the size on disk and the actions. The page reads settings again after a switch (`reloadKey`).
+- `src/components/Banner.tsx` and `components.css` add `ModelOfferBanner`. It uses the accent tone and scrolls with the page instead of sticking, so it doesn't cover a section heading the Settings index jumps to.
+- `src/components/DotProgress.tsx` (new) is Setup's dot bar, moved from `setup.css` to `components.css` as `.dot-bar`. Setup's element keeps `.setup-bar` for the existing checks.
+- Friendly names now show in the Settings engine facts, the sidebar footer (short names: "Cohere Nano on GPU"), Setup's part list and Setup's ready line.
+- Mock: `?models=installed|downloading|meeting|custom|offer|offer-old` and `?engine=starting` (`src/lib/mock.ts`, `src/lib/api.ts`). Mock Use reloads the engine (Starting, then Ready after 1.2 s). A mock download ticks to done and switches. Mock Setup puts Cohere on disk.
+- `scripts/shots.mjs` adds the `settings-models*` and `home-offer*` pages and a `section` option that clicks the Settings index.
+
+### Two bugs found and fixed while testing
+
+- Cancel shows as soon as Download is pressed. A Cancel pressed before `speech_model_download` had returned reached the backend first, and the download then carried on. Cancel now waits for the start call.
+- When the engine reported Starting before the switch was recorded (the download-then-switch path), the row stayed on Loading until the 60 s fallback. The reset now runs before the engine check.
+
+### Copy for Maximilian to review
+
+- Banner: "**Cohere Transcribe 2 Nano is Wren's new default speech model.** It's a 1.1 GB download. Dictation keeps working meanwhile." (567 MB on the Mac.) Buttons: "Download and switch" and "Keep Parakeet v2" or "Keep Whisper Turbo". The Keep label uses the short name, so both buttons fit on one line at 960 px.
+- Banner with an old runtime: "Switching runs Setup first, which pauses dictation."
+- Banner while downloading: "**Downloading Cohere Transcribe 2 Nano.** Wren switches once it's checked. Dictation keeps working meanwhile."
+- Banner when Cohere is on disk: "It's downloaded and ready to use." with "Switch now". During a meeting it reads "It's downloaded. Switch after the meeting." and the button is off.
+- Picker row: "Speech model" with "Choose which model turns your voice into text. Each one runs on this PC." (or "this Mac").
+- Meeting note: "Switching models is off while a meeting is recording. Downloads keep going."
+- Old runtime note: "Cohere Nano and Parakeet v2 need a speech engine update. Downloading one runs Setup first."
+- Toasts: "Updating the speech engine first." and "Removed <model>."
+- The banner has no WER or memory figures. The spec's "15% fewer errors and half the memory" is not backed by the Windows 200-clip numbers (9.99% against 10.23%).
+
+### Left open
+
+- No live Tauri run. Not yet checked in the real app: the 6 to 7 s Windows Cohere load showing as Loading, a real download and cancel, and the Setup round trip.
+- Remove has no confirm step. A removed model can be downloaded again.
+- The picker's "Switched to ..." and "Couldn't download ..." line comes from the last download status Rust holds. It can still show on a later visit to Settings in the same session.
+

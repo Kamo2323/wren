@@ -32,6 +32,16 @@ const PAGES = [
   { id: "dictionary", label: "Dictionary", hash: "dictionary" },
   { id: "stats", label: "Stats", hash: "stats" },
   { id: "settings", label: "Settings", hash: "settings" },
+  // Settings → Speech engine's Model picker (Ticket 05), scrolled to its section: a second model on disk,
+  // a download running, a meeting recording, a custom model, and an updater on an old speech runtime
+  { id: "settings-models", label: "Settings · Model picker", hash: "settings", query: "models=installed", section: "Speech engine" },
+  { id: "settings-models-download", label: "Settings · Model download", hash: "settings", query: "models=downloading", section: "Speech engine" },
+  { id: "settings-models-meeting", label: "Settings · Models in a meeting", hash: "settings", query: "models=meeting", section: "Speech engine" },
+  { id: "settings-models-custom", label: "Settings · Custom model", hash: "settings", query: "models=custom", section: "Speech engine" },
+  { id: "settings-models-old", label: "Settings · Old speech runtime", hash: "settings", query: "models=offer-old", section: "Speech engine" },
+  // the one-time Cohere Transcribe 2 Nano offer on Home, for an updater on Parakeet, then on old Whisper
+  { id: "home-offer", label: "Home · Cohere offer", hash: "home", query: "models=offer" },
+  { id: "home-offer-old", label: "Home · Cohere offer, old runtime", hash: "home", query: "models=offer-old" },
   // first-run speech setup, before the user starts it
   { id: "setup", label: "Setup", hash: "setup", query: "setup=needed" },
   // The shared-parts gallery (src/gallery, mock mode only), one shot per section at its full height.
@@ -321,6 +331,10 @@ async function shoot(spec, theme, size) {
       settled = (await settle(page, { minMs: 300 })) && settled;
       const selected = await page.getByRole("tab", { name: spec.tab }).first().getAttribute("aria-selected");
       if (selected !== "true") errors.push(`the ${spec.tab} tab didn't open`);
+    }
+    if (spec.section) {
+      await press(page.locator(".settings-index").getByRole("button", { name: spec.section }), `the ${spec.section} section`);
+      settled = (await settle(page, { minMs: 600 })) && settled;
     }
     cdp = await forceStates(ctx, page);
     if (cdp) settled = (await settle(page, { minMs: 300 })) && settled;

@@ -210,3 +210,13 @@ Bench scripts and raw outputs (not committed): `C:\Wren\bench\out\cohere_win_ben
 - `node scripts/unit-tests.mjs`: `all unit tests passed`. `npx tsc --noEmit -p .`: exit 0.
 - Coverage of the Gate V5 items: manifest pins, `remotePath`, per-file repo and the picker catalog are in `runtime_setup/manifest.rs` tests. The pre-v0.1.20 venv is in `a_pre_v0_1_20_venv_*` (runtime_setup/tests.rs). Download, bad hash, cancel cleanup, remove protection, the meeting lock and the custom row are in `runtime_setup::tests::picker`. The settings migration is in `settings::tests`. TranscriptMode is covered by the existing Ticket 01 tests (`session/tests.rs` 1263 and 1270, `meetings/session_tests.rs` 906).
 - Not run: the Mac half of Gate V5.
+
+### Ticket 05 checkpoint, Gate V6 in the browser mock (Opus 5.5, 2026-12-08)
+
+- `npm run build`: exit 0, `✓ built in 1.45s`.
+- `node scripts/unit-tests.mjs`: 171 PASS, 0 FAIL, `all unit tests passed`. New tests cover friendly names (checked against the manifest's picker labels), the picker row states (active, loading, installed, available, downloading, custom, meeting-locked, runtime update needed), the upgrade banner rules and the Setup part labels. The existing manifest against `setup-runtime.{ps1,sh}` check still passes.
+- `node scripts/check-pages.mjs`: 348 PASS, 0 FAIL, `all checks passed`. It includes `no page errors or console errors`, click-throughs of Use, Remove, Download, Cancel, the meeting lock, the custom row, the Setup round trip and the banner, and a layout check in dark and light at 1200x800 and 960x640.
+- `npm run shots`: 40 of 40 clean in the Mac layout and 40 of 40 in the Windows layout, under `bench/out/ticket05-shots/{mac,windows}` (not in git).
+- `cargo test --manifest-path src-tauri\Cargo.toml --lib`: `554 passed; 0 failed; 17 ignored`.
+- Not run: the picker against a live Tauri build (Ticket 06).
+

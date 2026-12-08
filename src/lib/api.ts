@@ -6,7 +6,9 @@
 // `?others=Willow,Glaido` (apps running), `?claude=nokey` (no Claude key saved), `?watcher=off`,
 // `?big=1` (six-figure totals), `?fail=1` (every read fails, for the error states), `?engine=failed|cpu|setup`,
 // `?starfield=on` (Settings → Appearance → Starfield switched on),
-// `?setup=needed|running|paused|failed|nospace|starting|done|unsupported` (first-run speech setup).
+// `?setup=needed|running|paused|failed|nospace|starting|done|unsupported` (first-run speech setup),
+// `?models=installed|downloading|meeting|custom|offer|offer-old` (Model picker and the Cohere banner, mock.ts),
+// `?engine=starting` (the engine still loading its model).
 
 import type {
   DictionaryEntry,
@@ -76,8 +78,8 @@ const mock = {
   settings: {
     version: 1,
     engine: {
-      model: "large-v3-turbo",
-      computeType: "int8_float16",
+      model: "",
+      computeType: "",
       beamSize: 1,
       cpuFallbackModel: "small.en",
       language: "en",
@@ -403,32 +405,67 @@ function readyFrom(o: Record<string, unknown>): EngineStatus {
 }
 
 export const engineStatus = async (): Promise<EngineStatus> =>
-  inTauri ? normaliseEngineStatus(await call<unknown>("engine_status")) : later(mockEngine());
-/** `?engine=failed|cpu` (screenshots and checks only). */
+  inTauri ? normaliseEngineStatus(await call<unknown>("engine_status")) : later(mockEngineState);
+/** `?engine=failed|cpu|starting` (screenshots and checks only). */
 function mockEngine(): EngineStatus {
   const e = mockParams.get("engine");
   if (e === "failed") return { state: "failed", reason: "The speech engine stopped 5 times in 5 minutes." };
+  if (e === "starting") return { state: "starting" };
   const setup = mockParams.get("setup");
   if (e === "setup" || (setup && setup !== "done")) return { state: "needsSetup", reason: "Speech recognition isn't set up on this computer yet." };
-  return { state: "ready", model: "large-v3-turbo", device: e === "cpu" ? "cpu" : "cuda", vramMb: e === "cpu" ? 0 : 1840 };
+  return mockReady();
+}
+function mockReady(): EngineStatus {
+  const cpu = mockParams.get("engine") === "cpu";
+  return { state: "ready", model: mock.settings.engine.model, device: cpu ? "cpu" : "cuda", vramMb: cpu ? 0 : 1840 };
+}
+let mockEngineState: EngineStatus = { state: "unknown" };
+const mockEngineListeners = new Set<(s: EngineStatus) => void>();
+function emitMockEngine(next: EngineStatus) {
+  mockEngineState = next;
+  mockEngineListeners.forEach((h) => h(structuredClone(next)));
+}
+/** Browser mock of `replace_engine`: Starting, then Ready on the new model a moment later. */
+function mockReloadEngine() {
+  emitMockEngine({ state: "starting" });
+  setTimeout(() => emitMockEngine(mockReady()), 1200);
 }
 export const engineRestart = (): Promise<void> => (inTauri ? call("engine_restart") : later(undefined));
 
 // ---------- Model picker (speech models) ----------
 
-const mockSpeechModels: SpeechModels = {
-  supported: true,
-  models: [
-    { id: "cohere-nano", label: "Cohere Transcribe 2 Nano", description: "Most accurate. Drops ums and repeats from dictation.", model: "cohere-transcribe-2.0-nano", computeType: "fp16", downloadBytes: 1_105_958_356, diskBytes: 1_105_958_356, installed: true, active: true, downloadable: false, removable: false, needsRuntimeUpdate: false, custom: false },
-    { id: "parakeet-v2", label: "Parakeet TDT v2", description: "Fastest. English only.", model: "parakeet-tdt-v2", computeType: "fp16", downloadBytes: 1_257_157_987, diskBytes: 0, installed: false, active: false, downloadable: true, removable: false, needsRuntimeUpdate: false, custom: false },
-    { id: "whisper-turbo", label: "Whisper Large v3 Turbo", description: "Slower. Takes your Dictionary as a text prompt.", model: "large-v3-turbo", computeType: "int8_float16", downloadBytes: 1_621_665_983, diskBytes: 0, installed: false, active: false, downloadable: true, removable: false, needsRuntimeUpdate: false, custom: false },
-  ],
-  activeModel: "cohere-transcribe-2.0-nano",
-  showUpgradeOffer: false,
-  meetingActive: false,
-  runtimeUpdateNeeded: false,
-  download: { state: "idle" },
-};
+// The browser mock's picker (`?models=`, mock.ts). Commands change it as Rust would, and a download ticks
+// through `app://model-download` events, so the pages can be clicked through without Tauri.
+let mockModels: SpeechModels = sample
+  ? sample.mockSpeechModels(detectMockPlatform(), mockParams.get("models"))
+  : { supported: false, models: [], activeModel: "", showUpgradeOffer: false, meetingActive: false, runtimeUpdateNeeded: false, download: { state: "idle" } };
+mock.settings.engine.model = mockModels.activeModel;
+mock.settings.engine.computeType = mockModels.models.find((m) => m.active)?.computeType ?? "";
+mock.settings.cohereOfferResolved = !mockModels.showUpgradeOffer;
+mockEngineState = mockEngine();
+const mockDownloadListeners = new Set<(s: ModelDownloadStatus) => void>();
+let mockDownloadTimer = 0;
+const modelError = (code: ModelError["code"], message: string): ModelError => ({ code, message });
+
+function emitMockDownload(next: ModelDownloadStatus) {
+  mockModels.download = next;
+  mockDownloadListeners.forEach((h) => h(structuredClone(next)));
+}
+
+function mockUse(modelId: string) {
+  for (const m of mockModels.models) {
+    m.active = m.id === modelId;
+    if (m.installed && !m.custom) m.removable = !m.active;
+  }
+  mockModels.models = mockModels.models.filter((m) => !m.custom);
+  const picked = mockModels.models.find((m) => m.id === modelId);
+  mockModels.activeModel = picked?.model ?? "";
+  mockModels.showUpgradeOffer = false;
+  mock.settings.engine.model = mockModels.activeModel;
+  mock.settings.engine.computeType = picked?.computeType ?? "";
+  mock.settings.cohereOfferResolved = true;
+  mockReloadEngine();
+}
 
 /** True when a Model picker command rejected with a `ModelError` (it carries a `code` to branch on). */
 export function isModelError(e: unknown): e is ModelError {
@@ -437,30 +474,85 @@ export function isModelError(e: unknown): e is ModelError {
 
 /** The Model picker's rows, the download in progress, and whether to show the Cohere offer. */
 export const speechModelsList = (): Promise<SpeechModels> =>
-  inTauri ? call<SpeechModels>("speech_models_list") : later(structuredClone(mockSpeechModels));
+  inTauri ? call<SpeechModels>("speech_models_list") : later(structuredClone(mockModels));
 
 /** Use an installed model. Rejects with a `ModelError` (`meetingActive`, `notInstalled`, `runtimeUpdateNeeded`, ...).
  *  The engine reloads in the background: watch `onEngineStatus` for Starting, then Ready. */
-export const speechModelSelect = (modelId: string): Promise<SpeechModels> => {
+export const speechModelSelect = async (modelId: string): Promise<SpeechModels> => {
   if (inTauri) return call<SpeechModels>("speech_model_select", { modelId });
-  const next = structuredClone(mockSpeechModels);
-  next.models.forEach((m) => (m.active = m.id === modelId));
-  return later(next);
+  await later(undefined);
+  const m = mockModels.models.find((x) => x.id === modelId);
+  if (!m) throw modelError("unknownModel", "Wren doesn't know that model.");
+  if (mockModels.meetingActive) throw modelError("meetingActive", "A meeting is recording. Switch models after it ends.");
+  if (!m.installed) throw modelError("notInstalled", `${m.label} isn't downloaded yet.`);
+  mockUse(modelId);
+  return structuredClone(mockModels);
 };
 
 /** Download one model in the background (allowed during a meeting); progress arrives on `onModelDownload`.
  *  Wren switches to it once verified unless `switchWhenDone` is false or a meeting is recording. */
-export const speechModelDownload = (modelId: string, switchWhenDone = true): Promise<void> =>
-  inTauri ? call("speech_model_download", { modelId, switchWhenDone }) : later(undefined);
+export const speechModelDownload = async (modelId: string, switchWhenDone = true): Promise<void> => {
+  if (inTauri) return call("speech_model_download", { modelId, switchWhenDone });
+  await later(undefined);
+  const m = mockModels.models.find((x) => x.id === modelId);
+  if (!m) throw modelError("unknownModel", "Wren doesn't know that model.");
+  if (m.installed) throw modelError("alreadyInstalled", `${m.label} is already downloaded.`);
+  if (m.needsRuntimeUpdate) throw modelError("runtimeUpdateNeeded", "The speech engine needs an update first.");
+  if (mockModels.download.state === "downloading") throw modelError("busy", "Another model is downloading.");
+  m.downloadable = false;
+  const total = m.downloadBytes;
+  let done = 0;
+  emitMockDownload({ state: "downloading", modelId, label: m.label, doneBytes: 0, totalBytes: total, fraction: 0 });
+  window.clearInterval(mockDownloadTimer);
+  mockDownloadTimer = window.setInterval(() => {
+    done = Math.min(total, done + Math.round(total * 0.12));
+    if (done < total) {
+      emitMockDownload({ state: "downloading", modelId, label: m.label, doneBytes: done, totalBytes: total, fraction: done / total });
+      return;
+    }
+    window.clearInterval(mockDownloadTimer);
+    Object.assign(m, { installed: true, diskBytes: total, removable: true });
+    const switched = switchWhenDone && !mockModels.meetingActive;
+    if (switched) mockUse(modelId);
+    emitMockDownload({
+      state: "done",
+      modelId,
+      label: m.label,
+      switched,
+      message: switched ? `Switched to ${m.label}.` : mockModels.meetingActive ? `${m.label} is downloaded. Switch to it after the meeting.` : `${m.label} is downloaded.`,
+    });
+  }, 250);
+};
 
-export const speechModelCancelDownload = (): Promise<void> => (inTauri ? call("speech_model_cancel_download") : later(undefined));
+export const speechModelCancelDownload = async (): Promise<void> => {
+  if (inTauri) return call("speech_model_cancel_download");
+  window.clearInterval(mockDownloadTimer);
+  const d = mockModels.download;
+  if (d.state === "downloading") {
+    const m = mockModels.models.find((x) => x.id === d.modelId);
+    if (m) m.downloadable = true;
+  }
+  emitMockDownload({ state: "idle" });
+};
 
 /** Delete an installed model that isn't in use (never the active one or the backup model). */
-export const speechModelRemove = (modelId: string): Promise<SpeechModels> =>
-  inTauri ? call<SpeechModels>("speech_model_remove", { modelId }) : later(structuredClone(mockSpeechModels));
+export const speechModelRemove = async (modelId: string): Promise<SpeechModels> => {
+  if (inTauri) return call<SpeechModels>("speech_model_remove", { modelId });
+  await later(undefined);
+  const m = mockModels.models.find((x) => x.id === modelId);
+  if (!m || !m.installed) throw modelError("notInstalled", "That model isn't downloaded.");
+  if (m.active) throw modelError("activeModel", `${m.label} is in use. Switch to another model first.`);
+  Object.assign(m, { installed: false, diskBytes: 0, removable: false, downloadable: true });
+  return structuredClone(mockModels);
+};
 
 /** "Keep <current model>": the Cohere Transcribe 2 Nano offer is answered for good. */
-export const dismissCohereUpgradeOffer = (): Promise<void> => (inTauri ? call("dismiss_cohere_upgrade_offer") : later(undefined));
+export const dismissCohereUpgradeOffer = async (): Promise<void> => {
+  if (inTauri) return call("dismiss_cohere_upgrade_offer");
+  await later(undefined);
+  mockModels.showUpgradeOffer = false;
+  mock.settings.cohereOfferResolved = true;
+};
 
 // ---------- first-run speech setup ----------
 
@@ -471,12 +563,12 @@ function mockPlan(done = false): SetupPlan {
   const parts = mac
     ? [
         { id: "runtime", label: "Speech engine (Python and its packages)", bytes: 371_674_623, done },
-        { id: "model:large-v3-turbo-q4", label: "Speech model (large-v3-turbo-q4)", bytes: 463_665_005, done },
+        { id: "model:cohere-transcribe-2.0-nano-8bit", label: "Speech model (Cohere Transcribe 2 Nano)", bytes: 566_585_224, done },
         { id: "model:small.en", label: "Backup model for slower computers (small.en)", bytes: 486_098_798, done },
       ]
     : [
         { id: "runtime", label: "Speech engine (Python and its packages)", bytes: 1_508_612_025, done },
-        { id: "model:large-v3-turbo", label: "Speech model (large-v3-turbo)", bytes: 1_621_665_983, done },
+        { id: "model:cohere-transcribe-2.0-nano", label: "Speech model (Cohere Transcribe 2 Nano)", bytes: 1_105_958_356, done },
         { id: "model:small.en", label: "Backup model for slower computers (small.en)", bytes: 486_098_798, done },
       ];
   const downloadBytes = parts.filter((p) => !p.done).reduce((n, p) => n + p.bytes, 0);
@@ -532,7 +624,7 @@ function initialMockSetup(): SetupStatus {
     case "starting":
       return { state: "starting", plan: mockPlan(true) };
     case "done":
-      return { state: "done", model: "large-v3-turbo", device: "cuda" };
+      return { state: "done", model: mock.settings.engine.model, device: "cuda" };
     default:
       return { state: "notNeeded" };
   }
@@ -570,7 +662,13 @@ export const runtimeSetupStart = async (repair = false): Promise<void> => {
   }
   emitMockSetup({ state: "starting", plan: mockPlan(true) });
   await later(undefined, 700);
-  emitMockSetup({ state: "done", model: "large-v3-turbo", device: "cuda" });
+  // Setup brings the runtime up to date and puts the first Setup model (Cohere Nano) on disk.
+  mockModels.runtimeUpdateNeeded = false;
+  for (const m of mockModels.models) {
+    m.needsRuntimeUpdate = false;
+    if (m.id === "cohere-nano" && !m.installed) Object.assign(m, { installed: true, diskBytes: m.downloadBytes, downloadable: false, removable: !m.active });
+  }
+  emitMockSetup({ state: "done", model: mock.settings.engine.model, device: "cuda" });
 };
 
 export const runtimeSetupCancel = (): Promise<void> => {
@@ -708,7 +806,13 @@ export function subscribe(start: Promise<Unlisten> | Array<Promise<Unlisten>>): 
 
 export const onPopupState = (h: (s: PopupState) => void) => on<PopupState>("popup://state", h);
 export const onPopupLevel = (h: (level: number) => void) => on<number>("popup://level", h);
-export const onEngineStatus = (h: (s: EngineStatus) => void) => on<unknown>("app://engine-status", (raw) => h(normaliseEngineStatus(raw)));
+export const onEngineStatus = (h: (s: EngineStatus) => void): Promise<Unlisten> => {
+  if (inTauri) return on<unknown>("app://engine-status", (raw) => h(normaliseEngineStatus(raw)));
+  mockEngineListeners.add(h);
+  return Promise.resolve(() => {
+    mockEngineListeners.delete(h);
+  });
+};
 export const onHistoryChanged = (h: () => void) => on<unknown>("app://history-changed", () => h());
 export const onRuntimeSetup = (h: (s: SetupStatus) => void): Promise<Unlisten> => {
   if (inTauri) return on<SetupStatus>("app://runtime-setup", h);
@@ -717,8 +821,13 @@ export const onRuntimeSetup = (h: (s: SetupStatus) => void): Promise<Unlisten> =
     mockSetupListeners.delete(h);
   });
 };
-export const onModelDownload = (h: (s: ModelDownloadStatus) => void): Promise<Unlisten> =>
-  inTauri ? on<ModelDownloadStatus>("app://model-download", h) : Promise.resolve(() => {});
+export const onModelDownload = (h: (s: ModelDownloadStatus) => void): Promise<Unlisten> => {
+  if (inTauri) return on<ModelDownloadStatus>("app://model-download", h);
+  mockDownloadListeners.add(h);
+  return Promise.resolve(() => {
+    mockDownloadListeners.delete(h);
+  });
+};
 export const onUpdateStatus = (h: (s: UpdateStatus) => void): Promise<Unlisten> => {
   if (inTauri) return on<UpdateStatus>("app://update-status", h);
   mockUpdateListeners.add(h);
