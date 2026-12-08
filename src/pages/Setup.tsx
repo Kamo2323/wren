@@ -15,9 +15,11 @@ import type { EngineStatus, SetupPlan, SetupStatus } from "../lib/types";
 import { accessibilityStatus, openAccessibilitySettings, popupOpenMicSettings } from "../lib/api";
 import { FixPermissionsButton, FIX_PERMISSIONS_HINT } from "../components/FixPermissions";
 import { homeGlow, setupGlow } from "../lib/dither";
-import { downloadTotal, spaceVerdict } from "../lib/setupSpace";
+import { downloadTotal, sizeLabel, spaceVerdict } from "../lib/setupSpace";
+import { modelName, setupPartLabel } from "../lib/speechModels";
 import { useMicLevel } from "../lib/useMicLevel";
 import { Button } from "../components/Button";
+import { DotProgress } from "../components/DotProgress";
 import { Chip, KeyChord, dictationKeys } from "../components/Chip";
 import { ChordKeys } from "../components/Empty";
 import { DitherBand } from "../components/DitherBand";
@@ -43,11 +45,6 @@ import {
 
 const METER_SEGMENTS = 20;
 
-/** 3_617_000_000 → "3.6 GB"; 486_000_000 → "486 MB" (decimal units, like the OS shows disk space). */
-export function sizeLabel(bytes: number): string {
-  if (bytes >= 1e9) return `${(bytes / 1e9).toFixed(1)} GB`;
-  return `${Math.max(1, Math.round(bytes / 1e6))} MB`;
-}
 
 /** A size as the stats row draws it: the number, then a smaller unit ("1.3" "GB"). */
 function Size({ bytes }: { bytes: number }) {
@@ -100,7 +97,7 @@ function ReadyHeading({ status }: { status: Extract<SetupStatus, { state: "done"
       </p>
       <h1 className="page__title setup-hero__title">You're all set</h1>
       <p className="setup-hero__sub">
-        The speech engine ({status.model}) started {where} and passed its test clip.
+        The speech engine ({modelName(status.model)}) started {where} and passed its test clip.
       </p>
     </div>
   );
@@ -176,23 +173,9 @@ function Facts({ plan, afterError }: { plan: SetupPlan; afterError?: boolean }) 
   );
 }
 
-/** The progress bar, drawn as rows of round dots that fill with the accent (C2's dot charts). */
+/** Setup's progress bar: the shared dot bar, still findable as .setup-bar (scripts/check-pages.mjs). */
 function ProgressBar({ fraction, label, live }: { fraction: number; label: string; live?: boolean }) {
-  const f = Math.min(1, Math.max(0, fraction));
-  const pct = Math.round(f * 100);
-  return (
-    <div
-      className={`setup-bar ${live && f < 1 ? "is-live" : ""}`}
-      role="progressbar"
-      aria-label={label}
-      aria-valuemin={0}
-      aria-valuemax={100}
-      aria-valuenow={pct}
-      style={{ "--p": f } as CSSProperties}
-    >
-      <span className="setup-bar__fill" />
-    </div>
-  );
+  return <DotProgress fraction={fraction} label={label} live={live} className="setup-bar" />;
 }
 
 function IntroStrip({ plan, reason, onStart }: { plan: SetupPlan; reason: string; onStart: () => void }) {
@@ -329,7 +312,7 @@ function partIcon(plan: SetupPlan, id: string) {
   return main?.id === id ? <AudioLines size={16} strokeWidth={1.5} /> : <Gauge size={16} strokeWidth={1.5} />;
 }
 
-/** "Speech model (large-v3-turbo)": what it is, then the bracketed detail in the quieter colour. Beside "Good to know" the
+/** "Speech model (Cohere Transcribe 2 Nano)": what it is, then the bracketed detail in the quieter colour. Beside "Good to know" the
  *  detail is the row's second line, without the brackets (setup.css). */
 function PartName({ label }: { label: string }) {
   const at = label.endsWith(")") ? label.indexOf(" (") : -1;
@@ -358,7 +341,7 @@ function PartsPanel({ plan, phase, alone }: { plan: SetupPlan; phase: "idle" | "
               key={p.id}
               className={`setup-part ${p.done ? "is-done" : ""}`}
               leading={partIcon(plan, p.id)}
-              title={<PartName label={p.label} />}
+              title={<PartName label={setupPartLabel(p.id, p.label)} />}
               trailing={
                 p.done ? (
                   <Chip tone="accent" icon={<Check size={13} strokeWidth={2.2} aria-hidden="true" />}>

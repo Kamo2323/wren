@@ -216,3 +216,13 @@ Bench scripts and raw outputs (not committed): `C:\Wren\bench\out\cohere_win_ben
 - **Published** on Maximilian's go-ahead to `Kamo23/cohere-transcribe-2.0-nano-wren-onnx`, a public, Apache-2.0 repo, at commit `6921adc6fb75f31880f7eacfd3ce5060b70bfa72`. It holds `decoder_static_fp16.onnx` and its `_data` file, the model card and `make_static_decoder.py`. Hugging Face's own LFS hashes match the local build. An anonymous `curl` of both files at that revision gives `7f33ad39…14de` and `085c3040…6b40`, which also match.
 - **Pinned** in `sidecar/runtime-manifest.json`. The two decoder files now come from the Wren repo, with `required` set to `decoder_static_fp16.onnx_data`. `scripts/setup-runtime.ps1` uses the same pins. `cargo test` gives `555 passed; 0 failed; 17 ignored`, including the new `windows_cohere_uses_wrens_static_decoder`, and `node scripts/unit-tests.mjs` passes.
 - **Real load from the manifest's six files** on the RTX 3060 Ti: `loaded cohere-transcribe-2.0-nano on cuda (fp16, decoder static-cuda-graph) in 10842 ms, warm-up 152 ms`, VRAM 2109 MB. The 10.02 s fixture took 95 ms in both clean and verbatim. This load took 10.8 s, more than the 5.9 to 7.4 s Ticket 02 measured. Gate V7 will measure load time again.
+
+### Ticket 05 checkpoint, Gate V6 in the browser mock (Opus 5.5, 2026-12-08)
+
+- `npm run build`: exit 0, `✓ built in 1.45s`.
+- `node scripts/unit-tests.mjs`: 171 PASS, 0 FAIL, `all unit tests passed`. New tests cover friendly names (checked against the manifest's picker labels), the picker row states (active, loading, installed, available, downloading, custom, meeting-locked, runtime update needed), the upgrade banner rules and the Setup part labels. The existing manifest against `setup-runtime.{ps1,sh}` check still passes.
+- `node scripts/check-pages.mjs`: 348 PASS, 0 FAIL, `all checks passed`. It includes `no page errors or console errors`, click-throughs of Use, Remove, Download, Cancel, the meeting lock, the custom row, the Setup round trip and the banner, and a layout check in dark and light at 1200x800 and 960x640.
+- `npm run shots`: 40 of 40 clean in the Mac layout and 40 of 40 in the Windows layout, under `bench/out/ticket05-shots/{mac,windows}` (not in git).
+- `cargo test --manifest-path src-tauri\Cargo.toml --lib`: `554 passed; 0 failed; 17 ignored`.
+- Not run: the picker against a live Tauri build (Ticket 06).
+

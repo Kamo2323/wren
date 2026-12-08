@@ -28,6 +28,9 @@ import {
 import { formatBytes, formatNumber, joinNames, retentionLabel, whenLabel } from "../lib/format";
 import { spendLine, type ClaudeSpend } from "../lib/meetingText";
 import { currentSection, engineSpecs } from "../lib/settingsPage";
+import { downloadNote, pickerNote, pickerRows, type PickerRow } from "../lib/speechModels";
+import type { SpeechModelsState } from "../lib/useSpeechModels";
+import { DotProgress } from "../components/DotProgress";
 import { useConstants } from "../lib/useConstants";
 import { useMicLevel } from "../lib/useMicLevel";
 import { LoadError } from "../components/Empty";
@@ -817,16 +820,105 @@ function AiSection({
 
 // ---------------------------------------------------------------- engine
 
+/** One Model picker row: the radio mark, the name with its chip, the trade-off, the size on disk and the
+ *  row's actions (lib/speechModels.ts pickerRows decides which). */
+function ModelRow({ row, models }: { row: PickerRow; models: SpeechModelsState }) {
+  const onDisk = row.state === "active" || row.state === "loading" || row.state === "installed" || row.state === "custom";
+  return (
+    <li className={`model is-${row.state} ${row.selected ? "is-selected" : ""}`} data-model={row.id} aria-current={row.selected ? "true" : undefined}>
+      <span className="model__mark" aria-hidden="true">
+        {row.state === "loading" && <span className="spinner spinner--indigo" />}
+      </span>
+      <div className="model__text">
+        <div className="model__name">
+          {row.name}
+          {row.chip && <Chip tone={row.chip.tone}>{row.chip.label}</Chip>}
+        </div>
+        {row.description && <div className="model__desc">{row.description}</div>}
+        {row.progress && (
+          <div className="model__progress">
+            <div className="model__track">
+              <DotProgress fraction={row.progress.fraction} label={`${row.name} download`} live />
+            </div>
+            <span className="model__progress-text num">{row.progress.text}</span>
+          </div>
+        )}
+      </div>
+      {onDisk && row.size && <span className="model__size num">{row.size}</span>}
+      <div className="model__actions">
+        {row.use && (
+          <Button size="sm" variant="secondary" disabled={row.use.disabled} onClick={() => void models.select(row.id)}>
+            Use
+          </Button>
+        )}
+        {row.remove && (
+          <Button size="sm" variant="quiet" icon={<Trash2 size={14} strokeWidth={1.8} />} onClick={() => void models.remove(row.id)}>
+            Remove
+          </Button>
+        )}
+        {row.download && (
+          <Button
+            size="sm"
+            variant="secondary"
+            icon={<Download size={14} strokeWidth={1.8} />}
+            disabled={row.download.disabled}
+            title={row.download.setupFirst ? "Setup updates the speech engine first" : undefined}
+            onClick={() => void models.startDownload(row.id)}
+          >
+            {row.download.label}
+          </Button>
+        )}
+        {row.cancel && (
+          <Button size="sm" variant="quiet" onClick={() => void models.cancel()}>
+            Cancel
+          </Button>
+        )}
+      </div>
+    </li>
+  );
+}
+
+/** The Model picker (Settings → Speech engine): one row per speech model, plus a custom model from settings.json. */
+function ModelPicker({ models, engine, isMac }: { models: SpeechModelsState; engine: EngineStatus; isMac: boolean }) {
+  const list = models.list;
+  if (!list) return null;
+  const rows = pickerRows(list, { download: models.download, engine, switching: models.switching });
+  if (!rows.length) return null;
+  const note = pickerNote(list);
+  const finished = downloadNote(models.download);
+  return (
+    <SetRow title="Speech model" desc={`Choose which model turns your voice into text. Each one runs on ${isMac ? "this Mac" : "this PC"}.`}>
+      {note && (
+        <div className="setrow__foot">
+          <Status tone={note.tone}>{note.text}</Status>
+        </div>
+      )}
+      <ul className="models" aria-label="Speech models">
+        {rows.map((r) => (
+          <ModelRow key={r.id} row={r} models={models} />
+        ))}
+      </ul>
+      {finished && (
+        <div className="setrow__foot" aria-live="polite">
+          <Status tone={finished.tone}>{finished.text}</Status>
+        </div>
+      )}
+    </SetRow>
+  );
+}
+
 function EngineSection({
   engine,
   settings,
   isMac,
   onRepair,
+  models,
 }: {
   engine: EngineStatus;
   settings: SettingsData;
   isMac: boolean;
   onRepair?: () => void;
+  models?: SpeechModelsState;
 }) {
   const [restarting, setRestarting] = useState(false);
   const toast = useToast();
@@ -879,6 +971,7 @@ function EngineSection({
           ))}
         </dl>
       </SetRow>
+      {models && <ModelPicker models={models} engine={engine} isMac={isMac} />}
     </Group>
   );
 }
@@ -1090,6 +1183,8 @@ export default function Settings({
   themeChoice,
   onThemeChange,
   onRepairSpeech,
+  models,
+  reloadKey = 0,
 }: {
   engine: EngineStatus;
   others: string[];
@@ -1102,6 +1197,10 @@ export default function Settings({
   onThemeChange: (next: ThemeChoice) => Promise<void>;
   /** Re-check the speech runtime and models and fix what is broken (opens the setup screen). */
   onRepairSpeech?: () => void;
+  /** The Model picker's state and actions (App owns it, so the Cohere banner shares it). */
+  models?: SpeechModelsState;
+  /** Goes up when Rust changed settings itself (a model switch): the page reads them again. */
+  reloadKey?: number;
 }) {
   const constants = useConstants();
   const isMac = constants.platform === "macos";
@@ -1121,6 +1220,22 @@ export default function Settings({
       })
       .catch(() => setFailed(true));
   }, []);
+
+  // A model switch saves the engine model in Rust: read settings again so the page (and its next save) has it.
+  // Quietly: the page stays on screen while it reloads.
+  const firstReload = useRef(true);
+  useEffect(() => {
+    if (firstReload.current) {
+      firstReload.current = false;
+      return;
+    }
+    void getSettings()
+      .then((s) => {
+        latest.current = s;
+        setSettings(s);
+      })
+      .catch(() => {});
+  }, [reloadKey]);
 
   useEffect(() => {
     load();
@@ -1236,7 +1351,7 @@ export default function Settings({
             <WatcherSection settings={settings} update={update} />
             <AiSection settings={settings} update={update} isMac={isMac} onGoToKey={goToKey} />
             <MeetingNotesSection settings={settings} update={update} isMac={isMac} />
-            <EngineSection engine={engine} settings={settings} isMac={isMac} onRepair={onRepairSpeech} />
+            <EngineSection engine={engine} settings={settings} isMac={isMac} onRepair={onRepairSpeech} models={models} />
             <HistorySection />
 
             <Group id="others" title="Other dictation apps">

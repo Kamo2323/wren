@@ -1,6 +1,14 @@
 // The Setup page's sums: whether the drive has room ("Free now"), and the install list's total.
 import type { SetupPart, SetupPlan } from "./types";
 
+/** 3_617_000_000 → "3.6 GB"; 486_000_000 → "486 MB" (decimal units, like the OS shows disk space). Setup and
+ *  the Model picker both use it. */
+export function sizeLabel(bytes: number): string {
+  if (bytes >= 1e9) return `${(bytes / 1e9).toFixed(1)} GB`;
+  if (!(bytes > 0)) return "0 MB";
+  return `${Math.max(1, Math.round(bytes / 1e6))} MB`;
+}
+
 /**
  * "enough" or "short" when both the free space and what installing needs are known, otherwise null. The needed figure
  * is the one the run checks itself (`runtime_setup::space_needed`), spare room included. 0 means nothing new to

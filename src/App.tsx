@@ -1,6 +1,8 @@
 // Main window shell (the C2 window frame): the sidebar, the main area's top strip with the page name and
-// the Dark / Light switch (it never scrolls), the scrolling page below, toasts, and the app-wide banner
-// when another dictation app (Willow, Glaido) is running. Styles: styles/frame.css.
+// the Dark / Light switch (it never scrolls), the scrolling page below, toasts, and the app-wide banners:
+// another dictation app (Willow, Glaido) running, and the one-time Cohere Transcribe 2 Nano offer. It owns
+// the Model picker's state (lib/useSpeechModels.ts), so the banner and Settings share one download.
+// Styles: styles/frame.css.
 import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import type { EngineStatus, Settings as SettingsData, SetupStatus, UpdateStatus } from "./lib/types";
 import {
@@ -42,7 +44,10 @@ import { Sidebar, type PageId } from "./components/Sidebar";
 import { WindowControls } from "./components/WindowControls";
 import { setupActive } from "./lib/sidebar";
 import { ToastProvider, useToast } from "./components/Toast";
-import { AccessibilityBanner, OthersBanner } from "./components/Banner";
+import { AccessibilityBanner, ModelOfferBanner, OthersBanner } from "./components/Banner";
+import { useSpeechModels } from "./lib/useSpeechModels";
+import { OFFER_MODEL_ID, upgradeOffer } from "./lib/speechModels";
+import { sizeLabel } from "./lib/setupSpace";
 import { Moon, Sun } from "./components/Icon";
 import { PageTitleReport } from "./components/PageHeader";
 import Home from "./pages/Home";
@@ -322,6 +327,44 @@ function AppShell() {
     [toast],
   );
 
+  // ---- Model picker and the Cohere offer
+  /** Goes up when Rust changed the saved settings itself (a model switch), so pages read them again. */
+  const [settingsReload, setSettingsReload] = useState(0);
+  const models = useSpeechModels({
+    engine,
+    onNeedsSetup: () => {
+      toast.show("Updating the speech engine first.");
+      void startSetup(false);
+    },
+    onSwitched: () => {
+      setSettingsReload((n) => n + 1);
+      void getSettings()
+        .then((s) => {
+          settingsRef.current = s;
+          setSavedSettings(s);
+        })
+        .catch(() => {});
+    },
+    onError: (message) => toast.show(message, { tone: "danger" }),
+    onRemoved: (label) => toast.show(`Removed ${label}.`, { tone: "success" }),
+  });
+  const refreshModels = models.refresh;
+  // A meeting starting or ending turns switching off or on.
+  useEffect(() => {
+    void refreshModels();
+  }, [meetingLive, refreshModels]);
+  // Setup has updated an old speech runtime: now pick (or download) the model that sent the user there.
+  const { afterSetup, afterSetupModel } = models;
+  useEffect(() => {
+    if (setup.state === "done" && afterSetupModel) void afterSetup();
+  }, [setup.state, afterSetupModel, afterSetup]);
+  const offer = upgradeOffer(models.list, {
+    dismissed: models.dismissed,
+    setupActive: setupActive(setup) || page === "setup",
+    download: models.download,
+  });
+  const offerTarget = models.list?.models.find((m) => m.id === OFFER_MODEL_ID);
+
   const finishSetup = useCallback(() => {
     setSetup({ state: "notNeeded" });
     select("home");
@@ -391,6 +434,15 @@ function AppShell() {
               onFixed={() => void accessibilityStatus().then(setAccessibilityOk).catch(() => {})}
             />
           )}
+          {offer && (
+            <ModelOfferBanner
+              offer={offer}
+              size={offerTarget && offerTarget.downloadBytes > 0 ? sizeLabel(offerTarget.downloadBytes) : null}
+              onAccept={() => void (offerTarget?.installed ? models.select(offer.modelId) : models.startDownload(offer.modelId))}
+              onKeep={() => void models.dismiss()}
+              onCancel={() => void models.cancel()}
+            />
+          )}
           {showBanner && (
             <OthersBanner
               names={others}
@@ -436,6 +488,8 @@ function AppShell() {
                   themeChoice={themeChoice}
                   onThemeChange={switchTheme}
                   onRepairSpeech={() => void startSetup(true)}
+                  models={models}
+                  reloadKey={settingsReload}
                 />
               )}
             </Fragment>
