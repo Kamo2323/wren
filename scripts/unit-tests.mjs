@@ -509,6 +509,11 @@ test("developer setup scripts pin the same runtime as the in-app setup", () => {
       const { repo, revision } = manifest.models[name];
       assert.ok(text.includes(repo), `${script} pins ${name} to ${repo}`);
       assert.ok(text.includes(revision), `${script} pins ${name} at ${revision}`);
+      for (const f of manifest.models[name].files) {
+        // A nested repo path or a file from another repo must be fetched the same way by the script.
+        if (f.remotePath) assert.ok(text.includes(f.remotePath), `${script} fetches ${name}/${f.remotePath}`);
+        if (f.repo) assert.ok(text.includes(f.repo) && text.includes(f.revision), `${script} fetches ${name}/${f.name} from ${f.repo}@${f.revision}`);
+      }
     }
   }
 });

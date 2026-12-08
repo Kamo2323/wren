@@ -208,7 +208,16 @@ pub fn run() {
     }
     let _log_guard = logging::init(&paths.logs_dir());
     logging::install_panic_hook();
-    let settings = Settings::load(&paths.settings_file());
+    let settings_existed = paths.settings_file().exists();
+    let mut settings = Settings::load(&paths.settings_file());
+    // An updater who never saved a setting keeps the Parakeet or Whisper model already on disk.
+    if runtime_setup::models::adopt_installed_prior_default(&mut settings, settings_existed, &paths.models_dir()) {
+        tracing::info!(model = %settings.engine.model, "no settings file: kept the speech model already installed");
+        if let Err(err) = settings.save(&paths.settings_file()) {
+            tracing::warn!(%err, "could not save the kept speech model");
+        }
+    }
+    let settings = settings;
     if quit {
         // A release build has no console; print into the terminal that ran `wren --quit`, if any.
         selftest::attach_console();
@@ -284,6 +293,13 @@ pub fn run() {
                     &settings.engine,
                     Box::new(move |s| {
                         let _ = tauri::Emitter::emit(&handle, runtime_setup::EVENT_SETUP, s);
+                    }),
+                ));
+                let handle = app.handle().clone();
+                app.manage(runtime_setup::models::Downloads::new(
+                    runtime_setup::Layout::from_paths(&paths),
+                    Box::new(move |s| {
+                        let _ = tauri::Emitter::emit(&handle, runtime_setup::models::EVENT_MODEL_DOWNLOAD, s);
                     }),
                 ));
             }
@@ -446,6 +462,12 @@ pub fn run() {
             commands::runtime_setup_status,
             commands::runtime_setup_start,
             commands::runtime_setup_cancel,
+            commands::speech_models_list,
+            commands::speech_model_select,
+            commands::speech_model_download,
+            commands::speech_model_cancel_download,
+            commands::speech_model_remove,
+            commands::dismiss_cohere_upgrade_offer,
             commands::audio_devices,
             commands::set_audio_device,
             commands::other_apps_running,
@@ -492,6 +514,10 @@ pub fn run() {
                 // A running speech setup stops its download or installer now (it resumes next time).
                 if let Some(setup) = app.try_state::<runtime_setup::Service>() {
                     setup.shutdown(std::time::Duration::from_secs(3));
+                }
+                // A Model picker download stops too; it starts afresh next time.
+                if let Some(downloads) = app.try_state::<runtime_setup::models::Downloads>() {
+                    downloads.shutdown(std::time::Duration::from_secs(3));
                 }
                 // Unhook, stop the sidecar, put back a clipboard a paste still owes (paste::flush).
                 if let Some(services) = app.try_state::<Services>() {

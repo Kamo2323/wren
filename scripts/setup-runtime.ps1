@@ -6,7 +6,7 @@
   Everything lands under %LOCALAPPDATA%\Wren:
     runtime\python   uv-managed CPython 3.12 (Wren's own copy; no system Python is used)
     runtime\.venv    the sidecar venv, built from sidecar\pyproject.toml + sidecar\uv.lock (frozen)
-    models\<name>    CTranslate2 model folders from the official Hugging Face repos, pinned revisions
+    models\<name>    speech model folders from Hugging Face, pinned revisions (files land flat in the folder)
 
   Idempotent: re-running checks each part and only fetches what is missing or wrong. This is the only
   step that touches the internet; Wren itself never downloads anything (local_files_only=True).
@@ -32,10 +32,15 @@ $ErrorActionPreference = 'Stop'
 $PythonVersion = '3.12'
 
 # name -> repo + the revision the benchmark tested. Must match sidecar/runtime-manifest.json (the
-# in-app setup's pins); scripts/unit-tests.mjs checks they agree.
+# in-app setup's pins); scripts/unit-tests.mjs checks they agree. Files (optional, comma-separated)
+# lists the repo paths to fetch instead of the whole repo; nested ones (onnx/...) land flat in the model
+# folder. An entry written owner/repo@revision:path comes from that other repo and revision.
 $ModelRepos = [ordered]@{
-    'parakeet-tdt-v2' = @{ Repo = 'csukuangfj/sherpa-onnx-nemo-parakeet-tdt-0.6b-v2-fp16'; Revision = 'a6cc4e24ed264a93a17575dad416dacc4238497a'; Required = 'encoder.fp16.onnx' }
-    'small.en'        = @{ Repo = 'Systran/faster-whisper-small.en'; Revision = 'd1d751a5f8271d482d14ca55d9e2deeebbae577f'; Required = 'model.bin' }
+    'cohere-transcribe-2.0-nano' = @{
+        Repo = 'Masterx/cohere-transcribe-2.0-nano-ONNX'; Revision = '631c0c4e359270fa367d66941638e028265efdc4'; Required = 'encoder_model_fp16.onnx_data'
+        Files = 'config.json,tokenizer.json,onnx/encoder_model_fp16.onnx,onnx/encoder_model_fp16.onnx_data,onnx/decoder_model_merged.onnx,onnx/decoder_model_merged.onnx_data'
+    }
+    'small.en' = @{ Repo = 'Systran/faster-whisper-small.en'; Revision = 'd1d751a5f8271d482d14ca55d9e2deeebbae577f'; Required = 'model.bin' }
 }
 
 function Write-Step([string]$msg) { Write-Host "==> $msg" -ForegroundColor Cyan }
@@ -91,12 +96,30 @@ Invoke-Native 'uv' @('sync', '--project', $SidecarDir, '--frozen', '--no-dev', '
 
 Write-Step 'Models'
 $fetch = @'
-import sys
+import shutil, sys
 from pathlib import Path
-from huggingface_hub import snapshot_download
+from huggingface_hub import hf_hub_download, snapshot_download
 name, repo, revision, dest, required = sys.argv[1:6]
-path = snapshot_download(repo, revision=revision, local_dir=dest)
-p = Path(path)
+files = [f for f in (sys.argv[6] if len(sys.argv) > 6 else "").split(",") if f]
+p = Path(dest)
+if files:
+    nested = set()
+    for f in files:
+        src_repo, src_rev, path = repo, revision, f
+        if ":" in f:
+            src, path = f.split(":", 1)
+            src_repo, src_rev = src.split("@", 1)
+        got = Path(hf_hub_download(src_repo, path, revision=src_rev, local_dir=dest))
+        flat = p / Path(path).name
+        if got.resolve() != flat.resolve():
+            flat.unlink(missing_ok=True)
+            shutil.move(str(got), str(flat))
+        if len(Path(path).parts) > 1:
+            nested.add(Path(path).parts[0])
+    for sub in nested:
+        shutil.rmtree(p / sub, ignore_errors=True)
+else:
+    p = Path(snapshot_download(repo, revision=revision, local_dir=dest))
 if not (p / required).is_file():
     sys.exit(f"{name}: {required} missing after download")
 mb = sum(f.stat().st_size for f in p.rglob("*") if f.is_file() and ".cache" not in f.parts) / 2**20
@@ -124,7 +147,9 @@ foreach ($name in $ModelRepos.Keys) {
         }
     }
     $before = Get-FolderMB $dest
-    Invoke-Native $venvPython @('-I', $fetchPy, $name, $info.Repo, $info.Revision, $dest, $req)
+    $fetchArgs = @('-I', $fetchPy, $name, $info.Repo, $info.Revision, $dest, $req)
+    if ($info.Files) { $fetchArgs += $info.Files }
+    Invoke-Native $venvPython $fetchArgs
     $after = Get-FolderMB $dest
     Write-Host "  $name downloaded $([math]::Max(0, $after - $before)) MB (folder now $after MB)"
     Set-Content -Path $marker -Value $info.Revision -Encoding ascii

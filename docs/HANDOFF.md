@@ -1,5 +1,17 @@
 # Wren — handoff and decision log
 
+## Cohere Ticket 04 landed: manifest, Model picker commands, settings migration (2026-12-08)
+
+- **Branch:** `t3/cohere-manifest-model-settings` (T3 worktree `t3-a5f2b790-085961c6b631dae8`), based on `458cd0b`. Not merged or pushed.
+- **Done:** Cohere Nano is the default and the first Setup model on both platforms. The manifest has `remotePath`, per-file `repo` and `revision`, and a three-row `catalog`. The `0d57cb6` venv check is ported and applies to Cohere Nano and Parakeet. There are six new IPC commands with TypeScript bindings. `cohereOfferResolved` is in settings, and updaters keep their model. The full answer, with command shapes and the static-decoder snippet, is in `.scratch/cohere-transcribe-2/issues/04-manifest-model-manager-and-settings.md`.
+- **Results:** `cargo test` 554 passed and 0 failed. Clippy shows 26 warnings against the baseline 27, with 0 new in touched files. Node unit tests and `tsc` pass.
+- **Not done:** the Mac `cargo test` (Ticket 06), the UI (Ticket 05), and a live Hugging Face download.
+- **Costly to rediscover:**
+  - Picker downloads stage in `model-downloads/`, never `setup-cache/`. Any `setup-cache/` folder makes `unfinished()` reopen Setup, and a finished Setup deletes that folder.
+  - A user who never saved a setting has no `settings.json`. `adopt_installed_prior_default` in `lib.rs` keeps the Parakeet or Whisper model already on disk, so they don't land on Cohere Nano and Setup.
+  - `save_settings` keeps Rust's engine model, compute type and offer flag (`keep_picker_state`). A page copy loaded before a switch can't revert the switch.
+- **Next step:** Ticket 05 (UI), building on the commands in the Ticket 04 answer.
+
 ## Cohere Transcribe 2 Nano default and Model picker: Ticket 01 landed, paused for usage reset (2026-12-08)
 
 - **Branch:** `feat/cohere-transcribe-2-and-model-picker`, cut cleanly from `origin/main` (`71d0b63`). Not pushed; no PR opened.

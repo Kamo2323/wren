@@ -13,10 +13,13 @@ import type {
   EngineStatus,
   EntryStatus,
   FixWordResult,
+  ModelDownloadStatus,
+  ModelError,
   PopupState,
   Settings,
   SetupPlan,
   SetupStatus,
+  SpeechModels,
   Stats,
   TranscriptionRow,
   UiConstants,
@@ -99,6 +102,7 @@ const mock = {
     meetingName: mockParams.get("name") ?? sampleC2?.C2_NAME ?? "",
     claudeModel: "claude-opus-5-5",
     saveCallDiagnostics: false,
+    cohereOfferResolved: true,
   } as Settings,
 };
 
@@ -410,6 +414,54 @@ function mockEngine(): EngineStatus {
 }
 export const engineRestart = (): Promise<void> => (inTauri ? call("engine_restart") : later(undefined));
 
+// ---------- Model picker (speech models) ----------
+
+const mockSpeechModels: SpeechModels = {
+  supported: true,
+  models: [
+    { id: "cohere-nano", label: "Cohere Transcribe 2 Nano", description: "Most accurate. Drops ums and repeats from dictation.", model: "cohere-transcribe-2.0-nano", computeType: "fp16", downloadBytes: 1_105_958_356, diskBytes: 1_105_958_356, installed: true, active: true, downloadable: false, removable: false, needsRuntimeUpdate: false, custom: false },
+    { id: "parakeet-v2", label: "Parakeet TDT v2", description: "Fastest. English only.", model: "parakeet-tdt-v2", computeType: "fp16", downloadBytes: 1_257_157_987, diskBytes: 0, installed: false, active: false, downloadable: true, removable: false, needsRuntimeUpdate: false, custom: false },
+    { id: "whisper-turbo", label: "Whisper Large v3 Turbo", description: "Slower. Takes your Dictionary as a text prompt.", model: "large-v3-turbo", computeType: "int8_float16", downloadBytes: 1_621_665_983, diskBytes: 0, installed: false, active: false, downloadable: true, removable: false, needsRuntimeUpdate: false, custom: false },
+  ],
+  activeModel: "cohere-transcribe-2.0-nano",
+  showUpgradeOffer: false,
+  meetingActive: false,
+  runtimeUpdateNeeded: false,
+  download: { state: "idle" },
+};
+
+/** True when a Model picker command rejected with a `ModelError` (it carries a `code` to branch on). */
+export function isModelError(e: unknown): e is ModelError {
+  return typeof e === "object" && e !== null && typeof (e as ModelError).code === "string" && typeof (e as ModelError).message === "string";
+}
+
+/** The Model picker's rows, the download in progress, and whether to show the Cohere offer. */
+export const speechModelsList = (): Promise<SpeechModels> =>
+  inTauri ? call<SpeechModels>("speech_models_list") : later(structuredClone(mockSpeechModels));
+
+/** Use an installed model. Rejects with a `ModelError` (`meetingActive`, `notInstalled`, `runtimeUpdateNeeded`, ...).
+ *  The engine reloads in the background: watch `onEngineStatus` for Starting, then Ready. */
+export const speechModelSelect = (modelId: string): Promise<SpeechModels> => {
+  if (inTauri) return call<SpeechModels>("speech_model_select", { modelId });
+  const next = structuredClone(mockSpeechModels);
+  next.models.forEach((m) => (m.active = m.id === modelId));
+  return later(next);
+};
+
+/** Download one model in the background (allowed during a meeting); progress arrives on `onModelDownload`.
+ *  Wren switches to it once verified unless `switchWhenDone` is false or a meeting is recording. */
+export const speechModelDownload = (modelId: string, switchWhenDone = true): Promise<void> =>
+  inTauri ? call("speech_model_download", { modelId, switchWhenDone }) : later(undefined);
+
+export const speechModelCancelDownload = (): Promise<void> => (inTauri ? call("speech_model_cancel_download") : later(undefined));
+
+/** Delete an installed model that isn't in use (never the active one or the backup model). */
+export const speechModelRemove = (modelId: string): Promise<SpeechModels> =>
+  inTauri ? call<SpeechModels>("speech_model_remove", { modelId }) : later(structuredClone(mockSpeechModels));
+
+/** "Keep <current model>": the Cohere Transcribe 2 Nano offer is answered for good. */
+export const dismissCohereUpgradeOffer = (): Promise<void> => (inTauri ? call("dismiss_cohere_upgrade_offer") : later(undefined));
+
 // ---------- first-run speech setup ----------
 
 const mockSetupListeners = new Set<(s: SetupStatus) => void>();
@@ -665,6 +717,8 @@ export const onRuntimeSetup = (h: (s: SetupStatus) => void): Promise<Unlisten> =
     mockSetupListeners.delete(h);
   });
 };
+export const onModelDownload = (h: (s: ModelDownloadStatus) => void): Promise<Unlisten> =>
+  inTauri ? on<ModelDownloadStatus>("app://model-download", h) : Promise.resolve(() => {});
 export const onUpdateStatus = (h: (s: UpdateStatus) => void): Promise<Unlisten> => {
   if (inTauri) return on<UpdateStatus>("app://update-status", h);
   mockUpdateListeners.add(h);

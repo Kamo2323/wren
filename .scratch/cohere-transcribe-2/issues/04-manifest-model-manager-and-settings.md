@@ -1,6 +1,6 @@
 # 04: Rust manifest, on-demand model manager, settings migration, and IPC commands
 
-Status: open
+Status: resolved
 Type: task
 Blocked by: 01, 02, 03
 
@@ -45,3 +45,76 @@ Blocked by: 01, 02, 03
 - `cargo test --manifest-path src-tauri\Cargo.toml --lib` passes with 0 failures.
 - `cargo clippy --manifest-path src-tauri\Cargo.toml --lib --tests -- -D warnings` exits 0 with 0 warnings.
 - `node scripts/unit-tests.mjs` manifest/script agreement check passes.
+
+## Answer
+
+Done on 2026-12-08 by the Ticket 04 agent (Claude Opus 5.5) on branch `t3/cohere-manifest-model-settings`. Windows only: the Mac `cargo test` half of Gate V5 has not run yet (Ticket 06).
+
+### Results
+
+- `cargo test --manifest-path src-tauri\Cargo.toml --lib`: `test result: ok. 554 passed; 0 failed; 17 ignored; 0 measured; 0 filtered out; finished in 20.80s`
+- `cargo clippy --manifest-path src-tauri\Cargo.toml --lib --tests`: before `(lib test) generated 27 warnings (22 duplicates)`, after `(lib test) generated 26 warnings (21 duplicates)`. In touched files: lib.rs 2 before, 2 after; runtime_setup/mod.rs 2, 1 (the `contains()` lint went with the rewrite of `engine_files_missing`); runtime_setup/tests.rs 1, 1; settings.rs 1, 1; commands.rs 0, 0. All remaining ones are baseline lints. `-D warnings` still fails on the 27 baseline lints elsewhere, as noted in verification.md.
+- `node scripts/unit-tests.mjs`: `all unit tests passed`. `npx tsc --noEmit -p .`: exit 0.
+
+### IPC commands (Ticket 05 builds on these)
+
+Model ids: `cohere-nano`, `parakeet-v2`, `whisper-turbo`. Errors reject with `ModelError { code, message }`; codes are `unsupported`, `unknownModel`, `notInstalled`, `alreadyInstalled`, `runtimeUpdateNeeded`, `meetingActive`, `activeModel`, `backupModel`, `notWrenMade`, `busy`, `setupRunning`, `failed`. Types are in `src/lib/types.ts` and bindings in `src/lib/api.ts` (`speechModelsList`, `speechModelSelect`, `speechModelDownload`, `speechModelCancelDownload`, `speechModelRemove`, `dismissCohereUpgradeOffer`, `onModelDownload`, `isModelError`).
+
+| Command | Request | Response |
+| --- | --- | --- |
+| `speech_models_list` | none | `SpeechModels` |
+| `speech_model_select` | `{ modelId }` | `SpeechModels`, or `meetingActive`, `notInstalled`, `runtimeUpdateNeeded`, `unknownModel` |
+| `speech_model_download` | `{ modelId, switchWhenDone?: boolean = true }` | `void` at once; progress on `app://model-download`. Errors: `alreadyInstalled`, `runtimeUpdateNeeded`, `busy`, `setupRunning`, `unknownModel` |
+| `speech_model_cancel_download` | none | `void`; the status goes back to `idle` and the staged files are deleted |
+| `speech_model_remove` | `{ modelId }` | `SpeechModels`, or `activeModel`, `backupModel`, `busy`, `notInstalled`, `notWrenMade` |
+| `dismiss_cohere_upgrade_offer` | none | `void` (error is a plain string) |
+
+`SpeechModels` is `{ supported, models: SpeechModelEntry[], activeModel, showUpgradeOffer, meetingActive, runtimeUpdateNeeded, download: ModelDownloadStatus }`. `SpeechModelEntry` is `{ id, label, description, model, computeType, downloadBytes, diskBytes, installed, active, downloadable, removable, needsRuntimeUpdate, custom }`; a `custom` row appears when `engine.model` is not a picker model. `ModelDownloadStatus` is tagged by `state`: `idle`; `downloading { modelId, label, doneBytes, totalBytes, fraction }`; `done { modelId, label, switched, message }`; `failed { modelId, label, message }`.
+
+### Behaviour Ticket 05 needs to know
+
+- `speech_model_select` saves model and compute type together, sets `cohereOfferResolved`, and calls `replace_engine`, which reloads on its own thread. The engine status event reports `starting`, then `ready`. On Windows the Cohere load and warm-up takes 5.9 to 7.4 s, so the UI must show the loading state.
+- After a verified download, Wren switches unless `switchWhenDone` is false, a meeting is recording (`done.switched = false`, message "... Switch to it after the meeting."), or another model was picked during the download.
+- `runtimeUpdateNeeded` means the venv predates v0.1.20. Route the user to Setup (`runtime_setup_start`). Setup rebuilds the venv and downloads Cohere Nano plus `small.en`; when it reports `done`, call `speech_model_select`. While a picker download runs, `runtime_setup_start` refuses with a plain string.
+- `save_settings` now keeps Rust's `engine.model`, `engine.computeType` and `cohereOfferResolved` (`Settings::keep_picker_state`), so a Settings page holding an old copy can't put the previous model back. The page should refetch settings after a switch to show the new model.
+- Setup's part label now reads "Speech model (Cohere Transcribe 2 Nano)".
+
+### Decisions made here
+
+- Picker downloads stage in `<local>/model-downloads/`, not `setup-cache/models/<name>` as the ticket said. `unfinished()` treats any `setup-cache/` folder as an interrupted Setup, so a cancelled picker download there would reopen Setup on the next launch for a Parakeet or Whisper user. A finished Setup also deletes `setup-cache/`, which would wipe a picker download in progress.
+- A profile with no `settings.json` that has Parakeet (or else Whisper) on disk and no Cohere Nano is treated as an updater. Wren keeps that model and leaves the offer unanswered (`adopt_installed_prior_default`, called in `lib.rs`). Wren only writes `settings.json` on a save, so a user who never changed a setting has no file, and without this rule they would land on Cohere Nano and see Setup.
+- The venv check (`venv_has_platform_packages`) applies to any picker model with `requiresPlatformPackages` (Cohere Nano and Parakeet), not only the first Setup model. On the Mac it still looks for `parakeet_mlx`, as `0d57cb6` did, so a pre-v0.1.20 Mac venv also goes through Setup before Cohere Nano.
+- `tokenizers` is added to `verifyImports` on both platforms because both Cohere backends import it.
+- Remove refuses a folder without `.wren-revision` (`notWrenMade`), the same rule Setup follows.
+- `engine_files_missing` checks presence only for Setup's two models (Cohere Nano and `small.en`). A Parakeet user whose folder goes missing is not sent to Setup, because Setup would not download Parakeet.
+- `scripts/setup-runtime.ps1` fetches only the six pinned Masterx files and lands them flat. A `Files` entry written `owner/repo@revision:path` comes from another repo. This was checked against a stub `huggingface_hub`, not against Hugging Face.
+
+### Static decoder: manifest swap once it is on Hugging Face
+
+In `sidecar/runtime-manifest.json`, under `models["cohere-transcribe-2.0-nano"].files`, replace the two `decoder_model_merged*` entries with the entries below. Fill in the repo and the 40-character commit. Add `"remotePath": "onnx/decoder_static_fp16.onnx"` (and the same for `_data`) only if the files sit in a subfolder of the repo.
+
+```json
+{
+  "name": "decoder_static_fp16.onnx",
+  "size": 137493,
+  "sha256": "7f33ad3979fda605381d2ff300136ece810b8cb0731d214c5c914d01460114de",
+  "repo": "<hf-user>/<repo>",
+  "revision": "<40-char commit sha>"
+},
+{
+  "name": "decoder_static_fp16.onnx_data",
+  "size": 184584192,
+  "sha256": "085c304099e9f41c8b8787bfe242032bbfc48971d58af725c7257a6b7bee6b40",
+  "repo": "<hf-user>/<repo>",
+  "revision": "<40-char commit sha>"
+}
+```
+
+Set `"required": ["decoder_static_fp16.onnx_data"]` in the same model. Then a folder installed before the swap no longer counts as present. Setup reopens once for Cohere Nano users and, because the folder has a `.wren-revision`, reuses the verified config, tokenizer and encoder and downloads only the 185 MB decoder. If `required` stays on the encoder, existing installs keep the FP32 decoder (about 460 ms for a 10 s clip) until the user repairs. In `scripts/setup-runtime.ps1`, replace the two `onnx/decoder_model_merged*` entries in `Files` with `<hf-user>/<repo>@<sha>:decoder_static_fp16.onnx,<hf-user>/<repo>@<sha>:decoder_static_fp16.onnx_data`. `node scripts/unit-tests.mjs` fails until the script names the new repo and commit.
+
+### Left open
+
+- Gate V5 on the Mac (`cargo test` on the linked M2) is for Ticket 06.
+- The `commands.rs` handlers have no unit tests of their own, because they need a running Tauri app. Their logic is in `runtime_setup/models.rs` and is tested there: the meeting lock, the venv guard, download, bad hash, cancel cleanup, remove protection, and the auto-switch decision.
+- No live download from Hugging Face was run. The download path was tested against a local HTTP server, and the pins come from Tickets 02 and 03.
+- The one-line descriptions in the catalog are mine: "Most accurate. Drops ums and repeats from dictation.", "Fastest. English only.", "Slower. Takes your Dictionary as a text prompt." Maximilian may want to reword them.

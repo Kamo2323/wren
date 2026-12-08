@@ -202,3 +202,11 @@ Bench scripts and raw outputs (not committed): `C:\Wren\bench\out\cohere_win_ben
 - **Footprint: pass, with a thin margin.** `mx.set_memory_limit` is set to the resident weights plus 104 MiB, and the cache is cut to 32 MiB. The worst of 6 runs is 0.990 GB, against 1.19 to 1.25 GB before. The batch median is 210 ms against 207 ms, and output is bit-identical. Silero VAD's onnxruntime alone holds 150 to 280 MB of the footprint.
 - **Bias safety: 3.0 is not safe.** The test glossary had 185 terms (30 from the corpus plus 155 absent ones). In clean mode, non-term errors at each bias, against 51 unbiased: 3.0 gives 59, 2.5 gives 56, 2.0 gives 51. **Both backends now default to bias 2.0** (`55c2d51`). On the Mac's 41 clips, 2.0 recovers no terms (4/7). On Windows, 2.0 scores 254/268 term hits against 255 at 2.5.
 - **Pytest on the Mac (dev copy):** `24 passed in 5.16s`. The integration branch copy adds two memory-limit tests and the 2.0 default. It has not been run on a Mac yet; that waits for Ticket 06.
+
+### Ticket 04 checkpoint, Gate V5 on Windows (Opus 5.5, 2026-12-08)
+
+- `cargo test --manifest-path src-tauri\Cargo.toml --lib`: `554 passed; 0 failed; 17 ignored`.
+- Clippy `--lib --tests`: 26 warnings, against 27 on the baseline. Touched files add 0 and drop 1 (`runtime_setup/mod.rs`).
+- `node scripts/unit-tests.mjs`: `all unit tests passed`. `npx tsc --noEmit -p .`: exit 0.
+- Coverage of the Gate V5 items: manifest pins, `remotePath`, per-file repo and the picker catalog are in `runtime_setup/manifest.rs` tests. The pre-v0.1.20 venv is in `a_pre_v0_1_20_venv_*` (runtime_setup/tests.rs). Download, bad hash, cancel cleanup, remove protection, the meeting lock and the custom row are in `runtime_setup::tests::picker`. The settings migration is in `settings::tests`. TranscriptMode is covered by the existing Ticket 01 tests (`session/tests.rs` 1263 and 1270, `meetings/session_tests.rs` 906).
+- Not run: the Mac half of Gate V5.

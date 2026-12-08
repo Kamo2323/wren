@@ -16,6 +16,7 @@
 
 pub mod download;
 pub mod manifest;
+pub mod models;
 
 use crate::engine::EngineStatus;
 use crate::paths::Paths;
@@ -134,6 +135,10 @@ impl Layout {
     fn staging(&self) -> PathBuf {
         self.runtime.join(".venv.staging")
     }
+    /// Where Model picker downloads stage (beside `setup-cache`, never inside it).
+    pub fn model_downloads(&self) -> PathBuf {
+        self.cache.with_file_name("model-downloads")
+    }
     fn python_dir(&self) -> PathBuf {
         self.runtime.join("python")
     }
@@ -146,19 +151,77 @@ pub fn venv_python(venv: &Path) -> PathBuf {
 
 // ------------------------------------------------------------------------------- cheap checks
 
+/// Where `venv`'s `site-packages` directory lives for this platform's pinned Python.
+pub(crate) fn venv_site_packages(venv: &Path) -> PathBuf {
+    if cfg!(windows) {
+        venv.join("Lib").join("site-packages")
+    } else {
+        venv.join("lib").join(format!("python{}", manifest::manifest().python)).join("site-packages")
+    }
+}
+
+/// True when `site_packages` holds a `.dist-info` folder for `dist_prefix` (the PEP 427 normalized
+/// name with a trailing `-`, such as `"onnxruntime_gpu-"`).
+#[cfg(any(all(windows, target_arch = "x86_64"), all(target_os = "macos", target_arch = "aarch64")))]
+fn has_dist_info(site_packages: &Path, dist_prefix: &str) -> bool {
+    let Ok(entries) = std::fs::read_dir(site_packages) else { return false };
+    entries.flatten().any(|e| {
+        let name = e.file_name().to_string_lossy().to_ascii_lowercase();
+        name.starts_with(dist_prefix) && name.ends_with(".dist-info") && e.path().is_dir()
+    })
+}
+
+/// Filesystem check (fast): a venv with a real `site-packages` holds the packages v0.1.20 added for
+/// this platform (`onnxruntime-gpu` and the CUDA runtime on Windows, `parakeet-mlx` on the Mac). A
+/// venv built by v0.1.19 or older has only Whisper and the CPU `onnxruntime`. A bare test stub with
+/// no `site-packages` passes, so tests that only touch the interpreter keep working.
+pub(crate) fn venv_has_platform_packages(venv: &Path) -> bool {
+    let sp = venv_site_packages(venv);
+    if !sp.is_dir() {
+        return true;
+    }
+    #[cfg(all(windows, target_arch = "x86_64"))]
+    {
+        has_dist_info(&sp, "onnxruntime_gpu-") && has_dist_info(&sp, "nvidia_cuda_runtime_cu12-")
+    }
+    #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
+    {
+        sp.join("parakeet_mlx").is_dir() || has_dist_info(&sp, "parakeet_mlx-")
+    }
+    #[cfg(not(any(all(windows, target_arch = "x86_64"), all(target_os = "macos", target_arch = "aarch64"))))]
+    {
+        let _ = sp;
+        true
+    }
+}
+
+/// True when model folder `model` is a Model picker model that needs the v0.1.20 platform packages
+/// (Cohere Transcribe 2 Nano and Parakeet; Whisper runs on an older venv).
+pub(crate) fn needs_platform_packages(model: &str) -> bool {
+    manifest::catalog_entry_for_folder(model).is_some_and(|(c, _)| c.requires_platform_packages)
+}
+
+/// The venv that holds `python` (`<venv>/Scripts/python.exe` or `<venv>/bin/python`).
+fn venv_of(python: &Path) -> Option<&Path> {
+    python.parent().and_then(Path::parent)
+}
+
 /// Why the engine cannot start yet, or `None` when its files are in place. Filesystem only (fast):
 /// the supervisor asks before every launch, so a fresh install shows setup instead of a crash loop.
-/// Only the pinned main model is checked; a custom model name is the user's own business.
+/// Only the pinned setup models are checked for presence; a custom model name is the user's own business.
 pub fn engine_files_missing(python: &Path, models_dir: &Path, settings: &EngineSettings) -> Option<String> {
     if !python.is_file() {
         return Some("Speech recognition isn't set up on this computer yet.".into());
     }
     let (pins, _) = manifest::platform()?;
-    if pins.models.iter().any(|m| *m == settings.model) {
+    if pins.models.contains(&settings.model) {
         let model = &manifest::manifest().models[&settings.model];
         if !model.present_in(&models_dir.join(&settings.model)) {
             return Some("The speech model hasn't been downloaded yet.".into());
         }
+    }
+    if needs_platform_packages(&settings.model) && venv_of(python).is_some_and(|venv| !venv_has_platform_packages(venv)) {
+        return Some("The speech engine needs an update for this speech model.".into());
     }
     None
 }
@@ -262,7 +325,7 @@ pub fn plan(layout: &Layout) -> Plan {
     };
     let Some((pins, uv)) = manifest::platform() else { return plan };
     plan.supported = true;
-    let venv_done = venv_python(&layout.venv()).is_file();
+    let venv_done = venv_python(&layout.venv()).is_file() && venv_has_platform_packages(&layout.venv());
     plan.parts.push(Part {
         id: "runtime".into(),
         label: "Speech engine (Python and its packages)".into(),
@@ -277,7 +340,12 @@ pub fn plan(layout: &Layout) -> Plan {
         let remaining = m.bytes().saturating_sub(staged_bytes(&layout.cache, name, m));
         plan.parts.push(Part {
             id: format!("model:{name}"),
-            label: if i == 0 { format!("Speech model ({name})") } else { format!("Backup model for slower computers ({name})") },
+            label: if i == 0 {
+                let shown = manifest::catalog_entry_for_folder(name).map_or(name.as_str(), |(c, _)| c.label.as_str());
+                format!("Speech model ({shown})")
+            } else {
+                format!("Backup model for slower computers ({name})")
+            },
             bytes: if done { m.bytes() } else { remaining },
             done,
         });
@@ -948,18 +1016,24 @@ fn python_runs(python: &Path) -> bool {
     cmd.status().is_ok_and(|s| s.success())
 }
 
+/// Imports each module named on the command line; a `dist:<name>` argument only checks that the
+/// distribution `<name>` is installed (`onnxruntime-gpu` installs a module called `onnxruntime`).
 const VERIFY_PY: &str = r#"
-import importlib, os, sys
+import importlib, importlib.metadata, os, sys
 from pathlib import Path
 if os.name == "nt":
     root = Path(sys.prefix) / "Lib" / "site-packages" / "nvidia"
-    for sub in ("cublas", "cudnn"):
-        b = root / sub / "bin"
-        if b.is_dir():
-            os.add_dll_directory(str(b))
-            os.environ["PATH"] = str(b) + os.pathsep + os.environ.get("PATH", "")
+    if root.is_dir():
+        for sub in sorted(root.iterdir()):
+            b = sub / "bin"
+            if b.is_dir():
+                os.add_dll_directory(str(b))
+                os.environ["PATH"] = str(b) + os.pathsep + os.environ.get("PATH", "")
 for name in sys.argv[1:]:
-    importlib.import_module(name)
+    if name.startswith("dist:"):
+        importlib.metadata.distribution(name[5:])
+    else:
+        importlib.import_module(name)
 print("imports ok")
 "#;
 
@@ -1038,7 +1112,7 @@ pub(crate) fn install_model(
             std::fs::copy(&existing, &staged).with_context(|| format!("cannot reuse {}", existing.display()))?;
         } else {
             let start = done;
-            download::fetch(client, &m.file_url(base, &f.name), &staged, f.size, &f.sha256, cancel, &mut |b| progress(start + b))?;
+            download::fetch(client, &m.file_url(base, f), &staged, f.size, &f.sha256, cancel, &mut |b| progress(start + b))?;
         }
         done += f.size;
         progress(done);
