@@ -40,7 +40,7 @@ use crate::constants::{
     QUIT_DRAIN_MAX_MS, QUIT_ENGINE_WAIT_MS, RECORDING_WARN_MS, SIDECAR_POLL_MS, SIDECAR_READY_TIMEOUT_MS,
     TRANSCRIBE_TIMEOUT_MS, TRANSCRIBE_TIMEOUT_PER_CLIP, WARMUP_PASTE_GRACE_MS,
 };
-use crate::engine::{EngineError, EngineStatus, PartialChunk, TranscribeRequest, TranscribeResult};
+use crate::engine::{EngineError, EngineStatus, PartialChunk, TranscribeRequest, TranscribeResult, TranscriptMode};
 use crate::hotkey::HotkeyEvent;
 use crate::paste::{ForegroundInfo, PasteResult, REASON_NOT_READ};
 use crate::pipeline::{self, PipelineInput};
@@ -293,6 +293,7 @@ pub trait Env: Send + Sync + 'static {
         _id: &str,
         _bias_terms: Vec<String>,
         _prompt: String,
+        _transcript_mode: TranscriptMode,
         _partials: Option<Sender<PartialChunk>>,
     ) -> Result<(), EngineError> {
         Err(EngineError::NotReady)
@@ -934,7 +935,7 @@ impl SessionLoop {
             let (ptx, prx) = crossbeam_channel::unbounded();
             let wants_ai = env.settings().ai_cleanup.enabled;
             let partials_arg = if wants_ai { Some(ptx) } else { None };
-            if env.stream_start(&id, terms.clone(), String::new(), partials_arg).is_ok() {
+            if env.stream_start(&id, terms.clone(), String::new(), TranscriptMode::Clean, partials_arg).is_ok() {
                 streamed = true;
                 if wants_ai {
                     partial_rx = Some(prx);
@@ -1312,6 +1313,7 @@ fn finish_job(env: &dyn Env, shared: &Shared, post: &Sender<Msg>, mut job: Job) 
         audio_path: job.recording.wav_path.clone(),
         bias_terms,
         prompt: String::new(),
+        transcript_mode: TranscriptMode::Clean,
     };
     let (mut model, mut device) = (String::new(), String::new());
     let mut transcribe_ms = 0;

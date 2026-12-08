@@ -137,3 +137,12 @@ fn clip_data_url_cuts_the_requested_range() {
     assert!(clip_data_url(&dir.join("nope.wav"), 0, 1_000).unwrap().is_none());
     let _ = std::fs::remove_dir_all(dir);
 }
+
+#[test]
+fn engine_transcriber_preserves_verbatim_mode_on_request() {
+    use crate::engine::TranscriptMode;
+    let req = EngineTranscriber::build_request(Path::new("segment.wav"), &["Wren".into()], TranscriptMode::Verbatim);
+    assert_eq!(req.audio_path, Path::new("segment.wav"));
+    assert_eq!(req.bias_terms, vec!["Wren".to_string()]);
+    assert_eq!(req.transcript_mode, TranscriptMode::Verbatim);
+}

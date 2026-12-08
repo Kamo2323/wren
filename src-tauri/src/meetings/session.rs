@@ -11,6 +11,7 @@
 //! segment times, observations, dictation windows and the WAVs all share one timeline. While paused,
 //! silence is written to the WAVs and nothing is transcribed.
 
+use crate::engine::TranscriptMode;
 use crate::meetings::capture::wav::ContinuousWav;
 use crate::meetings::capture::{AudioBlock, AudioSource};
 use crate::meetings::dedupe::{is_bleed, is_echo, starts_after, DictationGate, ECHO_MAX_LAG_MS};
@@ -53,7 +54,7 @@ const QUIT_WAITS_FOR_START: Duration = Duration::from_secs(15);
 
 /// Turns a clip into text (the dictation engine in the app; a fake in tests).
 pub trait Transcriber: Send + Sync {
-    fn transcribe(&self, wav: &Path, clip_ms: u64, bias: &[String]) -> Result<String, String>;
+    fn transcribe(&self, wav: &Path, clip_ms: u64, bias: &[String], mode: TranscriptMode) -> Result<String, String>;
 }
 
 pub type SourcePair = (Box<dyn AudioSource>, Box<dyn AudioSource>);
@@ -1116,13 +1117,13 @@ fn process(
         Ok(()) => {
             let r = {
                 let _permit = permit.lock();
-                let first = transcriber.transcribe(&clip, clip_ms, &terms);
+                let first = transcriber.transcribe(&clip, clip_ms, &terms, TranscriptMode::Verbatim);
                 first.or_else(|e| {
                     if s.abort.load(Ordering::SeqCst) {
                         return Err(e);
                     }
                     tracing::warn!(error = %e, "meeting clip transcription failed; retrying once");
-                    transcriber.transcribe(&clip, clip_ms, &terms)
+                    transcriber.transcribe(&clip, clip_ms, &terms, TranscriptMode::Verbatim)
                 })
             };
             let _ = std::fs::remove_file(&clip);

@@ -10,7 +10,7 @@
 //! `Failed` until `restart()`. Crashing before `ready` `SIDECAR_CPU_AFTER_PRE_READY_CRASHES` times in a
 //! row (CUDA can abort the process instead of raising) → the next launch is forced onto the CPU model.
 
-use super::protocol::{self, ErrorCode, Incoming, LogLevel, Request};
+use super::protocol::{self, ErrorCode, Incoming, LogLevel, Request, TranscriptMode};
 use super::{EngineConfig, EngineError, EngineStatus, PartialChunk, TranscribeRequest, TranscribeResult};
 use crate::constants::{
     SIDECAR_CPU_AFTER_PRE_READY_CRASHES, SIDECAR_FAILURE_WINDOW_MS, SIDECAR_MAX_FAILURES, SIDECAR_POLL_MS,
@@ -135,6 +135,7 @@ impl Supervisor {
         id: &str,
         bias_terms: Vec<String>,
         prompt: String,
+        transcript_mode: TranscriptMode,
         partials: Option<Sender<PartialChunk>>,
     ) -> Result<(), EngineError> {
         if !self.supports_streaming() {
@@ -147,6 +148,7 @@ impl Supervisor {
             id: id.to_string(),
             bias_terms,
             prompt,
+            transcript_mode,
         });
         if let Err(err) = self.write_line(&line) {
             self.partials.lock().remove(id);
@@ -223,6 +225,7 @@ impl Supervisor {
             audio_path: req.audio_path.display().to_string(),
             bias_terms: req.bias_terms,
             prompt: req.prompt,
+            transcript_mode: req.transcript_mode,
         });
         if let Err(err) = self.write_line(&line) {
             self.pending.lock().remove(&req.id);
@@ -825,15 +828,21 @@ if model == "badbytes":
     sys.stdout.flush(); sys.stdout.buffer.write(b"\xff\xfe not utf-8\n"); sys.stdout.buffer.flush()
 send({"type": "log", "level": "info", "msg": "fake loaded"})
 send({"type": "ready", "engine": "faster-whisper", "model": model, "device": "cpu" if cpu else "cuda",
-      "compute": "int8", "vram_mb": 7, "caps": {"hotwords": False, "prompt": True, "vad": True}})
+      "compute": "int8", "vram_mb": 7, "caps": {"hotwords": False, "prompt": True, "vad": True, "streaming": True}})
 if model == "die-after-ready":
     time.sleep(0.2); os._exit(1)
+stream_modes = {}
 for line in sys.stdin:
     m = json.loads(line)
     if m["type"] == "ping":
         send({"type": "pong"})
     elif m["type"] == "shutdown":
         sys.exit(0)
+    elif m["type"] == "stream_start":
+        stream_modes[m["id"]] = m.get("transcript_mode", "missing")
+    elif m["type"] == "stream_finish":
+        mode = stream_modes.pop(m["id"], "missing")
+        send({"type": "result", "id": m["id"], "text": "streamed " + mode, "speech_ms": 500, "infer_ms": 3, "segments": []})
     elif m["type"] == "transcribe":
         if model == "slow":
             continue
@@ -843,7 +852,7 @@ for line in sys.stdin:
         elif name == "oom.wav":
             send({"type": "error", "id": m["id"], "code": "OOM", "msg": "out of GPU memory"})
         else:
-            send({"type": "result", "id": m["id"], "text": "heard " + name + " " + " ".join(m["bias_terms"]),
+            send({"type": "result", "id": m["id"], "text": "heard " + name + " " + " ".join(m["bias_terms"]) + " " + m.get("transcript_mode", "missing"),
                   "speech_ms": 1000, "infer_ms": 5,
                   "segments": [{"start": 0.0, "end": 1.0, "text": "heard", "no_speech_prob": 0.1}]})
 "#;
@@ -945,7 +954,13 @@ for line in sys.stdin:
     }
 
     fn req(id: &str, file: &str) -> TranscribeRequest {
-        TranscribeRequest { id: id.into(), audio_path: PathBuf::from(file), bias_terms: vec!["Wren".into()], prompt: String::new() }
+        TranscribeRequest {
+            id: id.into(),
+            audio_path: PathBuf::from(file),
+            bias_terms: vec!["Wren".into()],
+            prompt: String::new(),
+            transcript_mode: TranscriptMode::Verbatim,
+        }
     }
 
     #[test]
@@ -956,7 +971,13 @@ for line in sys.stdin:
         assert_eq!(ready, EngineStatus::Ready { model: "ok".into(), device: "cuda".into(), vram_mb: 7 });
         let sample_path = PathBuf::from("x").join("a.wav");
         let r = f.engine.transcribe(req("d1", &sample_path.to_string_lossy()), Duration::from_secs(5)).unwrap();
-        assert_eq!((r.text.as_str(), r.speech_ms, r.infer_ms, r.segments.len()), ("heard a.wav Wren", 1000, 5, 1));
+        assert_eq!((r.text.as_str(), r.speech_ms, r.infer_ms, r.segments.len()), ("heard a.wav Wren verbatim", 1000, 5, 1));
+        let clean_req = TranscribeRequest { transcript_mode: TranscriptMode::Clean, ..req("d1c", &sample_path.to_string_lossy()) };
+        let rc = f.engine.transcribe(clean_req, Duration::from_secs(5)).unwrap();
+        assert_eq!(rc.text, "heard a.wav Wren clean");
+        f.engine.stream_start("s1", vec!["Wren".into()], String::new(), TranscriptMode::Clean, None).unwrap();
+        let rs = f.engine.stream_finish("s1", Duration::from_secs(5)).unwrap();
+        assert_eq!(rs.text, "streamed clean");
         assert!(matches!(f.engine.transcribe(req("d2", "bad.wav"), Duration::from_secs(5)), Err(EngineError::BadAudio(_))));
         assert!(matches!(f.engine.transcribe(req("d3", "oom.wav"), Duration::from_secs(5)), Err(EngineError::Oom(_))));
         assert!(f.engine.ping(Duration::from_secs(5)));

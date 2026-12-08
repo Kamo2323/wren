@@ -678,8 +678,15 @@ class MlxTranscriber:
                 self._fast_runner = None
 
     def transcribe_array(
-        self, audio: np.ndarray, bias_terms: list[str], prompt: str, *, vad_filter: bool | None = None
+        self,
+        audio: np.ndarray,
+        bias_terms: list[str],
+        prompt: str,
+        *,
+        vad_filter: bool | None = None,
+        transcript_mode: str = "verbatim",
     ) -> dict[str, Any]:
+        del transcript_mode  # Whisper ignores transcript_mode
         t0 = time.perf_counter()
         audio = np.asarray(audio, dtype=np.float32).reshape(-1)
         if audio.shape[0] < MIN_SAMPLES:
@@ -742,5 +749,12 @@ class MlxTranscriber:
             text = str(out.get("text", "")).strip()
         return {"text": text, "speech_ms": speech_ms, "infer_ms": infer_ms, "segments": segments}
 
-    def transcribe_file(self, path: str | Path, bias_terms: list[str], prompt: str) -> dict[str, Any]:
-        return self.transcribe_array(self._read_wav(path), bias_terms, prompt)
+    def transcribe_file(
+        self,
+        path: str | Path,
+        bias_terms: list[str],
+        prompt: str,
+        *,
+        transcript_mode: str = "verbatim",
+    ) -> dict[str, Any]:
+        return self.transcribe_array(self._read_wav(path), bias_terms, prompt, transcript_mode=transcript_mode)

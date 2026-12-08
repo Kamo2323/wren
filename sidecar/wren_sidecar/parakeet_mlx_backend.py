@@ -484,8 +484,15 @@ class ParakeetMlxTranscriber:
         return self._ptok.decode(final_tokens, vocab).strip()
 
     def transcribe_array(
-        self, audio: np.ndarray, bias_terms: list[str], prompt: str, *, vad_filter: bool | None = None
+        self,
+        audio: np.ndarray,
+        bias_terms: list[str],
+        prompt: str,
+        *,
+        vad_filter: bool | None = None,
+        transcript_mode: str = "verbatim",
     ) -> dict[str, Any]:
+        del prompt, transcript_mode  # Parakeet ignores Whisper prompt and transcript_mode
         t0 = time.perf_counter()
         if audio.shape[0] < MIN_SAMPLES:
             return {"text": "", "speech_ms": 0, "infer_ms": 0, "segments": []}
@@ -523,5 +530,12 @@ class ParakeetMlxTranscriber:
         )
         return {"text": text, "speech_ms": speech_ms, "infer_ms": infer_ms, "segments": segments}
 
-    def transcribe_file(self, path: str | Path, bias_terms: list[str], prompt: str) -> dict[str, Any]:
-        return self.transcribe_array(self._read_wav(path), bias_terms, prompt)
+    def transcribe_file(
+        self,
+        path: str | Path,
+        bias_terms: list[str],
+        prompt: str,
+        *,
+        transcript_mode: str = "verbatim",
+    ) -> dict[str, Any]:
+        return self.transcribe_array(self._read_wav(path), bias_terms, prompt, transcript_mode=transcript_mode)

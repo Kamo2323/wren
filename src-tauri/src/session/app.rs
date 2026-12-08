@@ -17,7 +17,7 @@ use crate::constants::{
     ENGINE_SAMPLE_RATE, QUIT_DRAIN_MAX_MS, SOUND_START_HZ, SOUND_STOP_HZ, SOUND_TICK_AMPLITUDE, SOUND_TICK_MS,
     STARTUP_ERROR_POPUP_DELAY_MS,
 };
-use crate::engine::{Engine, EngineError, EngineStatus, PartialChunk, TranscribeRequest, TranscribeResult};
+use crate::engine::{Engine, EngineError, EngineStatus, PartialChunk, TranscribeRequest, TranscribeResult, TranscriptMode};
 use crate::hotkey::{HotkeyEvent, HotkeyService};
 use crate::paste::{self, ForegroundInfo, PasteResult};
 use crate::settings::{EngineSettings, Settings};
@@ -156,9 +156,10 @@ impl Env for AppEnv {
         id: &str,
         bias_terms: Vec<String>,
         prompt: String,
+        transcript_mode: TranscriptMode,
         partials: Option<Sender<PartialChunk>>,
     ) -> Result<(), EngineError> {
-        self.engine().stream_start(id, bias_terms, prompt, partials)
+        self.engine().stream_start(id, bias_terms, prompt, transcript_mode, partials)
     }
     fn stream_audio(&self, id: &str, pcm: &[i16]) {
         let _ = self.engine().stream_audio_pcm16(id, pcm);

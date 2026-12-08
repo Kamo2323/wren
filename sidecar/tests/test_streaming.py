@@ -36,7 +36,8 @@ def _pcm_b64(samples_f32: np.ndarray) -> str:
 
 def test_stream_protocol_roundtrip():
     for msg in [
-        {"v": 1, "type": "stream_start", "id": "s1", "bias_terms": ["Wren"], "prompt": ""},
+        {"v": 1, "type": "stream_start", "id": "s1", "bias_terms": ["Wren"], "prompt": "", "transcript_mode": "verbatim"},
+        {"v": 1, "type": "stream_start", "id": "s2", "bias_terms": ["Wren"], "prompt": "", "transcript_mode": "clean"},
         {"v": 1, "type": "stream_audio", "id": "s1", "pcm_b64": "AAAA"},
         {"v": 1, "type": "stream_finish", "id": "s1"},
         {"v": 1, "type": "stream_cancel", "id": "s1"},
@@ -45,6 +46,9 @@ def test_stream_protocol_roundtrip():
         line = protocol.encode(msg)
         assert line.endswith("\n") and line.count("\n") == 1
         assert protocol.parse(line) == msg
+    # Omitted transcript_mode on stream_start defaults to verbatim.
+    omitted = protocol.parse('{"v":1,"type":"stream_start","id":"s3"}')
+    assert omitted["transcript_mode"] == "verbatim"
 
 
 def test_incremental_vad_matches_batch_on_silence_and_tone():
@@ -132,3 +136,86 @@ def test_speculative_tail_reuses_exact_result_and_redecodes_if_speech_resumes():
     # If the user resumes speaking after the brief breath, last_active_frame_since_cursor moves past spec_frame!
     iv._probs.extend([0.9] * 10)
     assert iv.last_active_frame_since_cursor() > spec_frame
+
+
+def test_handler_stream_routes_transcript_mode_across_all_paths(monkeypatch):
+    class ModeAwareStreamTranscriber:
+        def __init__(self, *, vad: bool):
+            self.cfg = SimpleNamespace(vad=vad)
+            self.stream_min_speech_ms = 2500
+            self.stream_pause_ms = 700
+            self.stream_speculative_pause_ms = 256
+            self.stream_speculative_min_speech_ms = 500
+            self.calls: list[tuple[bool | None, str]] = []
+
+        def transcribe_array(
+            self,
+            audio: np.ndarray,
+            bias_terms: list[str],
+            prompt: str,
+            *,
+            vad_filter: bool | None = None,
+            transcript_mode: str = "verbatim",
+        ):
+            self.calls.append((vad_filter, transcript_mode))
+            idx = len(self.calls)
+            return {
+                "text": f"p{idx}",
+                "speech_ms": int(round(audio.shape[0] * 1000 / 16000)),
+                "infer_ms": 4,
+                "segments": [],
+            }
+
+    # 1. Non-VAD stream path carries `clean` through stream_start -> stream_finish.
+    t_novad = ModeAwareStreamTranscriber(vad=False)
+    h_novad = engine.Handler(t_novad)
+    h_novad.handle(protocol.parse('{"v":1,"type":"stream_start","id":"nv1","transcript_mode":"clean"}'))
+    h_novad.handle({"v": 1, "type": "stream_audio", "id": "nv1", "pcm_b64": _pcm_b64(np.ones(1600, dtype=np.float32) * 0.1)})
+    res = h_novad.handle({"v": 1, "type": "stream_finish", "id": "nv1"})
+    assert res[0]["type"] == "result" and res[0]["text"] == "p1"
+    assert t_novad.calls == [(None, "clean")]
+
+    # 2. VAD stream path carries `clean` into finalized phrase, speculative tail, and final tail.
+    class FakeIncrementalVad:
+        def __init__(self):
+            self.step = 0
+
+        def feed(self, samples: np.ndarray) -> None:
+            self.step += 1
+
+        def pop_ready_phrase(self, **_kw):
+            if self.step == 1:
+                return np.ones(1600, dtype=np.float32) * 0.1, 100
+            return None
+
+        def peek_speculative_tail(self, **_kw):
+            if self.step == 2:
+                return 10, np.ones(1600, dtype=np.float32) * 0.1, 100
+            return None
+
+        def last_active_frame_since_cursor(self, **_kw) -> int:
+            return 20  # speech resumed after speculative snapshot -> forces tail decode on finish
+
+        def finalize_remaining(self, **_kw):
+            return np.ones(1600, dtype=np.float32) * 0.1, 100
+
+    monkeypatch.setattr(engine.vad_stream, "IncrementalVad", FakeIncrementalVad)
+    t_vad = ModeAwareStreamTranscriber(vad=True)
+    h_vad = engine.Handler(t_vad)
+    h_vad.handle(protocol.parse('{"v":1,"type":"stream_start","id":"v1","transcript_mode":"clean"}'))
+    chunk = _pcm_b64(np.ones(1600, dtype=np.float32) * 0.1)
+    p_fin = h_vad.handle({"v": 1, "type": "stream_audio", "id": "v1", "pcm_b64": chunk})
+    assert len(p_fin) == 1 and p_fin[0]["type"] == "partial" and p_fin[0]["finalized"] is True
+    p_spec = h_vad.handle({"v": 1, "type": "stream_audio", "id": "v1", "pcm_b64": chunk})
+    assert len(p_spec) == 1 and p_spec[0]["type"] == "partial" and p_spec[0]["finalized"] is False
+    r_vad = h_vad.handle({"v": 1, "type": "stream_finish", "id": "v1"})
+    assert r_vad[0]["type"] == "result" and r_vad[0]["text"] == "p1 p3"
+    assert t_vad.calls == [(False, "clean"), (False, "clean"), (False, "clean")]
+
+    # 3. Legacy FakeTranscriber (without `transcript_mode` param) ignores `clean` safely.
+    t_legacy = FakeTranscriber(vad=False)
+    h_legacy = engine.Handler(t_legacy)
+    h_legacy.handle(protocol.parse('{"v":1,"type":"stream_start","id":"lg1","transcript_mode":"clean"}'))
+    h_legacy.handle({"v": 1, "type": "stream_audio", "id": "lg1", "pcm_b64": chunk})
+    r_legacy = h_legacy.handle({"v": 1, "type": "stream_finish", "id": "lg1"})
+    assert r_legacy[0]["type"] == "result" and r_legacy[0]["text"] == "chunk1"

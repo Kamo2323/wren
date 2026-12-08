@@ -15,6 +15,8 @@ VERSION = 1
 ENGINE = "faster-whisper"
 ERROR_CODES = ("OOM", "BAD_AUDIO", "NOT_READY", "INTERNAL")
 LOG_LEVELS = ("info", "warn", "error")
+TRANSCRIPT_MODES = ("clean", "verbatim")
+DEFAULT_TRANSCRIPT_MODE = "verbatim"
 TYPES = (
     "ready",
     "transcribe",
@@ -39,6 +41,15 @@ class ProtocolError(ValueError):
 def encode(msg: dict[str, Any]) -> str:
     """One line, newline-terminated. Non-ASCII stays UTF-8; newlines inside strings are escaped."""
     return json.dumps(msg, ensure_ascii=False, separators=(",", ":")) + "\n"
+
+
+def _parse_transcript_mode(msg: dict[str, Any]) -> str:
+    raw = msg.get("transcript_mode")
+    if raw is None:
+        return DEFAULT_TRANSCRIPT_MODE
+    if isinstance(raw, str) and raw in TRANSCRIPT_MODES:
+        return raw
+    raise ProtocolError("transcript_mode must be 'clean' or 'verbatim'")
 
 
 def parse(line: str | bytes) -> dict[str, Any]:
@@ -71,6 +82,7 @@ def parse(line: str | bytes) -> dict[str, Any]:
         if not isinstance(prompt, str):
             raise ProtocolError("prompt must be a string")
         msg["prompt"] = prompt
+        msg["transcript_mode"] = _parse_transcript_mode(msg)
     elif kind == "stream_start":
         if not isinstance(msg.get("id"), str) or not msg["id"]:
             raise ProtocolError("stream_start needs an id")
@@ -82,6 +94,7 @@ def parse(line: str | bytes) -> dict[str, Any]:
         if not isinstance(prompt, str):
             raise ProtocolError("prompt must be a string")
         msg["prompt"] = prompt
+        msg["transcript_mode"] = _parse_transcript_mode(msg)
     elif kind == "stream_audio":
         if not isinstance(msg.get("id"), str) or not msg["id"]:
             raise ProtocolError("stream_audio needs an id")

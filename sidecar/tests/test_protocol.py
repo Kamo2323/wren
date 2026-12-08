@@ -50,7 +50,30 @@ def test_transcribe_parses():
 
 def test_transcribe_defaults_optional_fields():
     msg = protocol.parse('{"v":1,"type":"transcribe","id":"d2","audio_path":"x.wav"}')
-    assert msg["bias_terms"] == [] and msg["prompt"] == ""
+    assert msg["bias_terms"] == [] and msg["prompt"] == "" and msg["transcript_mode"] == "verbatim"
+
+
+@pytest.mark.parametrize("kind", ["transcribe", "stream_start"])
+@pytest.mark.parametrize("mode", ["clean", "verbatim"])
+def test_transcript_mode_accepted_and_roundtrips(kind, mode):
+    base = {"v": 1, "type": kind, "id": "m1", "transcript_mode": mode}
+    if kind == "transcribe":
+        base["audio_path"] = "clip.wav"
+    msg = protocol.parse(json.dumps(base))
+    assert msg["transcript_mode"] == mode
+    assert roundtrip(msg) == msg
+
+
+@pytest.mark.parametrize("kind", ["transcribe", "stream_start"])
+@pytest.mark.parametrize("bad_mode", ["", "cleaned", "AUTO", 123, True, ["clean"]])
+def test_transcript_mode_rejects_invalid_values_without_echoing_input(kind, bad_mode):
+    base = {"v": 1, "type": kind, "id": "m1", "transcript_mode": bad_mode}
+    if kind == "transcribe":
+        base["audio_path"] = "clip.wav"
+    with pytest.raises(ProtocolError) as exc_info:
+        protocol.parse(json.dumps(base))
+    if isinstance(bad_mode, str) and bad_mode:
+        assert bad_mode not in str(exc_info.value)
 
 
 def test_transcribe_requires_id_and_path():
@@ -433,7 +456,74 @@ def test_bias_terms_never_become_hotwords():
             return iter(()), Info()
 
     t = Transcriber(FakeModel(), EngineConfig(models_dir=Path(".")), name="m", device="cpu", compute="int8")
-    t.transcribe_array(np.zeros(16000, dtype=np.float32), ["Zorvath Quillby"], "")
+    t.transcribe_array(np.zeros(16000, dtype=np.float32), ["Zorvath Quillby"], "", transcript_mode="clean")
     assert "hotwords" not in seen
+    assert "transcript_mode" not in seen
     assert seen["initial_prompt"] == "Glossary: Zorvath Quillby."
     assert seen["vad_filter"] is True and seen["beam_size"] == 1 and seen["condition_on_previous_text"] is False
+
+
+def test_handler_routes_transcript_mode_and_ignores_safely_on_legacy_backend():
+    class ModeAwareTranscriber:
+        def __init__(self):
+            self.modes: list[str] = []
+
+        def transcribe_file(self, path, bias_terms, prompt, *, transcript_mode="verbatim"):
+            self.modes.append(transcript_mode)
+            return {"text": "ok", "speech_ms": 500, "infer_ms": 5, "segments": []}
+
+    class LegacyTranscriber:
+        def __init__(self):
+            self.calls = 0
+
+        def transcribe_file(self, path, bias_terms, prompt):
+            self.calls += 1
+            return {"text": "legacy", "speech_ms": 500, "infer_ms": 5, "segments": []}
+
+    aware = ModeAwareTranscriber()
+    h_aware = Handler(aware)
+    for mode in ("clean", "verbatim"):
+        msg = protocol.parse(json.dumps({
+            "v": 1, "type": "transcribe", "id": f"r-{mode}", "audio_path": "a.wav", "transcript_mode": mode,
+        }))
+        out = h_aware.handle(msg)
+        assert out[0]["type"] == "result" and out[0]["text"] == "ok"
+    # Omitted transcript_mode defaults to verbatim.
+    out_default = h_aware.handle(protocol.parse('{"v":1,"type":"transcribe","id":"r-def","audio_path":"a.wav"}'))
+    assert out_default[0]["type"] == "result"
+    assert aware.modes == ["clean", "verbatim", "verbatim"]
+
+    legacy = LegacyTranscriber()
+    h_legacy = Handler(legacy)
+    msg_clean = protocol.parse(json.dumps({
+        "v": 1, "type": "transcribe", "id": "l1", "audio_path": "a.wav", "transcript_mode": "clean",
+    }))
+    out_legacy = h_legacy.handle(msg_clean)
+    assert out_legacy[0]["type"] == "result" and out_legacy[0]["text"] == "legacy"
+    assert legacy.calls == 1
+
+
+def test_is_cohere_model_dir(tmp_path):
+    from wren_sidecar.engine import is_cohere_model_dir
+
+    cohere_dir = tmp_path / "cohere-transcribe-2.0-nano"
+    cohere_dir.mkdir()
+    (cohere_dir / "config.json").write_text(json.dumps({"model_type": "cohere_asr_v2"}), encoding="utf-8")
+    assert is_cohere_model_dir(cohere_dir) is True
+
+    whisper_dir = tmp_path / "large-v3-turbo"
+    whisper_dir.mkdir()
+    (whisper_dir / "config.json").write_text(json.dumps({"model_type": "whisper"}), encoding="utf-8")
+    assert is_cohere_model_dir(whisper_dir) is False
+
+    bad_json_dir = tmp_path / "bad-json"
+    bad_json_dir.mkdir()
+    (bad_json_dir / "config.json").write_text("{not json", encoding="utf-8")
+    assert is_cohere_model_dir(bad_json_dir) is False
+
+    list_json_dir = tmp_path / "list-json"
+    list_json_dir.mkdir()
+    (list_json_dir / "config.json").write_text("[1, 2, 3]", encoding="utf-8")
+    assert is_cohere_model_dir(list_json_dir) is False
+
+    assert is_cohere_model_dir(tmp_path / "missing") is False

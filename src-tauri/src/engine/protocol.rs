@@ -9,12 +9,33 @@ use serde::{Deserialize, Serialize};
 
 pub const VERSION: u32 = 1;
 
+/// Whether the speech model removes fillers and false starts (`clean`, used for dictation) or keeps
+/// exact spoken wording (`verbatim`, used for meetings).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum TranscriptMode {
+    Clean,
+    #[default]
+    Verbatim,
+}
+
 /// Wren → sidecar.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum Request {
-    Transcribe { id: String, audio_path: String, bias_terms: Vec<String>, prompt: String },
-    StreamStart { id: String, bias_terms: Vec<String>, prompt: String },
+    Transcribe {
+        id: String,
+        audio_path: String,
+        bias_terms: Vec<String>,
+        prompt: String,
+        transcript_mode: TranscriptMode,
+    },
+    StreamStart {
+        id: String,
+        bias_terms: Vec<String>,
+        prompt: String,
+        transcript_mode: TranscriptMode,
+    },
     StreamAudio { id: String, pcm_b64: String },
     StreamFinish { id: String },
     StreamCancel { id: String },
@@ -175,10 +196,37 @@ mod tests {
             audio_path: r"C:\a\b.wav".into(),
             bias_terms: vec!["Wren".into(), "Glaido".into()],
             prompt: "Hello.".into(),
+            transcript_mode: TranscriptMode::Clean,
         });
         assert_eq!(
             line,
-            "{\"v\":1,\"type\":\"transcribe\",\"id\":\"d1\",\"audio_path\":\"C:\\\\a\\\\b.wav\",\"bias_terms\":[\"Wren\",\"Glaido\"],\"prompt\":\"Hello.\"}\n"
+            "{\"v\":1,\"type\":\"transcribe\",\"id\":\"d1\",\"audio_path\":\"C:\\\\a\\\\b.wav\",\"bias_terms\":[\"Wren\",\"Glaido\"],\"prompt\":\"Hello.\",\"transcript_mode\":\"clean\"}\n"
+        );
+    }
+
+    #[test]
+    fn stream_start_and_transcript_mode_serialise_exactly() {
+        assert_eq!(TranscriptMode::default(), TranscriptMode::Verbatim);
+        let clean = encode(&Request::StreamStart {
+            id: "s1".into(),
+            bias_terms: vec!["Wren".into()],
+            prompt: String::new(),
+            transcript_mode: TranscriptMode::Clean,
+        });
+        assert_eq!(
+            clean,
+            "{\"v\":1,\"type\":\"stream_start\",\"id\":\"s1\",\"bias_terms\":[\"Wren\"],\"prompt\":\"\",\"transcript_mode\":\"clean\"}\n"
+        );
+        let verbatim = encode(&Request::Transcribe {
+            id: "m1".into(),
+            audio_path: "clip.wav".into(),
+            bias_terms: vec![],
+            prompt: String::new(),
+            transcript_mode: TranscriptMode::Verbatim,
+        });
+        assert_eq!(
+            verbatim,
+            "{\"v\":1,\"type\":\"transcribe\",\"id\":\"m1\",\"audio_path\":\"clip.wav\",\"bias_terms\":[],\"prompt\":\"\",\"transcript_mode\":\"verbatim\"}\n"
         );
     }
 
@@ -196,6 +244,7 @@ mod tests {
             audio_path: "a.wav".into(),
             bias_terms: vec!["café\nnaïve".into()],
             prompt: String::new(),
+            transcript_mode: TranscriptMode::Clean,
         });
         assert_eq!(line.matches('\n').count(), 1);
         assert!(line.contains("café"));

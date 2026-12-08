@@ -9,6 +9,8 @@
 pub mod protocol;
 mod supervisor;
 
+pub use protocol::TranscriptMode;
+
 use crate::paths::Paths;
 use crate::settings::EngineSettings;
 use crossbeam_channel::Sender;
@@ -45,6 +47,7 @@ pub struct TranscribeRequest {
     pub bias_terms: Vec<String>,
     /// Optional extra sentence placed before the glossary.
     pub prompt: String,
+    pub transcript_mode: TranscriptMode,
 }
 
 #[derive(Clone, PartialEq, Serialize, Deserialize)]
@@ -238,9 +241,10 @@ impl Engine {
         id: &str,
         bias_terms: Vec<String>,
         prompt: String,
+        transcript_mode: TranscriptMode,
         partials: Option<Sender<PartialChunk>>,
     ) -> Result<(), EngineError> {
-        self.inner.stream_start(id, bias_terms, prompt, partials)
+        self.inner.stream_start(id, bias_terms, prompt, transcript_mode, partials)
     }
 
     pub fn stream_audio_pcm16(&self, id: &str, pcm: &[i16]) -> Result<(), EngineError> {
