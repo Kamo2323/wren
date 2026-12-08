@@ -210,3 +210,9 @@ Bench scripts and raw outputs (not committed): `C:\Wren\bench\out\cohere_win_ben
 - `node scripts/unit-tests.mjs`: `all unit tests passed`. `npx tsc --noEmit -p .`: exit 0.
 - Coverage of the Gate V5 items: manifest pins, `remotePath`, per-file repo and the picker catalog are in `runtime_setup/manifest.rs` tests. The pre-v0.1.20 venv is in `a_pre_v0_1_20_venv_*` (runtime_setup/tests.rs). Download, bad hash, cancel cleanup, remove protection, the meeting lock and the custom row are in `runtime_setup::tests::picker`. The settings migration is in `settings::tests`. TranscriptMode is covered by the existing Ticket 01 tests (`session/tests.rs` 1263 and 1270, `meetings/session_tests.rs` 906).
 - Not run: the Mac half of Gate V5.
+
+### Static decoder published and pinned (2026-12-08)
+
+- **Published** on Maximilian's go-ahead to `Kamo23/cohere-transcribe-2.0-nano-wren-onnx`, a public, Apache-2.0 repo, at commit `6921adc6fb75f31880f7eacfd3ce5060b70bfa72`. It holds `decoder_static_fp16.onnx` and its `_data` file, the model card and `make_static_decoder.py`. Hugging Face's own LFS hashes match the local build. An anonymous `curl` of both files at that revision gives `7f33ad39…14de` and `085c3040…6b40`, which also match.
+- **Pinned** in `sidecar/runtime-manifest.json`. The two decoder files now come from the Wren repo, with `required` set to `decoder_static_fp16.onnx_data`. `scripts/setup-runtime.ps1` uses the same pins. `cargo test` gives `555 passed; 0 failed; 17 ignored`, including the new `windows_cohere_uses_wrens_static_decoder`, and `node scripts/unit-tests.mjs` passes.
+- **Real load from the manifest's six files** on the RTX 3060 Ti: `loaded cohere-transcribe-2.0-nano on cuda (fp16, decoder static-cuda-graph) in 10842 ms, warm-up 152 ms`, VRAM 2109 MB. The 10.02 s fixture took 95 ms in both clean and verbatim. This load took 10.8 s, more than the 5.9 to 7.4 s Ticket 02 measured. Gate V7 will measure load time again.

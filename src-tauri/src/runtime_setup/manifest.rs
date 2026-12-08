@@ -272,9 +272,20 @@ mod tests {
                 "tokenizer.json",
                 "encoder_model_fp16.onnx",
                 "encoder_model_fp16.onnx_data",
-                "decoder_model_merged.onnx",
-                "decoder_model_merged.onnx_data"
+                "decoder_static_fp16.onnx",
+                "decoder_static_fp16.onnx_data"
             ]
+        );
+    }
+
+    #[test]
+    fn windows_cohere_uses_wrens_static_decoder() {
+        let m = &manifest().models["cohere-transcribe-2.0-nano"];
+        assert_eq!(m.required, ["decoder_static_fp16.onnx_data"], "installs with the slow decoder must re-fetch");
+        let dec = m.files.iter().find(|f| f.name == "decoder_static_fp16.onnx_data").unwrap();
+        assert_eq!(
+            m.file_url("https://huggingface.co", dec),
+            "https://huggingface.co/Kamo23/cohere-transcribe-2.0-nano-wren-onnx/resolve/6921adc6fb75f31880f7eacfd3ce5060b70bfa72/decoder_static_fp16.onnx_data"
         );
     }
 

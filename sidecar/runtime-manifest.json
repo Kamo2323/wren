@@ -59,7 +59,7 @@
       "repo": "Masterx/cohere-transcribe-2.0-nano-ONNX",
       "revision": "631c0c4e359270fa367d66941638e028265efdc4",
       "required": [
-        "encoder_model_fp16.onnx_data"
+        "decoder_static_fp16.onnx_data"
       ],
       "files": [
         {
@@ -85,16 +85,18 @@
           "remotePath": "onnx/encoder_model_fp16.onnx_data"
         },
         {
-          "name": "decoder_model_merged.onnx",
-          "size": 138976,
-          "sha256": "2e104abfdb442fae74550de28a20e129b9283f25b51bb6edae8f9e10807fec30",
-          "remotePath": "onnx/decoder_model_merged.onnx"
+          "name": "decoder_static_fp16.onnx",
+          "size": 137493,
+          "sha256": "7f33ad3979fda605381d2ff300136ece810b8cb0731d214c5c914d01460114de",
+          "repo": "Kamo23/cohere-transcribe-2.0-nano-wren-onnx",
+          "revision": "6921adc6fb75f31880f7eacfd3ce5060b70bfa72"
         },
         {
-          "name": "decoder_model_merged.onnx_data",
-          "size": 369152000,
-          "sha256": "20f1f5dbfc215309aa828423591c9ee5c25bde79bcc75982d65c581af9b4de35",
-          "remotePath": "onnx/decoder_model_merged.onnx_data"
+          "name": "decoder_static_fp16.onnx_data",
+          "size": 184584192,
+          "sha256": "085c304099e9f41c8b8787bfe242032bbfc48971d58af725c7257a6b7bee6b40",
+          "repo": "Kamo23/cohere-transcribe-2.0-nano-wren-onnx",
+          "revision": "6921adc6fb75f31880f7eacfd3ce5060b70bfa72"
         }
       ]
     },
