@@ -1,6 +1,6 @@
 # 02: Windows Cohere Transcribe 2 Nano ONNX CUDA backend and RTX 3060 Ti benchmark
 
-Status: open
+Status: resolved (merged 40ba834; Hugging Face upload of the static FP16 decoder still open, needs Maximilian)
 Type: task
 Blocked by: 01
 

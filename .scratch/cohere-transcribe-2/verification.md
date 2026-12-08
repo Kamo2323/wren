@@ -183,3 +183,22 @@ Backend: `sidecar/wren_sidecar/cohere_mlx_backend.py`, tests `sidecar/tests/test
   - `generation_config.json` 66f1c7bee7c16a0ec29b660a9c178693aa3aebc527b5b49491eae5485f947bf4, 250
   - `special_tokens_map.json` d385b32b139031cd70ae6d5010b6ad47803e4e5e672418a8e2a10353eddb09bf, 4086
   - `tokenizer_config.json` 9acb489676f6933e83f121cb0974d1f055b283dca5b7bf7c99cc647c7942abc3, 4238
+
+### Ticket 02 checkpoint, Windows ONNX CUDA backend (Opus 5.5 high, 2026-12-08; branch head `8be95c5`, merged in `40ba834`)
+
+Bench scripts and raw outputs (not committed): `C:\Wren\bench\out\cohere_win_bench\` (`RESULTS.md`, `bench_cohere_windows.py`, `make_static_decoder.py`).
+
+- **Gate V1: pass for the shipped config (c2).** Both upstream fixtures exact in both modes (4/4, 0.0000% CER), padding-invariant across every bucket, 0 non-finite values at 1, 15 and 35 s of speech, noise and silence. Masterx's INT8 CPU decoder (b) **fails**: 0/4 exact and 30.5% mean CER, and one 25 s fixture decodes to "uir". Across 321 corpus clips, c2 matches Masterx FP32 on 320/321.
+- **Gate V2: pass.** The shipped config is c2: Masterx FP16 encoder with a CUDA graph per bucket (3 buckets), plus a Wren-built static-KV FP16 decoder (`decoder_static_fp16.onnx`) on ORT EXTENDED. Warm median / p90 in ms: 5 s 66.2 / 70.2, 10 s 100.5 / 107.2, 20 s 199.7 / 219.4, 30 s 257.9 / 334.8, 60 s 419.6 / 560.4. The 10 s target is 120 ms or less. Masterx's stock FP32 CUDA decoder took 463 to 565 ms for 10 s.
+- **Accuracy on 200 clips at bias 2.5 with the post-corrector.** Clean WER is 9.99% and verbatim 10.11%, against Parakeet's 10.23%. Verbatim misses the 10.1% figure by 0.01 pp. Term recall is 255/268 (95.15%), non-term WER is +0.05 pp, silence is 0/10, and the 41 clips over 35 s show no loops. Peak VRAM is +2,109 MiB and flat; the earlier 7-bucket set used +3,071 MiB.
+- **Load plus warm-up is 5.9 to 7.4 s**, because CUDA graph capture is slow. Switching models and starting the app on Windows take this long, not the "about a second" in the spec.
+- **Decoder hosting is open.** The Wren-built decoder is not on Hugging Face. Hashes: `decoder_static_fp16.onnx` 137,493 bytes, `7f33ad3979fda605381d2ff300136ece810b8cb0731d214c5c914d01460114de`; `decoder_static_fp16.onnx_data` 184,584,192 bytes, `085c304099e9f41c8b8787bfe242032bbfc48971d58af725c7257a6b7bee6b40`. Two builds are byte-identical. Until it is published, the backend falls back to Masterx's `onnx/decoder_model_merged.onnx` (FP32, about 460 ms for 10 s).
+- **Masterx rev 631c0c4e files used:** `config.json` 1,936 B `257e3681…6d95`, `tokenizer.json` 1,816,684 B `e1d0e811…fee5`, `onnx/encoder_model_fp16.onnx` 959,736 B `b2ea3019…7168`, `onnx/encoder_model_fp16.onnx_data` 733,889,024 B `86f4cf1b…1d65`, `onnx/decoder_model_merged.onnx` 138,976 B `2e104abf…ec30`, `onnx/decoder_model_merged.onnx_data` 369,152,000 B `20f1f5db…de35`. The full hashes are in `RESULTS.md` and the agent's report.
+- **Pytest on the branch:** `91 passed in 10.47s`.
+
+### Ticket 03b checkpoint, Mac clean mode, footprint and bias safety (Opus 5.5 high, 2026-12-08; applied in `55c2d51`)
+
+- **Clean mode at shipping settings: pass.** WER is 2.89% (50 errors), 6/7 terms at bias 3.0, 0/6 silence. Batch median 210.7 ms; streaming post-release median 0.5 ms on 18 pause-ending clips; streaming WER delta +0.06 pp. Of the extra errors clean makes against verbatim, 4 are fillers that the gold keeps and 2 are real deletions in one clip, which mlx-audio's clean mode also deletes. Raw clean with no bias still scores 3.18% (55), against mlx-audio's 53. mlx-audio's figure was measured with dither 1e-5.
+- **Footprint: pass, with a thin margin.** `mx.set_memory_limit` is set to the resident weights plus 104 MiB, and the cache is cut to 32 MiB. The worst of 6 runs is 0.990 GB, against 1.19 to 1.25 GB before. The batch median is 210 ms against 207 ms, and output is bit-identical. Silero VAD's onnxruntime alone holds 150 to 280 MB of the footprint.
+- **Bias safety: 3.0 is not safe.** The test glossary had 185 terms (30 from the corpus plus 155 absent ones). In clean mode, non-term errors at each bias, against 51 unbiased: 3.0 gives 59, 2.5 gives 56, 2.0 gives 51. **Both backends now default to bias 2.0** (`55c2d51`). On the Mac's 41 clips, 2.0 recovers no terms (4/7). On Windows, 2.0 scores 254/268 term hits against 255 at 2.5.
+- **Pytest on the Mac (dev copy):** `24 passed in 5.16s`. The integration branch copy adds two memory-limit tests and the 2.0 default. It has not been run on a Mac yet; that waits for Ticket 06.

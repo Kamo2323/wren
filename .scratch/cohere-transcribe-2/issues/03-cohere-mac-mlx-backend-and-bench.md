@@ -1,6 +1,6 @@
 # 03: macOS Cohere Transcribe 2 Nano compiled MLX backend and M2 benchmark
 
-Status: in progress (backend landed in 545cf7a; clean-mode and footprint follow-up in Ticket 03b)
+Status: resolved (backend 545cf7a, engine wiring 5b158c4, memory fix and bias 2.0 in 55c2d51; Mac pytest of the integration copy waits for Ticket 06)
 Type: task
 Blocked by: 01
 
