@@ -55,6 +55,30 @@ The full report and screenshots are in worktree `t3-d7f6a5c9-30b527d1b1a1fc79`, 
 
 **For later agents.** The bench venv's base Python lives in `%LOCALAPPDATA%\Wren\runtime\python`. Set `PYTHONDONTWRITEBYTECODE=1` for every bench-venv run, or Python writes `.pyc` files into Maximilian's install. 06c left `cProfile`, `profile` and `pstats` `.pyc` files in that install's `Lib\__pycache__`; they are stdlib caches and harmless, and were left in place. Seeded test homes with the runtime, Cohere and small.en already downloaded are in `%TEMP%\wren-t06-live\homeA`, alongside `homeC` and `%TEMP%\wren-t06-v7\models`. Reuse them to skip the 3.4 GB Setup.
 
+## From the Mac live check (06d, 2026-12-09)
+
+Passed on the 8 GB M2:
+- Sidecar pytest: `115 passed, 1 skipped`. All 25 Cohere MLX tests ran.
+- Rust tests: `609 passed; 0 failed; 17 ignored`.
+- Live Rust engine round trip: 3 passed, and the engine was ready in 1023 ms.
+- Gate V7 over stdio. The speculative tail was reused on 18 of 41 clips, with 2.4 ms from release to text. Clips without a reusable tail took 230 ms.
+- No network inside `sandbox-exec (deny network*)`, and no transcript text in any log.
+- Peak footprint 0.84 GB over 41 clips plus 6 silence clips.
+- In the real app (debug build): first-run Setup, the picker, and the banner's Keep and Download-and-switch.
+
+Not done on the Mac: dictation inside the app. Sending the hotkey would have taken over Maximilian's keyboard.
+
+19. **Medium: Cancel can leave a download stuck on screen.** In Settings, click Download on Parakeet and then Cancel. In 2 of 6 tries the row stays at "0% · 3 MB of 737 MB | Cancel" and the other Download button stays off, while the backend already reports idle. The cause is probably in `src/lib/useSpeechModels.ts:71`. `refresh()` applies `next.download` from a `speech_models_list` reply that left before the cancel. That reply arrives after the `idle` event and overwrites it. `cancel()` calls `refresh()` at `:164`. The banner uses the same state, so it can likely stick too.
+    - **Fix.** Never let a list reply overwrite a newer download event. Use a sequence number, or take the download state from events only. Add a test for this race.
+20. **Low: a streamed dictation can end with the wrong punctuation.**
+    - Mac, clean mode: clip `47179998` ends "set it up," in the stream and "set it up." in batch. It happened only when the speculative tail was reused.
+    - Windows (finding 18): a trailing "." appears in the stream that batch doesn't have.
+    - The suspected cause is the speculative tail cut, `peek_speculative_tail(..., speech_pad_ms=300)` in `engine.py:615`. Investigate. Fix it if the cause is clear, for example a final punctuation step that agrees with batch. Otherwise record it.
+21. **Low: an invalid `transcript_mode` is answered with `id: null`.** `protocol.parse` rejects the frame before the handler sees it (`__main__.py:82-85`, `protocol.py:52`). Wren never sends a bad mode, so this only matters for clean code.
+    - **Fix.** Answer with the request's id when it can be read.
+22. **Nit: no test checks the bias default of 2.0** on either backend.
+23. **Hash checking is slow in the Mac debug build.** Progress held at 97 to 100% for about 2 minutes per large file. Finding 17's "Checking..." text covers the user-facing part. Check that release builds hash quickly. If the hashing runs on a slow path, for example small reads, fix that.
+
 ## Gates still open or missed (record these; nothing to fix)
 
 - **Not run yet:** Gate V7 live on both platforms, the Mac pytest of the integration copy, and the Mac `cargo test`. These are in progress in 06c and 06d.
