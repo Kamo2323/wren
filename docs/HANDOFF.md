@@ -1,5 +1,29 @@
 # Wren — handoff and decision log
 
+## Cohere Transcribe 2 Nano default and Model picker: Ticket 01 landed, paused for usage reset (2026-12-08)
+
+- **Branch:** `feat/cohere-transcribe-2-and-model-picker`, cut cleanly from `origin/main` (`71d0b63`). Not pushed; no PR opened.
+- **Completed:**
+  - Locked all 12 design decisions across 2 `grill-with-docs` rounds with Maximilian in `GLOSSARY.md`, `docs/adr/0002-custom-cohere-mlx-and-onnx-backends.md`, `.scratch/cohere-transcribe-2/spec.md`, `.scratch/cohere-transcribe-2/verification.md` (7 empirical gates V1 to V7), and 6 task-graph tickets `.scratch/cohere-transcribe-2/issues/01..06-*.md` (commit `3eb4e68`).
+  - Completed and fast-forward merged **Ticket 01** (`f9f34a4`): extracted `GlossaryTrie` and `ConservativeGlossaryPostCorrector` into `sidecar/wren_sidecar/glossary_bias.py`, added optional `transcript_mode` (`"clean"` | `"verbatim"`) and `is_cohere_model_dir` across Python sidecar and Rust engine protocol (dictation sends `Clean`, meetings send `Verbatim`). Verified raw output: `pytest sidecar/tests -v` (`75 passed in 9.97s`), `cargo test --manifest-path src-tauri\Cargo.toml --lib` (`533 passed; 0 failed; 17 ignored` in 21.45s), 0 Clippy warnings in touched code.
+  - Pre-fetched and SHA-256 hashed Windows ONNX graphs (`Masterx/cohere-transcribe-2.0-nano-ONNX` rev `631c0c4e`) and upstream English reference fixtures (`CohereLabs/cohere-transcribe-2.0-nano` rev `5c711e69`) into `C:\Wren\bench\models\` (untracked, `%LOCALAPPDATA%\Wren` untouched).
+  - Completed read-only Mac recon on linked 8 GB M2 Mac (`environmentId: 8dfac4df-75fb-4822-b848-6862dc31548a`, project `mcp:d3caf284-6f2f-4c2b-b32c-2f34c1a2d7f1`): verified cached 8-bit MLX weights (`a672c2ff`), 41-clip Mac corpus, 7 custom words, 6 silence clips, `mlx 0.32.5` + `pytest 9.2.0` venv, and `cargo 1.95.0`. All exact paths and hashes are logged in `.scratch/cohere-transcribe-2/verification.md`.
+- **Not done:**
+  - **Ticket 02** (`02-cohere-windows-onnx-backend-and-bench.md`): Windows `cohere_onnx_backend.py` + RTX 3060 Ti benchmark (Gates V1, V2).
+  - **Ticket 03** (`03-cohere-mac-mlx-backend-and-bench.md`): macOS `cohere_mlx_backend.py` + 8 GB M2 Mac benchmark (Gates V1, V3).
+  - **Ticket 04** (`04-manifest-model-manager-and-settings.md`): `runtime-manifest.json` (`remotePath`, picker catalog, Cohere default), `onnxruntime-gpu` venv guard from `0d57cb6`, on-demand model download/cancel/remove, non-blocking upgrade banner state, `MeetingService::is_active()` switch guard, setup script pins (Gate V5).
+  - **Ticket 05** (`05-frontend-model-picker-and-upgrade-banner.md`): 3-row Model picker UI in Settings, top upgrade banner, friendly display names, unit/page/screenshot checks (Gate V6).
+  - **Ticket 06** (`06-code-review-and-end-to-end-verification.md`): two-axis `code-review` + fixes + Gate V7 live sidecar smoke checks on Windows and Mac.
+  - Note: Ticket 01's T3 worktree (`t3/shared-glossary-transcript-mode` at `C:\Users\maxha\.t3\worktrees\Wren\t3-c78ff57f-991e5784f8ec2580`) still exists on disk and can be cleaned up when finishing the feature.
+- **Costly to rediscover:**
+  - `Masterx/cohere-transcribe-2.0-nano-ONNX` `decoder_model_merged.onnx` already outputs `log_softmax` logits of shape `(1, 1, 16384)` and accepts hoisted `cross_attn.{0..3}.encoder.{key,value}` from `encoder_model_fp16.onnx`. Its `decoder_model_merged_fp16.onnx` is actually a duplicate of the INT8 CPU decoder (see `quantize.py` line 55); testing a true FP16 CUDA decoder only requires running `quantize.py`'s `make_fp16` transform on `decoder_model_merged.onnx` keeping `rotary_emb` in FP32.
+  - Local `main` (`f3743b8`) is 5 commits behind `origin/main` (`71d0b63`); always diff/base against `origin/main` (`71d0b63`).
+  - Rust 1.98 Clippy reports 27 pre-existing lints on untouched baseline files, so check for 0 new warnings in modified files rather than assuming `-D warnings` is clean on baseline.
+  - `%LOCALAPPDATA%\Wren\runtime\.venv` is a pre-v0.1.20 venv without `onnxruntime-gpu`; use `C:\Wren\bench\out\_win_final_venv\Scripts\python.exe` (`onnxruntime-gpu 1.23.2`, `tokenizers 0.23.3`, `pytest 9.2.0`) for all Windows tests and benchmarks and never touch `%LOCALAPPDATA%\Wren`.
+- **Exact next step (after usage resets):**
+  - Read `.scratch/cohere-transcribe-2/spec.md`, `.scratch/cohere-transcribe-2/verification.md`, and `.scratch/cohere-transcribe-2/issues/02-cohere-windows-onnx-backend-and-bench.md` + `03-cohere-mac-mlx-backend-and-bench.md`.
+  - Launch **Ticket 02** (Windows ONNX backend + RTX 3060 Ti benchmark) and **Ticket 03** (macOS MLX backend + remote 8 GB M2 Mac benchmark) in parallel on `feat/cohere-transcribe-2-and-model-picker`, then continue through Tickets 04, 05, and 06.
+
 ## PR #13 built: Windows has no title bar (2026-12-04, night)
 
 - **Decided (Maximilian, 2026-12-05):** the Snap Layouts flyout check is waived. PR #13 ships with the speed work.

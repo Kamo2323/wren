@@ -124,3 +124,39 @@ Every stage of this implementation is held to measurable pass/fail gates below. 
 ## Results Ledger
 
 Raw command outputs and measured metrics will be appended below as each gate completes.
+
+### Ticket 01 Checkpoint (commit `f9f34a4`, 2026-12-08)
+
+- **Sidecar pytest (`C:\Wren\bench\out\_win_final_venv\Scripts\python.exe -m pytest sidecar/tests -v`):**
+  `75 passed in 9.97s` (up from 48 baseline; added `test_glossary_bias.py`, `transcript_mode` protocol/routing/privacy tests, and `is_cohere_model_dir` tests).
+- **Rust unit tests (`cargo test --manifest-path src-tauri\Cargo.toml --lib`):**
+  `test result: ok. 533 passed; 0 failed; 17 ignored; 0 measured; 0 filtered out; finished in 21.45s`
+- **Rust Clippy (`cargo clippy --manifest-path src-tauri\Cargo.toml --lib --tests`):**
+  0 warnings in Ticket 01 code. Note for Gate V5: Rust 1.98 reports 27 pre-existing Clippy lints on untouched baseline files (`app_icons.rs`, `lib.rs`, `popup.rs`, `runtime_setup/{mod,tests}.rs`, `settings.rs`, `updater.rs`, `win_frame.rs`, `selftest.rs`, `meetings/{session,commands,commands_tests,teams/uia}.rs`, `session/tests.rs`), so verify 0 new Clippy warnings on touched files (or clean up baseline lints only if explicitly scoped).
+- **Baseline JS unit tests (`node scripts/unit-tests.mjs`):**
+  `all unit tests passed`.
+
+### Verified Artifact Hashes and Local Bench Paths (Ready for Tickets 02, 03, 04)
+
+- **Windows ONNX bench cache (`C:\Wren\bench\models\cohere-transcribe-2.0-nano-onnx`):**
+  Repo `Masterx/cohere-transcribe-2.0-nano-ONNX`, commit `631c0c4e359270fa367d66941638e028265efdc4`.
+  - `config.json`: 1,936 bytes, SHA-256 `257e3681520efc671c34dc065cb04efdb93cb0688ace7654ea2662e5ee506d95`
+  - `processor_config.json`: 1,187 bytes, SHA-256 `c6b8badb39b4621af0348edf9c2fca088ff178d8b6e664933c5023ced493b773`
+  - `generation_config.json`: 250 bytes, SHA-256 `66f1c7bee7c16a0ec29b660a9c178693aa3aebc527b5b49491eae5485f947bf4`
+  - `special_tokens_map.json`: 4,086 bytes, SHA-256 `d385b32b139031cd70ae6d5010b6ad47803e4e5e672418a8e2a10353eddb09bf`
+  - `tokenizer.json`: 1,816,684 bytes, SHA-256 `e1d0e811976d86979b8d4320d26b52c626b45588b1d9bb39846613bdb054fee5`
+  - `tokenizer_config.json`: 4,238 bytes, SHA-256 `9acb489676f6933e83f121cb0974d1f055b283dca5b7bf7c99cc647c7942abc3`
+  - `onnx/encoder_model_fp16.onnx`: 959,736 bytes, SHA-256 `b2ea3019521d6f700d7ef1365d6962e097a1ae84bd0d6a77a1847efd63167168`
+  - `onnx/encoder_model_fp16.onnx_data`: 733,889,024 bytes, SHA-256 `86f4cf1b42cc3f48e15e2222b2970386d4e6a4709f890c75843196951add1d65`
+  - `onnx/decoder_model_merged.onnx`: 138,976 bytes, SHA-256 `2e104abfdb442fae74550de28a20e129b9283f25b51bb6edae8f9e10807fec30`
+  - `onnx/decoder_model_merged.onnx_data`: 369,152,000 bytes, SHA-256 `20f1f5dbfc215309aa828423591c9ee5c25bde79bcc75982d65c581af9b4de35`
+  - `onnx/decoder_model_merged_int8.onnx`: 564,381 bytes, SHA-256 `82203c04bc1327ca01727366b31bf9ce1c1db339039382538de178009950d42a`
+  - `onnx/decoder_model_merged_int8.onnx_data`: 142,659,584 bytes, SHA-256 `55036fc206fad17e8b4b9f40072d384c148610f4b4e80a40bc3ebaeb9add1b2e`
+- **Upstream English reference fixtures (`C:\Wren\bench\models\cohere-ref-tests\tests\`):**
+  Repo `CohereLabs/cohere-transcribe-2.0-nano`, commit `5c711e69110b7a9759876fe2e1ad4d831ab7bdc8` (`samples.json`, `audio/en_us-1671__row_000110.wav`, `audio/en_us-1852__row_000300.wav`).
+- **Linked 8 GB M2 Mac recon (`environmentId: 8dfac4df-75fb-4822-b848-6862dc31548a`, project `mcp:d3caf284-6f2f-4c2b-b32c-2f34c1a2d7f1`):**
+  - Repo: `/Users/maximilian/Code/Wren` (currently on `perf/dictation-speed-hillclimb` `14fdf35`).
+  - Cached 8-bit weights (`mlx-community/cohere-transcribe-2.0-nano-8bit`, rev `a672c2ff33b580749bd81473b4526a1a0b021e9f`): `/Users/maximilian/Code/Wren/bench/out/cohere_t2/models/cohere-transcribe-2.0-nano-8bit` (`model.safetensors`: 564,756,357 bytes, SHA-256 `f2f6c7d47702ff49b4b17d94f1876d92e136d6abfd74cc2364ddf0769764790f`).
+  - Test/bench venv: `/Users/maximilian/Code/Wren/bench/.venv-parakeet/bin/python` (`mlx 0.32.5`, `tokenizers 0.23.3`, `numpy 2.5.5`, `pytest 9.2.0`).
+  - 41-clip Mac corpus + 7 custom words + 6 silence clips: `/Users/maximilian/Code/Wren/bench/out/mac_corpus/` and `/Users/maximilian/Code/Wren/bench/out/cohere_t2/`.
+  - Rust toolchain on Mac: `cargo 1.95.0`, `rustc 1.95.0` (`arm64`).

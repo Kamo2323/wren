@@ -1,6 +1,6 @@
 # 01: Shared glossary bias module and transcript_mode protocol
 
-Status: open
+Status: resolved
 Type: task
 Blocked by: None
 
@@ -37,3 +37,15 @@ Blocked by: None
 - Sidecar tests pass via `C:\Wren\bench\out\_win_final_venv\Scripts\python.exe -m pytest sidecar/tests -v`.
 - Rust library tests pass via `cargo test --manifest-path src-tauri\Cargo.toml --lib`.
 - No dictated text is logged in Rust tracing or sidecar stderr/log frames.
+
+## Answer
+
+Implemented and fast-forward merged onto `feat/cohere-transcribe-2-and-model-picker` as commit `f9f34a4eb5baee6e6f02be0612866a5518c2b5a9` (parent `3eb4e68`).
+
+- Extracted `ConservativeGlossaryPostCorrector`, phonetic/normalization helpers, and unified `GlossaryTrie` (supporting Parakeet vocab dicts and any `tokenizers.Tokenizer` via `GlossaryTrie.from_tokenizer`) into `sidecar/wren_sidecar/glossary_bias.py`, with re-exports in `parakeet_onnx_backend.py` for parity.
+- Added optional `transcript_mode` (`"clean"` | `"verbatim"`, default `"verbatim"`) in `sidecar/wren_sidecar/protocol.py` and `engine.py`, plus `is_cohere_model_dir(path)`.
+- Added `TranscriptMode` (`Clean` for dictation in `src-tauri/src/session.rs`, `Verbatim` for meetings in `src-tauri/src/meetings/session.rs` and `meetings/commands.rs`) across `engine/protocol.rs`, `engine/mod.rs`, and `engine/supervisor.rs`.
+- Raw verification:
+  - `pytest sidecar/tests -v`: `75 passed in 9.97s` (0 failed).
+  - `cargo test --manifest-path src-tauri\Cargo.toml --lib`: `533 passed; 0 failed; 17 ignored` in 21.45s.
+  - `cargo clippy --manifest-path src-tauri\Cargo.toml --lib --tests`: 0 warnings in any code touched by Ticket 01 (27 pre-existing lints on untouched baseline files noted in `verification.md`).
