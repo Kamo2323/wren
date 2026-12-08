@@ -1,0 +1,48 @@
+# Ticket 06 review findings (for the fix pass)
+
+The two reviews ran on `dd43e61` against `origin/main` (`71d0b63`): 06a covered standards and correctness, 06b covered conformance with the spec. The live checks are 06c (Windows) and 06d (Mac); their findings get added here when they report.
+
+Status: open. The fix pass starts once 06c and 06d report.
+
+## Bugs
+
+1. **Setup and Repair fetch Cohere for people who don't use it, and never check the active model.** Raised by 06a #2 and 06b #1. The cause: `src-tauri/src/runtime_setup/mod.rs:652-658` takes its list from `pins.models` only, and `engine_files_missing` (`mod.rs:217`) checks only those folders.
+   - A Parakeet updater who presses Repair downloads 921 MB of Cohere on Windows or 567 MB on the Mac.
+   - A pre-v0.1.20 Whisper user who clicks Download on Parakeet goes through Setup, which also fetches Cohere.
+   - A Parakeet user whose folder is missing falls back to `small.en` on the CPU without a word and never sees Setup. On `main` they got Setup.
+   - **Fix.** Keep the manifest list for first-run Setup. A repair, or a run started only to update the runtime, fetches the active picker model, `small.en`, and the model the user asked for. `engine_files_missing` also checks the active model when it is a catalog model, using `catalog_entry_for_folder` plus `present_in`.
+2. **Switch and Remove are allowed while Setup runs.** Raised by 06a #1. `apply_model_choice` (`commands.rs:484`) and `speech_model_remove` (`commands.rs:566`) don't check `setup.is_running()`; download does (`commands.rs:535`). If the user starts a repair and then clicks Use in Settings, a new sidecar locks the venv and model files that Setup is replacing, and on Windows the repair fails. Remove can delete a folder that Setup is re-verifying.
+   - **Fix.** Return `SetupRunning` from both commands, and disable Use and Remove in the UI while Setup runs.
+3. **Use on a model that is already active leaves the row on Loading for 60 s.** Raised by 06a #3. `src/lib/useSpeechModels.ts:120` sets `switching` before Rust answers. When `select_model` returns `changed == false`, the engine never reports Starting. A stale row or `afterSetup` can trigger it.
+   - **Fix.** Clear `switching` when the returned list shows the model already active and no reload started.
+
+## Platform
+
+4. **The two backends treat `engine.language` differently.** Raised by 06a #4 and 06b #6. Windows ONNX always uses the English prompt (`cohere_onnx_backend.py:1036`). Mac MLX uses `cfg.language` (`cohere_mlx_backend.py:972`).
+   - **Fix.** Pin both to English for this release (decision 8), with a test on each side.
+5. **The Mac decode loop has no guard against runaway loops.** Raised by 06a #5. Windows caps tokens at 12 per second plus 24 and trims repeats (`max_tokens_for_duration`, `_detect_repetition_trim`). MLX `decode_chunk` (`cohere_mlx_backend.py:753`) allows 506 tokens with no repeat check.
+   - **Fix.** Share both guards with the MLX loop, so the logic lives in one place, and test it. Keep the Mac's Gate V1 output bit-identical on the 41 clips; the Mac agent has to verify this.
+
+## Copy and scripts
+
+6. **"Most accurate." was never measured against Whisper.** Raised by 06b #3. It is at `sidecar/runtime-manifest.json:290`. Measured so far: Windows clean WER is 9.99% for Cohere against 10.23% for Parakeet. Whisper Turbo was not measured. Maximilian decides the wording; until then, use a measured statement.
+7. **The dev script's `Required` for Cohere disagrees with the manifest.** Raised by 06a #6 and 06b #4. `scripts/setup-runtime.ps1:40` uses `encoder_model_fp16.onnx_data`; the manifest uses `decoder_static_fp16.onnx_data`.
+   - **Fix.** Change the script, and add a check of `required` to `scripts/unit-tests.mjs` (`:514-524`).
+8. **The load-time comment is stale.** Raised by 06b #5. `commands.rs` near line 481 and the Ticket 04 answer say 5.9 to 7.4 s. The measured range is 6 to 11 s.
+
+## Clean-ups (nits)
+
+9. **Duplicated Cohere folder detection.** `engine.py:75` `is_cohere_model_dir` and `engine.py:87` `cohere_cuda_model_dir` duplicate `cohere_onnx_backend.py:341` and `:371`, and the copies differ: the engine version accepts a folder with only `config.json` and never tries the `-8bit` sibling. Keep one, based on the weights check.
+10. **Dead or test-only code.** `engine.py:496` `_resolve_transcript_mode` has an INTERNAL error branch that `protocol.parse` already covers, so it can't run. `cohere_onnx_backend.py:303` `split_audio_energy` is used only by tests. `cohere_mlx_backend.py:135-155` has an ImportError fallback that copies `mlx_backend._run_silero_vad`.
+11. **The `small.en` check is repeated in three places**: `models.rs:202` and `:270`, and `speechModels.ts:122`. `small.en` is never a catalog row.
+12. **Misleading custom row on unsupported platforms.** On an Intel Mac or Linux, the default Cohere model shows as "Your own model, set in settings.json." (`models.rs:165`).
+13. **A model switch can overwrite a settings save in flight.** The `reloadKey` effect in `Settings.tsx` replaces `latest.current`, so a field save that is in flight during an automatic switch is lost on the next page save.
+14. **Leftover blank lines** at `Setup.tsx:46-48`.
+
+## Gates still open or missed (record these; nothing to fix)
+
+- **Not run yet:** Gate V7 live on both platforms, the Mac pytest of the integration copy, and the Mac `cargo test`. These are in progress in 06c and 06d.
+- **Clippy:** `-D warnings` still fails on 26 lints that predate this work. None of them are new.
+- **Mac latency:** 210 ms median at shipping settings, against the 190 ms aim.
+- **Mac custom words:** 4/7 at bias 2.0, against the 6/7 target. This is the accepted trade-off from the bias decision.
+- **Windows WER:** verbatim is 10.11%, against the 10.1% figure, while still beating Parakeet's 10.23%.
