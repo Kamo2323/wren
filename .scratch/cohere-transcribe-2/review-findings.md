@@ -46,3 +46,7 @@ Status: open. The fix pass starts once 06c and 06d report.
 - **Mac latency:** 210 ms median at shipping settings, against the 190 ms aim.
 - **Mac custom words:** 4/7 at bias 2.0, against the 6/7 target. This is the accepted trade-off from the bias decision.
 - **Windows WER:** verbatim is 10.11%, against the 10.1% figure, while still beating Parakeet's 10.23%.
+
+## Queued after the fix pass: head-to-head dictation timing (Maximilian said yes, 2026-12-09)
+
+Time Parakeet and Cohere through the same live-dictation replay, using `engine.Handler` stream_start, real-time-sized stream_audio chunks and stream_finish, on the same clips, with VAD and the glossary on. Report the time from key release to text, as median and p90, by short, medium and long clips and for clips that end on a pause. Also report WER from the same run. Run it on Windows (RTX 3060 Ti, the 200-clip corpus or its 32-clip sample) and on the Mac (8 GB M2, the 41 clips), one Opus 5.5 high agent per machine, in parallel, on the final fixed code. Neither run may share its GPU with another job.
