@@ -728,9 +728,10 @@ class CohereOnnxTranscriber:
         decoder_threads: int = 4,
         decoder_opt_level: str = "extended",
         use_cuda_graph: bool = True,
-        # Swept 0-3.0 on Wren's 149-term corpus (clean mode, with post-corrector): 2.5 scored 255/268
-        # term hits at +0.04 pp non-term WER and 0/10 silence hallucinations.
-        trie_bias: float = 2.5,
+        # Swept 0-3.0 on Wren's 149-term corpus (clean mode, with post-corrector): 2.0 scored 254/268
+        # term hits at +0.04 pp non-term WER, 2.5 scored 255/268, both 0/10 silence hallucinations.
+        # 2.0 matches the Mac backend, where a 185-term glossary at 2.5 added 5 non-term errors.
+        trie_bias: float = 2.0,
         enable_post_correct: bool = True,
         post_fuzzy_max_pk_dist_1w: int = 2,
         post_fuzzy_min_char_sim: float = 0.71,

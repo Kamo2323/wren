@@ -21,8 +21,13 @@
   one compiled single-token step, `mx.async_eval` double buffering of token reads. Glossary
   biasing runs on the GPU as a sparse gather over the trie's active token ids; the post-corrector
   runs on the decoded text.
-- Memory: `mx.set_cache_limit(128 MiB)`, `mx.clear_cache()` after every clip, 35 s chunks split at
-  the lowest-energy 100 ms window in [30 s, 35 s].
+- Memory: `mx.set_cache_limit(32 MiB)`, `mx.clear_cache()` after every clip, 35 s chunks split at
+  the lowest-energy 100 ms window in [30 s, 35 s]. After loading, `mx.set_memory_limit` is set to the
+  resident weights plus 104 MiB. MLX keeps every buffer a command buffer uses alive until that
+  command buffer completes, and the CPU queues the whole encoder long before the GPU finishes it, so
+  an unthrottled 24-layer pass holds about 350 MB of temporaries at once. Above the limit, MLX's
+  eval loop commits and waits for running command buffers before it queues more work. The limit
+  never fails an allocation; it only throttles. Output is bit-identical.
 
 Privacy: transcript text leaves this module only in the return dict. Log and error strings never
 contain transcript words.
@@ -47,7 +52,13 @@ except ImportError:  # standalone dev checkout next to the glossary_bias shim
 
 SAMPLE_RATE = 16000
 MIN_SAMPLES = SAMPLE_RATE // 100  # 10 ms
-MLX_CACHE_LIMIT_BYTES = 128 * 1024 * 1024
+MLX_CACHE_LIMIT_BYTES = 32 * 1024 * 1024
+# Transient MLX memory allowed above the resident weights before MLX waits for the GPU. The
+# subsampler alone needs about 118 MB on a 35 s chunk, so 104 MiB throttles the encoder without
+# stalling every op. Gate V3 follow-up, 41 clips x 2 passes + 6 silence clips under /usr/bin/time -l:
+# process peak footprint 0.88-0.99 GB over 6 runs (both modes), vs 1.19-1.25 GB with no limit and a
+# 128 MiB cache; batch median latency 210 vs 207 ms; transcripts bit-identical.
+MLX_TRANSIENT_HEADROOM_BYTES = 104 * 1024 * 1024
 
 MAX_CHUNK_SAMPLES = 35 * SAMPLE_RATE
 SEARCH_WINDOW_SAMPLES = 5 * SAMPLE_RATE
@@ -814,7 +825,7 @@ class CohereMlxTranscriber:
         name: str | None = None,
         compute: str = "q8",
         read_wav_fn: Callable[[str | Path], np.ndarray] | None = None,
-        trie_bias: float = 3.0,
+        trie_bias: float = 2.0,
         post_correct: bool = True,
         shapeless: bool = True,
         bucket_frames: int = 256,
@@ -838,9 +849,9 @@ class CohereMlxTranscriber:
         self.stream_speculative_min_speech_ms = 500
         self.stream_min_speech_ms = 24000
         self.stream_pause_ms = 750
-        # Bias 3.0, not the shared default 1.5: Cohere emits single-piece near-misses ("▁Ren" for
-        # "▁W" + "ren"), and the depth-scaled 1-char root edge needs 0.45 * 3.0 = 1.35 nats to win.
-        # Gate V3 sweep on the 41-clip corpus: 1.5 gives 4/7 terms, 50 word errors; 3.0 gives 6/7, 45.
+        # Bias 2.0. On the 41-clip corpus with 30 terms, 3.0 gives 6/7 custom words (it recovers "Wren",
+        # which the model writes as the single piece "▁Ren"), but with a 185-term glossary 3.0 adds 10
+        # non-term errors in clean mode and 2.5 adds 5. 2.0 adds none. Matches the Windows ONNX backend.
         self.trie_bias = float(trie_bias)
         self.post_correct = bool(post_correct)
 
@@ -866,10 +877,11 @@ class CohereMlxTranscriber:
         self._glossary_key: tuple[Any, ...] | None = None
         self._trie: GlossaryTrie | None = None
         self._post: ConservativeGlossaryPostCorrector | None = None
-        try:
-            self.vram_mb = max(1, int(round(mx.get_active_memory() / (1024 * 1024))))
-        except Exception:  # noqa: BLE001
-            pass
+        resident = int(mx.get_active_memory())
+        # Process-wide, like the cache limit: it counts every model resident in this process.
+        self.memory_limit_bytes = resident + MLX_TRANSIENT_HEADROOM_BYTES
+        mx.set_memory_limit(self.memory_limit_bytes)
+        self.vram_mb = max(1, int(round(resident / (1024 * 1024))))
 
     def _special_token_ids(self) -> frozenset[int]:
         c = self.model_cfg

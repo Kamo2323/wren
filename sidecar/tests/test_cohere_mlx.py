@@ -124,10 +124,29 @@ def test_alignment_heads_not_loaded(tr):
 
 
 @needs_model
-def test_cache_limit_is_128_mib(tr):
+def test_cache_limit_is_32_mib(tr):
     mx = tr._mx
-    prev = mx.set_cache_limit(128 * 1024 * 1024)
-    assert prev == 128 * 1024 * 1024
+    prev = mx.set_cache_limit(32 * 1024 * 1024)
+    assert prev == 32 * 1024 * 1024
+
+
+@needs_model
+def test_memory_limit_is_weights_plus_headroom(tr):
+    resident_mb = tr.memory_limit_bytes - cmb.MLX_TRANSIENT_HEADROOM_BYTES
+    assert abs(resident_mb / (1024 * 1024) - tr.vram_mb) <= 1
+    prev = tr._mx.set_memory_limit(tr.memory_limit_bytes)
+    assert prev == tr.memory_limit_bytes
+
+
+@needs_model
+def test_memory_limit_below_need_still_transcribes(tr):
+    mx = tr._mx
+    want = upstream(FIX_SHORT, "verbatim")
+    mx.set_memory_limit(64 * 1024 * 1024)
+    try:
+        assert tr.transcribe_file(str(FIX_SHORT), [], "")["text"] == want
+    finally:
+        mx.set_memory_limit(tr.memory_limit_bytes)
 
 
 @needs_model
