@@ -263,3 +263,78 @@ def test_engine_stream_handler(tr):
     assert res["type"] == "result" and res["text"]
     batch = h.handle({"type": "transcribe", "id": "t2", "audio_path": str(FIX_SHORT), "bias_terms": [], "prompt": ""})[0]
     assert batch["type"] == "result" and batch["text"] == upstream(FIX_SHORT, "verbatim")
+
+
+# --------------------------------------------------------------------------- engine dispatch (runs anywhere)
+
+
+def _make_stub_cohere_mlx_dir(root: Path, name: str = "cohere-transcribe-2.0-nano-8bit") -> Path:
+    d = root / name
+    d.mkdir(parents=True)
+    (d / "config.json").write_text(json.dumps({"model_type": "cohere_asr_v2"}), encoding="utf-8")
+    (d / "model.safetensors").write_bytes(b"\0")
+    (d / "tokenizer.json").write_text("{}", encoding="utf-8")
+    return d
+
+
+def test_resolve_mlx_model_dir_finds_8bit_sibling(tmp_path):
+    from wren_sidecar import mlx_backend
+
+    d = _make_stub_cohere_mlx_dir(tmp_path)
+    # A settings.json synced from Windows names the unsuffixed ONNX folder.
+    assert mlx_backend.resolve_mlx_model_dir(tmp_path, "cohere-transcribe-2.0-nano") == d
+    assert mlx_backend.resolve_mlx_model_dir(tmp_path, "cohere-transcribe-2.0-nano-8bit") == d
+
+
+def test_engine_load_transcriber_dispatches_cohere_on_apple_silicon(tmp_path, monkeypatch):
+    from wren_sidecar import engine
+
+    model_dir = _make_stub_cohere_mlx_dir(tmp_path)
+    monkeypatch.setattr(engine.mlx_backend, "is_apple_silicon", lambda: True)
+    monkeypatch.setattr(cmb, "cohere_mlx_problem", lambda: None)
+    created: list[tuple[Path, str]] = []
+
+    class DummyCohereMlx:
+        def __init__(self, folder, cfg, *, name, compute, read_wav_fn):
+            created.append((folder, compute))
+            self.name = name
+            self.device = "mlx"
+            self.compute = compute
+            self.vram_mb = 0
+
+            class _Mx:
+                @staticmethod
+                def get_active_memory():
+                    return 500 * 1024 * 1024
+
+            self._mx = _Mx()
+
+        def transcribe_array(self, audio, bias_terms, prompt, **_kw):
+            return {"text": "", "speech_ms": 0, "infer_ms": 1, "segments": []}
+
+    monkeypatch.setattr(cmb, "CohereMlxTranscriber", DummyCohereMlx)
+    logs: list[tuple[str, str]] = []
+    cfg = engine.EngineConfig(models_dir=tmp_path, model="cohere-transcribe-2.0-nano-8bit", compute="q8")
+    loaded = engine.load_transcriber(cfg, lambda lvl, msg: logs.append((lvl, msg)))
+
+    assert isinstance(loaded, DummyCohereMlx)
+    assert created == [(model_dir, "q8")]
+    assert loaded.vram_mb == 500
+    assert any("cohere-transcribe-2.0-nano-8bit" in m and "mlx" in m for _, m in logs)
+
+    # When Cohere MLX cannot run, the engine falls back to the CPU model with the reason logged.
+    monkeypatch.setattr(cmb, "cohere_mlx_problem", lambda: "MLX is not installed (ImportError)")
+    fallback_calls: list[tuple[str, str, str]] = []
+
+    def fake_load(_cfg, name, device, compute):
+        fallback_calls.append((name, device, compute))
+        d = DummyCohereMlx(tmp_path, _cfg, name=name, compute=compute, read_wav_fn=None)
+        d.device = device
+        return d
+
+    monkeypatch.setattr(engine, "_load", fake_load)
+    logs.clear()
+    fb = engine.load_transcriber(cfg, lambda lvl, msg: logs.append((lvl, msg)))
+    assert fb.device == "cpu"
+    assert fallback_calls and fallback_calls[0][1] == "cpu"
+    assert any(lvl == "warn" and "MLX is not installed" in m for lvl, m in logs)

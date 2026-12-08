@@ -23,6 +23,7 @@ from typing import Any, Callable
 import numpy as np
 
 from . import (
+    cohere_mlx_backend,
     cohere_onnx_backend,
     cuda,
     mlx_backend,
@@ -271,7 +272,17 @@ def load_transcriber(cfg: EngineConfig, log: Log, warmup_wav: Path | None = None
             t0 = time.perf_counter()
             try:
                 folder = mlx_backend.resolve_mlx_model_dir(cfg.models_dir, cfg.model)
-                if parakeet_mlx_backend.is_parakeet_mlx_dir(folder):
+                if cohere_mlx_backend.is_cohere_mlx_dir(folder):
+                    reason = cohere_mlx_backend.cohere_mlx_problem() or ""
+                    if not reason:
+                        t = cohere_mlx_backend.CohereMlxTranscriber(
+                            folder,
+                            cfg,
+                            name=folder.name,
+                            compute=cfg.compute,
+                            read_wav_fn=read_wav,
+                        )
+                elif parakeet_mlx_backend.is_parakeet_mlx_dir(folder):
                     reason = parakeet_mlx_backend.parakeet_mlx_problem() or ""
                     if not reason:
                         t = parakeet_mlx_backend.ParakeetMlxTranscriber(

@@ -64,7 +64,7 @@ def resolve_mlx_model_dir(models_dir: Path, name: str) -> Path:
     """Resolve an MLX model directory strictly on disk (never downloads).
 
     If `name` is e.g. `large-v3-turbo` or `parakeet-tdt-0.6b-v2` (such as from a synced Windows
-    settings.json) and only the quantized `-q8` / `-q4` sibling is installed locally, fall back
+    settings.json) and only the quantized `-q8` / `-q4` / `-8bit` sibling is installed locally, fall back
     to that sibling cleanly.
     """
     p = Path(name)
@@ -72,7 +72,7 @@ def resolve_mlx_model_dir(models_dir: Path, name: str) -> Path:
     if has_mlx_weights(direct):
         return direct
     if not p.is_absolute():
-        for suffix in ("-q8", "-q4"):
+        for suffix in ("-q8", "-q4", "-8bit"):
             if not name.endswith(suffix):
                 sib = Path(models_dir) / f"{name}{suffix}"
                 if has_mlx_weights(sib):
