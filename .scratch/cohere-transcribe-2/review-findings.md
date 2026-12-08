@@ -53,7 +53,7 @@ The full report and screenshots are in worktree `t3-d7f6a5c9-30b527d1b1a1fc79`, 
 
 **Load times measured (Cohere, Windows).** Warm loads took 6.1 to 12.1 s with a 7.9 s median. Cold loads took 8.0 and 8.9 s. In the app: 10.0 s on the first load, 5.5 s on a relaunch, 5.9 s after a switch. One load took 27.3 s, straight after a Parakeet process exited, and it did not happen again. Warm-up after loading takes 107 to 126 ms.
 
-**For later agents.** The bench venv's base Python lives in `%LOCALAPPDATA%\Wrenuntime\python`. Set `PYTHONDONTWRITEBYTECODE=1` for every bench-venv run, or Python writes `.pyc` files into Maximilian's install. 06c left `cProfile`, `profile` and `pstats` `.pyc` files in that install's `Lib\__pycache__`; they are stdlib caches and harmless, and were left in place. Seeded test homes with the runtime, Cohere and small.en already downloaded are in `%TEMP%\wren-t06-live\homeA`, alongside `homeC` and `%TEMP%\wren-t06-v7\models`. Reuse them to skip the 3.4 GB Setup.
+**For later agents.** The bench venv's base Python lives in `%LOCALAPPDATA%\Wren\runtime\python`. Set `PYTHONDONTWRITEBYTECODE=1` for every bench-venv run, or Python writes `.pyc` files into Maximilian's install. 06c left `cProfile`, `profile` and `pstats` `.pyc` files in that install's `Lib\__pycache__`; they are stdlib caches and harmless, and were left in place. Seeded test homes with the runtime, Cohere and small.en already downloaded are in `%TEMP%\wren-t06-live\homeA`, alongside `homeC` and `%TEMP%\wren-t06-v7\models`. Reuse them to skip the 3.4 GB Setup.
 
 ## Gates still open or missed (record these; nothing to fix)
 
