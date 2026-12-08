@@ -2,7 +2,8 @@
 
 ## Cohere Ticket 04 landed: manifest, Model picker commands, settings migration (2026-12-08)
 
-- **Branch:** `t3/cohere-manifest-model-settings` (T3 worktree `t3-a5f2b790-085961c6b631dae8`), based on `458cd0b`. Not merged or pushed.
+- **Branch:** `t3/cohere-manifest-model-settings` (T3 worktree `t3-a5f2b790-085961c6b631dae8`), based on `458cd0b`. Fast-forward merged into `feat/cohere-transcribe-2-and-model-picker` at `c31cf74`; not pushed. Re-checked on the integration branch: `cargo test` `554 passed; 0 failed; 17 ignored`, `node scripts/unit-tests.mjs` passed, `tsc --noEmit` exit 0.
+- **Ticket 05 running (2026-12-08):** an Opus 5.5 high delegate in its own worktree from `c31cf74`. The brief tells it not to use the ticket's unmeasured banner claim ("15% fewer errors and half the memory"), and to use only numbers from `verification.md`.
 - **Done:** Cohere Nano is the default and the first Setup model on both platforms. The manifest has `remotePath`, per-file `repo` and `revision`, and a three-row `catalog`. The `0d57cb6` venv check is ported and applies to Cohere Nano and Parakeet. There are six new IPC commands with TypeScript bindings. `cohereOfferResolved` is in settings, and updaters keep their model. The full answer, with command shapes and the static-decoder snippet, is in `.scratch/cohere-transcribe-2/issues/04-manifest-model-manager-and-settings.md`.
 - **Results:** `cargo test` 554 passed and 0 failed. Clippy shows 26 warnings against the baseline 27, with 0 new in touched files. Node unit tests and `tsc` pass.
 - **Not done:** the Mac `cargo test` (Ticket 06), the UI (Ticket 05), and a live Hugging Face download.
