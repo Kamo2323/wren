@@ -1,6 +1,6 @@
 # 03: macOS Cohere Transcribe 2 Nano compiled MLX backend and M2 benchmark
 
-Status: open
+Status: in progress (backend landed in 545cf7a; clean-mode and footprint follow-up in Ticket 03b)
 Type: task
 Blocked by: 01
 

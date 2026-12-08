@@ -160,3 +160,26 @@ Raw command outputs and measured metrics will be appended below as each gate com
   - Test/bench venv: `/Users/maximilian/Code/Wren/bench/.venv-parakeet/bin/python` (`mlx 0.32.5`, `tokenizers 0.23.3`, `numpy 2.5.5`, `pytest 9.2.0`).
   - 41-clip Mac corpus + 7 custom words + 6 silence clips: `/Users/maximilian/Code/Wren/bench/out/mac_corpus/` and `/Users/maximilian/Code/Wren/bench/out/cohere_t2/`.
   - Rust toolchain on Mac: `cargo 1.95.0`, `rustc 1.95.0` (`arm64`).
+
+### Ticket 03 checkpoint, macOS MLX backend (Opus 5.5 high, 2026-12-08; code in `545cf7a`)
+
+Backend: `sidecar/wren_sidecar/cohere_mlx_backend.py`, tests `sidecar/tests/test_cohere_mlx.py` (model tests skip off Apple Silicon). Raw outputs stay on the Mac in `bench/out/cohere_t2/wren_cohere_mlx_dev/results_*.txt`.
+
+- **Gate V1: pass.** Both upstream fixtures exact in both modes, except `en_us-1852` verbatim adds a trailing "." that mlx-audio with the same 8-bit weights also writes (it comes from the 8-bit weights). NaN/Inf clean at 1, 15 and 35 s. 41-clip corpus vs mlx-audio 0.6.10 at equal dither: 41/41 exact, 0.0000% CER in both modes. Against mlx-audio's default dither 1e-5 with ours at 0: verbatim 38/41 and 0.154% CER, clean 34/41 and 0.237% CER. All of that gap is dither noise.
+- **Fixes the Opus agent made to Gemini's version:** zero dither by default (mlx-audio uses 1e-5), MLX fp32 mel in mlx-audio's op order instead of the NumPy fp64 FFT, no bucket padding (padding drifted the bf16 encoder 3% by layer 24) under one `mx.compile(shapeless=True)` trace, and the 1x1 conv1d kept as a conv.
+- **Gate V3 load: pass.** Load plus warmup 0.565 s median over fresh processes. The first fresh process with a cold file cache took 1.138 s.
+- **Gate V3 latency.** On mlx-audio's settings (clean, no VAD, no bias) the median is short 79.4 ms, medium 199.1 ms, long 587.2 ms and all 171.3 ms. mlx-audio scored 167.9, 335.6, 827.6 and 266.7 ms. That passes. On shipping settings (verbatim, VAD on, bias 3.0, post-corrector) the medians are short 85.4 ms and all 213.2 ms, over the 190 ms aim. Silero VAD adds about 40 ms on medium clips.
+- **Gate V3 memory: partial.** `mx.get_peak_memory` max is 851 MB and RSS max is 733 MB, which passes. Active memory is flat at 496.7 MB. The process peak footprint is 1.10 to 1.21 GB, which **misses** the 1.00 GB target. Quantized-matmul temporaries pile up within one Metal command buffer; `MLX_MAX_OPS_PER_BUFFER=8` cut them to 51 MB. Ticket 03b is following up.
+- **Gate V3 accuracy: partial.** Raw WER verbatim is 2.89% (50 errors), which passes. Raw WER clean is 3.18% (55 errors), which **misses** the 53-error target. Clean mode is the dictation default, so Ticket 03b is following up.
+- **Custom words.** Every bias from 0.0 to 2.0 gives 4/7, and 2.5 gives 5/7. Bias 3.0 gives 6/7 and 2.60% WER, with non-term errors falling from 47 to 44, so 3.0 is the backend default. The only miss is "Wren": the model writes "Ren" as one token, and the post-corrector skips terms under 5 characters.
+- **Silence: pass with VAD.** 0/6 hallucinated clips with VAD on in both modes. With VAD off, 2/6 produce 8 to 49 words, so the Silero gate is required.
+- **Streaming: pass.** 18/41 clips end on a pause and reuse the speculative tail, at a 0.5 ms post-release median. Streaming WER is 2.72% against batch 2.60%, +0.12 pp.
+- **Pytest on the Mac:** `21 passed in 4.10s`. On Windows after the move into sidecar/tests: `79 passed, 17 skipped in 13.72s`.
+- **8-bit MLX weights, rev a672c2ff (SHA-256 and bytes):**
+  - `config.json` 1d19bb6e8606415cc7471971fc8dd9fb06793167c2205a926584f1e98a73bc59, 2422
+  - `model.safetensors` f2f6c7d47702ff49b4b17d94f1876d92e136d6abfd74cc2364ddf0769764790f, 564756357
+  - `tokenizer.json` e1d0e811976d86979b8d4320d26b52c626b45588b1d9bb39846613bdb054fee5, 1816684
+  - `processor_config.json` c6b8badb39b4621af0348edf9c2fca088ff178d8b6e664933c5023ced493b773, 1187
+  - `generation_config.json` 66f1c7bee7c16a0ec29b660a9c178693aa3aebc527b5b49491eae5485f947bf4, 250
+  - `special_tokens_map.json` d385b32b139031cd70ae6d5010b6ad47803e4e5e672418a8e2a10353eddb09bf, 4086
+  - `tokenizer_config.json` 9acb489676f6933e83f121cb0974d1f055b283dca5b7bf7c99cc647c7942abc3, 4238
