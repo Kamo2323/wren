@@ -1725,7 +1725,7 @@ await page.setViewportSize({ width: 1200, height: 800 });
   check("picker: the model it left can now be used or removed", (await rowState("cohere-nano")).buttons.join() === "Use,Remove", JSON.stringify(await rowState("cohere-nano")));
   await row("cohere-nano").getByRole("button", { name: "Remove" }).click();
   await page.waitForFunction(() => document.querySelector('.model[data-model="cohere-nano"] .model__actions')?.textContent.includes("Download"));
-  check("picker: Remove frees the model, which can be downloaded again", (await rowState("cohere-nano")).buttons.join() === "Download (1.1 GB)" && /Removed Cohere Transcribe 2 Nano/.test(await toast()), await toast());
+  check("picker: Remove frees the model, which can be downloaded again", (await rowState("cohere-nano")).buttons.join() === "Download (921 MB)" && /Removed Cohere Transcribe 2 Nano/.test(await toast()), await toast());
 
   // Download: dot progress and Cancel; other downloads wait; Cancel puts the button back
   await row("whisper-turbo").getByRole("button", { name: /Download/ }).click();
@@ -1733,7 +1733,7 @@ await page.setViewportSize({ width: 1200, height: 800 });
   const busy = await rowState("whisper-turbo");
   check(
     "picker: a download shows the dot progress bar, its percentage and Cancel, and other downloads wait",
-    busy.progress && busy.buttons.join() === "Cancel" && (await rowState("cohere-nano")).buttons.join() === "Download (1.1 GB) (off)" &&
+    busy.progress && busy.buttons.join() === "Cancel" && (await rowState("cohere-nano")).buttons.join() === "Download (921 MB) (off)" &&
       /^\d+% · .+ of 1\.6 GB$/.test(await row("whisper-turbo").locator(".model__progress-text").textContent()),
     JSON.stringify(busy),
   );
@@ -1807,7 +1807,7 @@ await page.setViewportSize({ width: 1200, height: 800 });
   await page.waitForSelector('.banner--offer [role="progressbar"]');
   check(
     "offer: Download and switch shows the dot progress inside the banner, with Cancel",
-    (await banner().locator("button").allTextContents()).join() === "Cancel" && /of 1\.1 GB/.test(await banner().textContent()),
+    (await banner().locator("button").allTextContents()).join() === "Cancel" && /of 921 MB/.test(await banner().textContent()),
     await banner().textContent(),
   );
   await page.waitForFunction(() => !document.querySelector(".banner--offer"), null, { timeout: 8000 });

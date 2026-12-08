@@ -81,7 +81,7 @@ export function ModelOfferBanner({
   onCancel,
 }: {
   offer: UpgradeOffer;
-  /** "1.1 GB": the download, when Cohere isn't on disk yet. */
+  /** "921 MB": the download, when Cohere isn't on disk yet. */
   size: string | null;
   onAccept: () => void;
   onKeep: () => void;
