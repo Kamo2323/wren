@@ -1,5 +1,17 @@
 # Wren — handoff and decision log
 
+## Cohere Ticket 06: reviews and live checks done, fix pass running (2026-12-09)
+
+- **State:** the branch `feat/cohere-transcribe-2-and-model-picker` is pushed, at `d214837`. Two code reviews (06a standards, 06b spec) and two live checks (06c Windows, 06d Mac) are done. Their 23 findings are in `.scratch/cohere-transcribe-2/review-findings.md`, the single list to work from.
+- **Live results:** Windows passed Gate V7 and the real-app checks for Setup, the picker, the banner, the meeting lock and one dictation. The Mac passed pytest `115 passed, 1 skipped`, Rust `609 passed`, Gate V7 over MLX, a 0.84 GB peak footprint, and the real-app checks for Setup, the picker and the banner. Dictation inside the app on the Mac was not tested.
+- **Running:** 06e, an Opus 5.5 high fix agent in its own worktree, fixes findings 1 to 23.
+- **Next:** merge 06e. Then, in parallel: a Mac agent verifies the MLX changes (the runaway guard keeps output bit-identical, the language pin) and runs the Parakeet vs Cohere head-to-head dictation timing; a Windows agent runs the same head-to-head. Maximilian asked for the head-to-head on 2026-12-09. Then record every gate in `verification.md`, resolve Ticket 06, and clean up worktrees, including the Mac's `/Users/maximilian/Code/Wren-cohere` (5.1 GB of `target`).
+- **For Maximilian to review:** the model descriptions and the banner copy. "Most accurate." is being replaced with a measured statement.
+- **Costly to rediscover:**
+  - Set `PYTHONDONTWRITEBYTECODE=1` for every bench-venv run. Its base Python is in `%LOCALAPPDATA%\Wren\runtime\python`, and a profiling run left 3 stdlib `.pyc` files there. They are harmless and were left in place.
+  - Seeded Windows test homes: `%TEMP%\wren-t06-live\homeA` and `homeC`.
+  - On the Mac, the agent drives the app by serving `dist` on port 1420 and injecting DOM clicks. T3 Code runs full screen on another Space, so Accessibility can't see the window.
+
 ## Cohere Ticket 04 landed: manifest, Model picker commands, settings migration (2026-12-08)
 
 - **Branch:** `t3/cohere-manifest-model-settings` (T3 worktree `t3-a5f2b790-085961c6b631dae8`), based on `458cd0b`. Fast-forward merged into `feat/cohere-transcribe-2-and-model-picker` at `c31cf74`; not pushed. Re-checked on the integration branch: `cargo test` `554 passed; 0 failed; 17 ignored`, `node scripts/unit-tests.mjs` passed, `tsc --noEmit` exit 0.
