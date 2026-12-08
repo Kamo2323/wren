@@ -22,7 +22,15 @@ from typing import Any, Callable
 
 import numpy as np
 
-from . import cuda, mlx_backend, parakeet_mlx_backend, parakeet_onnx_backend, protocol, vad_stream
+from . import (
+    cohere_onnx_backend,
+    cuda,
+    mlx_backend,
+    parakeet_mlx_backend,
+    parakeet_onnx_backend,
+    protocol,
+    vad_stream,
+)
 
 SAMPLE_RATE = 16000
 # Clips shorter than this (10 ms) hold no speech; skip the model entirely.
@@ -73,6 +81,21 @@ def is_cohere_model_dir(path: str | Path) -> bool:
     except Exception:  # noqa: BLE001
         return False
     return isinstance(cfg, dict) and cfg.get("model_type") == "cohere_asr_v2"
+
+
+def cohere_cuda_model_dir(models_dir: Path, name: str) -> Path | None:
+    """The Cohere folder for `name` on Windows/Linux CUDA: the folder itself, or, for a macOS model name
+    (`-8bit`, `-q8`, `-q4`, e.g. settings synced from a Mac), its unsuffixed sibling. None otherwise."""
+    direct = model_path(models_dir, name)
+    if is_cohere_model_dir(direct):
+        return direct
+    if not Path(name).is_absolute():
+        for suffix in ("-8bit", "-q8", "-q4"):
+            if name.endswith(suffix):
+                sibling = Path(models_dir) / name[: -len(suffix)]
+                if is_cohere_model_dir(sibling):
+                    return sibling
+    return None
 
 
 def read_wav(path: str | Path) -> np.ndarray:
@@ -292,20 +315,18 @@ def load_transcriber(cfg: EngineConfig, log: Log, warmup_wav: Path | None = None
                 before = cuda.gpu_used_mb()
                 t0 = time.perf_counter()
                 try:
-                    onnx_folder: Path | None = None
-                    try:
-                        onnx_folder = parakeet_onnx_backend.resolve_parakeet_model_dir(cfg.models_dir, cfg.model)
-                    except FileNotFoundError:
-                        onnx_folder = None
-                    if onnx_folder is not None:
-                        ort_err = parakeet_onnx_backend.parakeet_onnx_problem()
+                    cohere_folder = cohere_cuda_model_dir(cfg.models_dir, cfg.model)
+                    if cohere_folder is not None:
+                        if not cohere_onnx_backend.has_cohere_onnx_weights(cohere_folder):
+                            raise FileNotFoundError(f"model {cfg.model} is not installed")
+                        ort_err = cohere_onnx_backend.cohere_onnx_problem()
                         if ort_err:
                             reason = ort_err
                         else:
-                            t = parakeet_onnx_backend.ParakeetOnnxTranscriber(
-                                onnx_folder,
+                            t = cohere_onnx_backend.CohereOnnxTranscriber(
+                                cohere_folder,
                                 cfg,
-                                name=onnx_folder.name,
+                                name=cohere_folder.name,
                                 compute=cfg.compute,
                                 read_wav_fn=read_wav,
                                 warmup=True,
@@ -316,17 +337,46 @@ def load_transcriber(cfg: EngineConfig, log: Log, warmup_wav: Path | None = None
                             t.vram_mb = max(0, after - before) if before is not None and after is not None else 0
                             log(
                                 "info",
-                                f"loaded {t.name} on cuda ({cfg.compute}) in {load_ms} ms, warm-up {warm_ms} ms",
+                                f"loaded {t.name} on cuda ({cfg.compute}, decoder {getattr(t, 'decoder_kind', 'onnx')}) "
+                                f"in {load_ms} ms, warm-up {warm_ms} ms",
                             )
                             return t
                     else:
-                        t = _load(cfg, cfg.model, "cuda", cfg.compute)
-                        load_ms = int((time.perf_counter() - t0) * 1000)
-                        warm_ms = warmup(t, warmup_wav)
-                        after = cuda.gpu_used_mb()
-                        t.vram_mb = max(0, after - before) if before is not None and after is not None else 0
-                        log("info", f"loaded {cfg.model} on cuda ({cfg.compute}) in {load_ms} ms, warm-up {warm_ms} ms")
-                        return t
+                        onnx_folder: Path | None = None
+                        try:
+                            onnx_folder = parakeet_onnx_backend.resolve_parakeet_model_dir(cfg.models_dir, cfg.model)
+                        except FileNotFoundError:
+                            onnx_folder = None
+                        if onnx_folder is not None:
+                            ort_err = parakeet_onnx_backend.parakeet_onnx_problem()
+                            if ort_err:
+                                reason = ort_err
+                            else:
+                                t = parakeet_onnx_backend.ParakeetOnnxTranscriber(
+                                    onnx_folder,
+                                    cfg,
+                                    name=onnx_folder.name,
+                                    compute=cfg.compute,
+                                    read_wav_fn=read_wav,
+                                    warmup=True,
+                                )
+                                load_ms = int((time.perf_counter() - t0) * 1000)
+                                warm_ms = warmup(t, warmup_wav)
+                                after = cuda.gpu_used_mb()
+                                t.vram_mb = max(0, after - before) if before is not None and after is not None else 0
+                                log(
+                                    "info",
+                                    f"loaded {t.name} on cuda ({cfg.compute}) in {load_ms} ms, warm-up {warm_ms} ms",
+                                )
+                                return t
+                        else:
+                            t = _load(cfg, cfg.model, "cuda", cfg.compute)
+                            load_ms = int((time.perf_counter() - t0) * 1000)
+                            warm_ms = warmup(t, warmup_wav)
+                            after = cuda.gpu_used_mb()
+                            t.vram_mb = max(0, after - before) if before is not None and after is not None else 0
+                            log("info", f"loaded {cfg.model} on cuda ({cfg.compute}) in {load_ms} ms, warm-up {warm_ms} ms")
+                            return t
                 except FileNotFoundError:
                     reason = f"model {cfg.model} is not installed"
                 except Exception as e:  # noqa: BLE001
