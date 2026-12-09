@@ -263,7 +263,7 @@ function pickerCatalog(platform: PickerPlatform): SpeechModelEntry[] {
     custom: false,
   });
   return [
-    entry("cohere-nano", "Cohere Transcribe 2 Nano", "Fewer errors than Parakeet in Wren's tests. Drops ums and repeats from dictation.", mac ? "cohere-transcribe-2.0-nano-8bit" : "cohere-transcribe-2.0-nano", mac ? "q8" : "fp16", mac ? 566_585_224 : 921_389_065),
+    entry("cohere-nano", "Cohere Transcribe 2 Nano", "Fewer errors than Parakeet in Wren's tests. Drops ums from dictation.", mac ? "cohere-transcribe-2.0-nano-8bit" : "cohere-transcribe-2.0-nano", mac ? "q8" : "fp16", mac ? 566_585_224 : 921_389_065),
     entry("parakeet-v2", "Parakeet TDT v2", "Fastest. English only.", mac ? "parakeet-tdt-v2-q8" : "parakeet-tdt-v2", mac ? "q8" : "fp16", mac ? 736_523_035 : 1_257_157_987),
     entry("whisper-turbo", "Whisper Large v3 Turbo", "Slower. Takes your Dictionary as a text prompt.", mac ? "large-v3-turbo-q4" : "large-v3-turbo", mac ? "q4" : "int8_float16", mac ? 463_665_005 : 1_621_665_983),
   ];

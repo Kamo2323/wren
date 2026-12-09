@@ -287,7 +287,7 @@
     {
       "id": "cohere-nano",
       "label": "Cohere Transcribe 2 Nano",
-      "description": "Fewer errors than Parakeet in Wren's tests. Drops ums and repeats from dictation.",
+      "description": "Fewer errors than Parakeet in Wren's tests. Drops ums from dictation.",
       "requiresPlatformPackages": true,
       "platforms": {
         "windows-x86_64": {
