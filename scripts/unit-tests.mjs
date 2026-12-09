@@ -20,6 +20,7 @@ import { ditherField, ditherPixels, homeGlow, meetingGlow, setupGlow } from "../
 import { downloadTotal, sizeLabel, spaceVerdict } from "../src/lib/setupSpace.ts";
 import { downloadProgress, downloadNote, modelName, modelShortName, pickerNote, pickerRows, setupPartLabel, switchingAfterSelect, upgradeOffer, DownloadClock } from "../src/lib/speechModels.ts";
 import { GALLERY_SECTIONS, galleryPage } from "../src/lib/gallery.ts";
+import { mockSpeechModels } from "../src/lib/mock.ts";
 import { daySummary, historyDays, historySpan, rowsOnDay } from "../src/lib/history.ts";
 import { meetingMs, meetingsTotal } from "../src/lib/meetingList.ts";
 import { currentSection, engineSpecs } from "../src/lib/settingsPage.ts";
@@ -521,9 +522,28 @@ test("developer setup scripts pin the same runtime as the in-app setup", () => {
         if (f.remotePath) assert.ok(text.includes(f.remotePath), `${script} fetches ${name}/${f.remotePath}`);
         if (f.repo) assert.ok(text.includes(f.repo) && text.includes(f.revision), `${script} fetches ${name}/${f.name} from ${f.repo}@${f.revision}`);
       }
+      // The file the script checks for is one the app checks for too (ModelPins::present_in), so a
+      // folder the script calls finished is one the app can load, and the other way round.
+      const required = scriptRequired(script, text, name);
+      assert.ok(required.length, `${script} names a required file for ${name}`);
+      for (const r of required) assert.ok(manifest.models[name].required.includes(r) || script.endsWith(".sh"), `${script} requires ${name}/${r}, manifest: ${manifest.models[name].required}`);
+      assert.ok(required.some((r) => manifest.models[name].required.includes(r)), `${script} requires one of ${name}'s manifest files ${manifest.models[name].required}, not ${required}`);
     }
   }
 });
+
+/** The required file(s) a setup script checks for model `name`: `Required = '...'` in the PowerShell table,
+ *  the last argument of `download_model "$X_NAME" ...` in the shell script ("a|b" means any of them). */
+function scriptRequired(script, text, name) {
+  if (script.endsWith(".ps1")) {
+    const at = text.indexOf(`'${name}' = @{`);
+    const m = at < 0 ? null : /Required = '([^']+)'/.exec(text.slice(at, text.indexOf("}", at)));
+    return m ? m[1].split("|") : [];
+  }
+  const v = [...text.matchAll(/^(\w+)_NAME="([^"]+)"/gm)].find((m) => m[2] === name)?.[1];
+  const call = v ? new RegExp(`^download_model "\\$${v}_NAME" .* "([^"]+)"$`, "m").exec(text) : null;
+  return call ? call[1].split("|") : [];
+}
 
 // ---------- C2 screenshot data (`?mock=c2`, scripts/shots.mjs) ----------
 // The independent source is the C2 mock-up's own data file, so the app and the mock-up show the same
@@ -1687,7 +1707,7 @@ test("meetings: the live meeting counts its time so far, never its stored length
 
 const pickRow = (id, over = {}) => {
   const base = {
-    "cohere-nano": { label: "Cohere Transcribe 2 Nano", description: "Most accurate.", model: "cohere-transcribe-2.0-nano", computeType: "fp16", downloadBytes: 1_105_958_356 },
+    "cohere-nano": { label: "Cohere Transcribe 2 Nano", description: "Fewer errors than Parakeet in Wren's tests.", model: "cohere-transcribe-2.0-nano", computeType: "fp16", downloadBytes: 1_105_958_356 },
     "parakeet-v2": { label: "Parakeet TDT v2", description: "Fastest. English only.", model: "parakeet-tdt-v2", computeType: "fp16", downloadBytes: 1_257_157_987 },
     "whisper-turbo": { label: "Whisper Large v3 Turbo", description: "Slower.", model: "large-v3-turbo", computeType: "int8_float16", downloadBytes: 1_621_665_983 },
   }[id];
@@ -1737,6 +1757,20 @@ test("model names: the manifest's picker labels are the same friendly names", ()
   const catalog = manifest.pickerModels ?? manifest.catalog;
   assert.equal(catalog.length, 3);
   for (const entry of catalog) for (const pick of Object.values(entry.platforms)) assert.equal(modelName(pick.model), entry.label, pick.model);
+});
+test("model descriptions: Cohere's says only what Wren measured, and the mock shows the manifest's copy", () => {
+  const manifest = JSON.parse(readFileSync(fileURLToPath(new URL("../sidecar/runtime-manifest.json", import.meta.url)), "utf8"));
+  const cohere = manifest.catalog.find((c) => c.id === "cohere-nano");
+  // Measured: clean WER 9.99% against Parakeet's 10.23% on Windows, 15% fewer word errors on the Mac's 41 clips.
+  // Whisper Turbo was never measured against it, so no "most accurate".
+  assert.equal(cohere.description, "Fewer errors than Parakeet in Wren's tests. Drops ums and repeats from dictation.");
+  for (const platform of ["windows", "macos"]) {
+    for (const row of mockSpeechModels(platform, null).models) {
+      const entry = manifest.catalog.find((c) => c.id === row.id);
+      assert.equal(row.description, entry.description, `${platform} ${row.id}`);
+      assert.equal(row.label, entry.label, `${platform} ${row.id}`);
+    }
+  }
 });
 test("sizeLabel: decimal units like the OS shows disk space", () => {
   assert.equal(sizeLabel(1_105_958_356), "1.1 GB");
