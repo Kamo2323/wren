@@ -16,6 +16,7 @@ import {
   speechModelsList,
   subscribe,
 } from "./api";
+import { switchingAfterSelect } from "./speechModels";
 
 /** The engine has this long to report Starting and then Ready before the row stops showing Loading. */
 const SWITCH_TIMEOUT_MS = 60_000;
@@ -121,6 +122,12 @@ export function useSpeechModels({
       try {
         const next = await speechModelSelect(modelId);
         setList(next);
+        const still = switchingAfterSelect(modelId, next);
+        if (!still) {
+          // Already the active model (a stale row, or `afterSetup`): nothing restarts and nothing changed.
+          setSwitching(null);
+          return;
+        }
         handlers.current.onSwitched();
       } catch (e) {
         setSwitching(null);

@@ -491,7 +491,8 @@ fn speech_models(app: &AppHandle, state: &AppState, downloads: &picker::Download
 /// Switch to picker model `model_id`: model and compute type saved together, the offer answered,
 /// and the engine restarted on its own thread (`replace_engine`). Loading takes a few seconds (5.9 to
 /// 7.4 s for Cohere Nano on Windows); `app://engine-status` reports Starting, then Ready.
-fn apply_model_choice(app: &AppHandle, model_id: &str) -> Result<(), ModelError> {
+/// Returns whether the engine reloads (false when `model_id` was already the active model).
+fn apply_model_choice(app: &AppHandle, model_id: &str) -> Result<bool, ModelError> {
     let state = app.state::<AppState>();
     let downloads = app.state::<picker::Downloads>();
     let _one_writer = SETTINGS_WRITE.lock();
@@ -505,7 +506,7 @@ fn apply_model_choice(app: &AppHandle, model_id: &str) -> Result<(), ModelError>
         services.env.replace_engine();
     }
     tracing::info!(model_id, changed, "speech model chosen");
-    Ok(())
+    Ok(changed)
 }
 
 /// The Model picker's rows, the download in progress, and whether to show the Cohere offer. Off the
@@ -525,9 +526,9 @@ pub fn speech_model_select(
     state: State<'_, AppState>,
     downloads: State<'_, picker::Downloads>,
     model_id: String,
-) -> Result<SpeechModels, ModelError> {
-    apply_model_choice(&app, &model_id)?;
-    Ok(speech_models(&app, &state, &downloads))
+) -> Result<picker::ModelSelected, ModelError> {
+    let reloading = apply_model_choice(&app, &model_id)?;
+    Ok(picker::ModelSelected { list: speech_models(&app, &state, &downloads), reloading })
 }
 
 /// Download one picker model in the background (allowed during a meeting). Progress arrives as
@@ -555,7 +556,7 @@ pub fn speech_model_download(
             let meeting = crate::meetings::commands::recording(&handle);
             match picker::auto_switch(requested, meeting, &model_now, &model_at_start) {
                 picker::AutoSwitch::Switch => match apply_model_choice(&handle, &job.model_id) {
-                    Ok(()) => (true, format!("Switched to {}.", job.label)),
+                    Ok(_) => (true, format!("Switched to {}.", job.label)),
                     Err(e) => (false, e.message),
                 },
                 picker::AutoSwitch::KeepForMeeting => (false, format!("{} is downloaded. Switch to it after the meeting.", job.label)),

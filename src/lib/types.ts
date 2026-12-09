@@ -232,6 +232,9 @@ export interface SpeechModels {
   download: ModelDownloadStatus;
 }
 
+/** `speech_model_select`: the list, and whether the engine reloads (false when the model was already active). */
+export type ModelSelected = SpeechModels & { reloading: boolean };
+
 export type ModelErrorCode =
   | "unsupported"
   | "unknownModel"

@@ -18,7 +18,7 @@ import { engineLine, engineWords, navCountLabel } from "../src/lib/sidebar.ts";
 import { dotFill, dotLayout, dotReference, homeDotLayout, refLabelLeft, sparkFit, sparkHeights } from "../src/lib/dots.ts";
 import { ditherField, ditherPixels, homeGlow, meetingGlow, setupGlow } from "../src/lib/dither.ts";
 import { downloadTotal, sizeLabel, spaceVerdict } from "../src/lib/setupSpace.ts";
-import { downloadProgress, downloadNote, modelName, modelShortName, pickerNote, pickerRows, setupPartLabel, upgradeOffer } from "../src/lib/speechModels.ts";
+import { downloadProgress, downloadNote, modelName, modelShortName, pickerNote, pickerRows, setupPartLabel, switchingAfterSelect, upgradeOffer } from "../src/lib/speechModels.ts";
 import { GALLERY_SECTIONS, galleryPage } from "../src/lib/gallery.ts";
 import { daySummary, historyDays, historySpan, rowsOnDay } from "../src/lib/history.ts";
 import { meetingMs, meetingsTotal } from "../src/lib/meetingList.ts";
@@ -1817,6 +1817,12 @@ test("Model picker: while Setup runs, Use and Remove are off and the note says w
   // without Setup both are on again
   const idle = pickerRows(pickList([activeRow("cohere-nano"), installedRow("parakeet-v2")]), view());
   assert.deepEqual(byId(idle, "parakeet-v2").remove, { disabled: false });
+});
+test("Model picker: Use on the model that is already active ends Loading at once", () => {
+  // Rust answered that no reload started (the row was stale): nothing will report Starting.
+  assert.equal(switchingAfterSelect("parakeet-v2", { reloading: false }), null);
+  // A real switch waits for the engine's Starting and Ready.
+  assert.equal(switchingAfterSelect("parakeet-v2", { reloading: true }), "parakeet-v2");
 });
 test("Model picker: a custom model from settings.json is a read-only active row", () => {
   const custom = { id: "custom", label: "distil-large-v3", description: "Your own model, set in settings.json.", model: "distil-large-v3", computeType: "int8", downloadBytes: 0, diskBytes: 812_000_000, installed: true, active: true, downloadable: false, removable: false, needsRuntimeUpdate: false, custom: true };

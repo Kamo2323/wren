@@ -132,6 +132,16 @@ pub struct SpeechModels {
     pub download: ModelDownloadStatus,
 }
 
+/// What `speech_model_select` returns: the list, and whether the engine is reloading. Using the
+/// model that is already active changes nothing, so no Starting follows and the row must not wait.
+#[derive(Debug, Clone, Serialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct ModelSelected {
+    #[serde(flatten)]
+    pub list: SpeechModels,
+    pub reloading: bool,
+}
+
 /// What locks the Model picker now. A meeting locks switching. Setup locks switching and removing,
 /// since it may be replacing the venv and the model files a new engine would open.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]

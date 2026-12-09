@@ -21,6 +21,7 @@ import type {
   Settings,
   SetupPlan,
   SetupStatus,
+  ModelSelected,
   SpeechModels,
   Stats,
   TranscriptionRow,
@@ -478,15 +479,16 @@ export const speechModelsList = (): Promise<SpeechModels> =>
 
 /** Use an installed model. Rejects with a `ModelError` (`meetingActive`, `notInstalled`, `runtimeUpdateNeeded`, ...).
  *  The engine reloads in the background: watch `onEngineStatus` for Starting, then Ready. */
-export const speechModelSelect = async (modelId: string): Promise<SpeechModels> => {
-  if (inTauri) return call<SpeechModels>("speech_model_select", { modelId });
+export const speechModelSelect = async (modelId: string): Promise<ModelSelected> => {
+  if (inTauri) return call<ModelSelected>("speech_model_select", { modelId });
   await later(undefined);
   const m = mockModels.models.find((x) => x.id === modelId);
   if (!m) throw modelError("unknownModel", "Wren doesn't know that model.");
   if (mockModels.meetingActive) throw modelError("meetingActive", "A meeting is recording. Switch models after it ends.");
   if (!m.installed) throw modelError("notInstalled", `${m.label} isn't downloaded yet.`);
+  const reloading = !m.active;
   mockUse(modelId);
-  return structuredClone(mockModels);
+  return { ...structuredClone(mockModels), reloading };
 };
 
 /** Download one model in the background (allowed during a meeting); progress arrives on `onModelDownload`.

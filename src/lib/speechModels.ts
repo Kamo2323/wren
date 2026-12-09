@@ -135,6 +135,12 @@ function joinShort(names: string[]): string {
   return names.length <= 1 ? (names[0] ?? "") : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
 }
 
+/** The model still loading after `speech_model_select` answered: the one picked when the engine reloads,
+ *  none when it was already active (no Starting will come, so Loading would sit for a minute). */
+export function switchingAfterSelect(modelId: string, reply: { reloading: boolean }): string | null {
+  return reply.reloading ? modelId : null;
+}
+
 /** One line above the rows: the Setup or meeting lock, or why a download will open Setup. */
 export function pickerNote(list: SpeechModels): { tone: "info"; text: string } | null {
   if (list.setupRunning) return { tone: "info", text: "Speech setup is running. Switching and removing models wait until it finishes." };

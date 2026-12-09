@@ -976,6 +976,26 @@ mod picker {
     }
 
     #[test]
+    fn using_the_model_that_is_already_active_says_no_reload_started() {
+        if manifest::platform().is_none() {
+            return;
+        }
+        let root = temp("pick-same");
+        let l = layout_in(&root);
+        install(&l, "whisper-turbo");
+        let mut s = Settings::default();
+        let first = select_model(&mut s, &l, "whisper-turbo", Locks::default()).unwrap();
+        let again = select_model(&mut s, &l, "whisper-turbo", Locks::default()).unwrap();
+        assert!(first && !again);
+        // The reply is the list plus `reloading`, so the row leaves Loading when nothing restarts.
+        let list = catalog_status(&l, &s, &ModelDownloadStatus::Idle, Locks::default());
+        let v = serde_json::to_value(ModelSelected { list, reloading: again }).unwrap();
+        assert_eq!(v["reloading"], false);
+        assert!(v["models"].is_array() && v["activeModel"].is_string(), "the list's own fields stay at the top level");
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
     fn model_errors_reach_the_ui_as_code_and_message() {
         let e = ModelError::new(ModelErrorCode::RuntimeUpdateNeeded, "Run setup.");
         assert_eq!(serde_json::to_value(&e).unwrap(), serde_json::json!({ "code": "runtimeUpdateNeeded", "message": "Run setup." }));
