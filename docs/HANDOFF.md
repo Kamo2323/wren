@@ -1,5 +1,40 @@
 # Wren — handoff and decision log
 
+## Cohere review fix pass: findings 1 to 23 (2026-12-09)
+
+- **Branch:** `t3/fix-cohere-transcribe-findings` (T3 worktree `t3-cd6f5438-06c30ee98f8aade8`), from `d214837`. Not merged or pushed. Each finding's status and commit is in `.scratch/cohere-transcribe-2/review-findings.md` under "Fix pass status".
+- **Done:** 21 findings are fixed. Finding 16 is fixed by mechanism but did not reproduce here. Findings 18 and 20 were investigated and the code was left as it is (reasons in the findings file).
+- **Checks on Windows, final HEAD:**
+  - `pytest sidecar/tests`: 116 passed, 25 skipped. The skips are Mac-only MLX tests.
+  - `cargo test --lib`: 564 passed, 0 failed, 18 ignored.
+  - Clippy: 26 warnings, which is the cap.
+  - `npm run build`, `node scripts/unit-tests.mjs` and `node scripts/check-pages.mjs` pass.
+  - Gate V1: 4/4 exact, loaded from `%TEMP%\wren-t06-v7\models` with the static CUDA-graph decoder.
+- **For Maximilian:**
+  - The Cohere picker copy (finding 6) is a placeholder for you to review: "Fewer errors than Parakeet in Wren's tests. Drops ums from dictation." It has to stay under 80 characters, and a Rust test checks that.
+  - Finding 16 did not reproduce. The old code read 2109 MB in 4 of 4 runs.
+- **Not done:**
+  - No real-app run of findings 15 or 19. The unit tests cover the logic.
+  - Every Mac check (below).
+- **Mac checklist, for the verification agent (8 GB M2, this branch):**
+  1. `python -m pytest sidecar/tests` with the 8-bit MLX model present. These new Mac-only tests in `test_cohere_mlx.py` must run and pass:
+     - `test_engine_language_is_pinned_to_english_whatever_settings_say` (finding 4)
+     - `test_a_runaway_loop_is_trimmed_to_one_copy`, biased and unbiased (finding 5)
+     - `test_the_token_budget_stops_a_decoder_that_never_repeats`, biased and unbiased (finding 5)
+     - `test_each_chunk_gets_the_duration_budget` (finding 5)
+     - `test_transcription_language_is_english` (runs anywhere)
+     - `test_cohere_guard.py`: 6 tests
+  2. Gate V1 plus the 41-clip corpus in both modes. The output must be bit-identical to the run before this fix (`d214837`). The MLX decode loop now calls `stop_decoding` after every token and caps each chunk at 12 tokens per second plus 24, so clips that don't loop must not change.
+  3. `cargo test --manifest-path src-tauri/Cargo.toml --lib`: 0 failed.
+  4. In the debug app, download Parakeet in the picker. Each large file should verify in seconds, not about 2 minutes, and the row should say "Checking…" while it does (findings 17 and 23).
+  5. In the debug app, start Repair, then open Settings. Use and Remove must be disabled with the Setup note, and a Remove through the command must be refused (finding 2). Repair for a Parakeet user must not download Cohere (finding 1).
+  6. Cancel a Parakeet download 6 times. The row must go back to Download every time (finding 19).
+- **Costly to rediscover:**
+  - Model-backed tests in `test_protocol.py` default to `%LOCALAPPDATA%\Wren\models`. Run pytest with `WREN_MODELS_DIR=%TEMP%\wren-t06-v7\models WREN_TEST_MODEL=small.en`. Earlier full runs in this pass may have read that folder; nothing was written to it.
+  - `check-pages.mjs` serves `dist/`, so run `npm run build` first or it fails with `ERR_HTTP_RESPONSE_CODE_FAILURE`.
+  - Release builds already compile every crate at opt-level 3. Only debug builds hashed slowly.
+- **Next step:** the Mac verification agent runs the checklist above. Then merge into `feat/cohere-transcribe-2-and-model-picker` and run the queued head-to-head dictation timing.
+
 ## Cohere Ticket 04 landed: manifest, Model picker commands, settings migration (2026-12-08)
 
 - **Branch:** `t3/cohere-manifest-model-settings` (T3 worktree `t3-a5f2b790-085961c6b631dae8`), based on `458cd0b`. Fast-forward merged into `feat/cohere-transcribe-2-and-model-picker` at `c31cf74`; not pushed. Re-checked on the integration branch: `cargo test` `554 passed; 0 failed; 17 ignored`, `node scripts/unit-tests.mjs` passed, `tsc --noEmit` exit 0.
