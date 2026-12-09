@@ -401,6 +401,33 @@ def test_transcriber_modes_trie_bias_post_correct_vad_loop_guard_and_privacy(tmp
         assert secret not in captured.err
 
 
+def test_engine_language_is_pinned_to_english_whatever_settings_say(tmp_path):
+    """Finding 4 / spec decision 8: this release always sends the English language token (62)."""
+    from types import SimpleNamespace
+
+    from wren_sidecar import cohere_onnx_backend as cob
+
+    def eos_logits(_step, _ids, _prompt, vsz):
+        lv = np.full(vsz, -20.0, dtype=np.float32)
+        lv[3] = -0.1
+        return lv
+
+    dec = _FakeDecoderSession(eos_logits, vocab_size=256)
+    t = cob.CohereOnnxTranscriber(
+        _make_stub_model_dir(tmp_path),
+        SimpleNamespace(language="fr", vad=False),
+        pad_buckets=(512,),
+        decoder_device="cpu",
+        enc_session=_FakeEncoderSession(),
+        dec_session=dec,
+        tokenizer=_make_stub_cohere_tokenizer(),
+        vad_fn=lambda a: [{"start": 0, "end": a.shape[0]}],
+    )
+    for mode in ("clean", "verbatim"):
+        t.transcribe_array(np.ones(16000, dtype=np.float32) * 0.1, transcript_mode=mode)
+        assert dec.seen_prompts[-1][-1] == cob.ENGLISH_TOKEN_ID == 62, mode
+
+
 def test_cohere_streaming_thresholds_prevent_mid_speech_splits_on_short_and_medium_clips():
     from wren_sidecar import cohere_onnx_backend as cob
     from wren_sidecar.vad_stream import IncrementalVad

@@ -165,6 +165,24 @@ def test_upstream_fixture_exact(tr, mode):
     assert tr.transcribe_file(FIX_SHORT, [], "", vad_filter=False, transcript_mode=mode)["text"] == upstream(FIX_SHORT, mode)
 
 
+def test_transcription_language_is_english():
+    """Finding 4 / spec decision 8: both backends pin English for this release."""
+    assert cmb.TRANSCRIBE_LANGUAGE == "en"
+
+
+@needs_model
+def test_engine_language_is_pinned_to_english_whatever_settings_say(tr, monkeypatch):
+    from types import SimpleNamespace
+
+    monkeypatch.setattr(tr, "cfg", SimpleNamespace(language="fr", vad=False))
+    seen = []
+    real = tr.prompt_tokens
+    monkeypatch.setattr(tr, "prompt_tokens", lambda lang="en", mode="verbatim": seen.append(lang) or real(lang, mode))
+    for mode in ("verbatim", "clean"):
+        assert tr.transcribe_file(FIX_SHORT, [], "", vad_filter=False, transcript_mode=mode)["text"] == upstream(FIX_SHORT, mode)
+    assert seen == ["en", "en"]
+
+
 @needs_model
 def test_default_mode_is_verbatim(tr):
     a = tr.transcribe_file(FIX_SHORT, [], "", vad_filter=False)["text"]

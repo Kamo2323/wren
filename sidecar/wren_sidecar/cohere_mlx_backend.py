@@ -70,6 +70,9 @@ PROMPT_CLEAN_EN: tuple[int, ...] = (13764, 7, 4, 5, 222, 62)
 SUPPORTED_LANGUAGES = frozenset(
     {"auto", "ar", "de", "el", "en", "es", "fr", "it", "ja", "ko", "nl", "pl", "pt", "vi", "zh"}
 )
+# Spec decision 8: English is fixed for this release, whatever `engine.language` says, so short clips
+# avoid the +2.29 pp penalty of `auto` on Nano. The Windows backend pins the same token (62).
+TRANSCRIBE_LANGUAGE = "en"
 WEIGHT_PREFIXES_SKIPPED = ("word_boundary_head.", "word_timestamp_head.", "preprocessor.")
 
 _BIAS_BUCKET = 64  # sparse glossary gather width granularity
@@ -969,7 +972,7 @@ class CohereMlxTranscriber:
             speech = audio
             speech_ms = int(round(audio.shape[0] * 1000.0 / SAMPLE_RATE))
 
-        prompt_ids = self.prompt_tokens(str(getattr(self.cfg, "language", "en") or "en"), transcript_mode)
+        prompt_ids = self.prompt_tokens(TRANSCRIBE_LANGUAGE, transcript_mode)
         trie, post = self._glossary(list(bias_terms or ()))
         try:
             parts = []
