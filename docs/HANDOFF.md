@@ -1,5 +1,23 @@
 # Wren — handoff and decision log
 
+## Wren v0.2.0 public open-source release: design locked, spec and tickets written (2026-12-09)
+
+- **Branch:** `feat/v0.2.0-public-release`, cut from `main` (`5de2d8e`). Not pushed; no PR opened yet (will supersede placeholder PR #16 `plan/onboarding`).
+- **Completed:**
+  - Completed a 3-round `grill-with-docs` session (20 decisions, Q1 to Q20) with Maximilian covering scope, onboarding, hardware-tiered speech setup, customizable **Dictation shortcut**, Settings cleanup, general **Meeting audio source**, neutral bundle identifier (`io.github.kamo2323.wren`), signing stance, and public repo docs.
+  - Updated [GLOSSARY.md](GLOSSARY.md) with four shared terms (**Welcome guide**, **Dictation shortcut**, **Runtime tier**, **Meeting audio source**).
+  - Recorded [ADR-0003](docs/adr/0003-modifier-only-dictation-shortcuts.md) (modifier-only dictation shortcuts with zero key swallowing) and [ADR-0004](docs/adr/0004-hardware-tiered-background-runtime-setup.md) (hardware-tiered background runtime setup).
+  - Wrote the full spec at `.scratch/public-release/spec.md` and 7 task-graph tickets under `.scratch/public-release/issues/01..07-*.md`.
+- **Not done:** No code changes yet; all 7 implementation tickets (`01` to `07`) are `ready-for-agent`.
+- **Decisions made and why:**
+  - Keep Windows x64 + macOS Apple Silicon (English first) for `v0.2.0`.
+  - Keep the small installer + Python sidecar, trim wasted downloads by **Runtime tier** (`Apple Silicon` ~930 MB, `Windows GPU` ~2.9 GB, `Windows CPU` ~600 MB with CPU-only venv), and run setup in the background during a full-window C2 **Welcome guide** (6 steps Mac / 5 steps Windows, auto-skipping the progress step if ready).
+  - Support single modifier keys and two-modifier chords with live reload and zero key swallowing.
+  - Expand Meetings to `Smart` (Teams isolated + speaker names when active, `All system audio` otherwise) plus a one-click `All system audio` override.
+  - Reorganize Settings into 8 sections (`General`, `Microphone`, `Dictation`, `Speech engine`, `Learning`, `AI features (optional)`, `Meeting notes`, `History & Updates`), hide Willow/Glaido unless running, remove "Claude app's text box" copy, and use the OS locale.
+  - Switch bundle ID to `io.github.kamo2323.wren` before external launch, keep current signing + clear 2-click install notes, rewrite `README.md`, and add `CONTRIBUTING.md` + issue templates.
+- **Exact next step:** Get Maximilian's go-ahead to begin implementation, then start Tickets `01`, `02`, and `03` in parallel (they are independent Rust/sidecar tracks).
+
 ## Cohere Transcribe 2 Nano default and Model picker: all 6 tickets resolved, ready to merge and release (2026-12-09)
 
 - **Branch:** `feat/cohere-transcribe-2-and-model-picker` (52 commits ahead of `origin/main` `71d0b63`, 0 behind). All 6 tickets (`01` through `06`) are `resolved` and all raw outputs are logged in `.scratch/cohere-transcribe-2/verification.md`.
