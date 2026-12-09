@@ -12,6 +12,8 @@ from __future__ import annotations
 import ctypes
 import os
 import sys
+import time
+from collections.abc import Callable
 from pathlib import Path
 
 # The DLLs CTranslate2 4.x needs for float16/int8 decoding with cuDNN 9.
@@ -103,3 +105,35 @@ def gpu_used_mb(index: int = 0) -> int | None:
             nvml.nvmlShutdown()
         except Exception:  # noqa: BLE001
             pass
+
+
+def settled_gpu_used_mb(
+    *,
+    read: Callable[[], int | None] | None = None,
+    sleep: Callable[[float], None] = time.sleep,
+    clock: Callable[[], float] = time.monotonic,
+    interval_s: float = 0.1,
+    quiet_mb: int = 32,
+    max_wait_s: float = 2.0,
+) -> int | None:
+    """The card's usage (MB) once it stops falling: the baseline for `vram_mb`.
+
+    Right after another sidecar exits, the driver is still freeing that process's memory, so a single
+    reading counts it as used and the rise across our own load comes out too small (06c: 886 MB where
+    about 2108 MB was right). Per-process numbers would avoid this but read as "not available" under
+    WDDM. So: read again every `interval_s` until a reading falls by less than `quiet_mb`, at most
+    `max_wait_s`. On a quiet card that is one extra reading, 100 ms."""
+    read = read or gpu_used_mb
+    start = clock()
+    prev = read()
+    if prev is None:
+        return None
+    while clock() - start < max_wait_s:
+        sleep(interval_s)
+        cur = read()
+        if cur is None:
+            return prev
+        if prev - cur < quiet_mb:
+            return min(prev, cur)
+        prev = cur
+    return prev

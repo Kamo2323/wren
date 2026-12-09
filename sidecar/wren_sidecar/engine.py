@@ -323,7 +323,8 @@ def load_transcriber(cfg: EngineConfig, log: Log, warmup_wav: Path | None = None
         else:
             reason = cuda.cuda_problem() or ""
             if not reason:
-                before = cuda.gpu_used_mb()
+                # Settled: a sidecar that just exited may still be freeing its memory (finding 16).
+                before = cuda.settled_gpu_used_mb()
                 t0 = time.perf_counter()
                 try:
                     cohere_folder = cohere_cuda_model_dir(cfg.models_dir, cfg.model)
