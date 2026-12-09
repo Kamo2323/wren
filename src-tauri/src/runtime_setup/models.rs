@@ -155,6 +155,11 @@ fn setup_running_error() -> ModelError {
     ModelError::new(ModelErrorCode::SetupRunning, "Speech setup is running. Try again when it has finished.")
 }
 
+/// The Backup model, kept for computers without a supported graphics card: never removable.
+fn is_backup(engine: &EngineSettings, folder: &str) -> bool {
+    folder == engine.cpu_fallback_model || folder == manifest::BACKUP_MODEL
+}
+
 fn is_installed(layout: &Layout, folder: &str, pins: &ModelPins) -> bool {
     pins.present_in(&layout.models.join(folder))
 }
@@ -182,23 +187,7 @@ pub fn catalog_status(layout: &Layout, settings: &Settings, download: &ModelDown
         }
     }
     if manifest::catalog_entry_for_folder(&engine.model).is_none() {
-        let dir = layout.models.join(&engine.model);
-        let installed = dir.exists();
-        models.push(SpeechModelEntry {
-            id: CUSTOM_ID.into(),
-            label: Path::new(&engine.model).file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| engine.model.clone()),
-            description: "Your own model, set in settings.json.".into(),
-            model: engine.model.clone(),
-            compute_type: engine.compute_type.clone(),
-            download_bytes: 0,
-            disk_bytes: if installed { dir_size(&dir) } else { 0 },
-            installed,
-            active: true,
-            downloadable: false,
-            removable: false,
-            needs_runtime_update: false,
-            custom: true,
-        });
+        models.push(custom_row(layout, engine, supported));
     }
     SpeechModels {
         supported,
@@ -209,6 +198,29 @@ pub fn catalog_status(layout: &Layout, settings: &Settings, download: &ModelDown
         setup_running: locks.setup_running,
         runtime_update_needed: supported && outdated,
         download: download.clone(),
+    }
+}
+
+/// The read-only row for `engine.model` when the picker doesn't list it. Without a picker on this
+/// computer (an Intel Mac, Linux) that is usually Wren's default, which the user never chose.
+pub(crate) fn custom_row(layout: &Layout, engine: &EngineSettings, supported: bool) -> SpeechModelEntry {
+    let dir = layout.models.join(&engine.model);
+    let installed = dir.exists();
+    let description = if supported { "Your own model, set in settings.json." } else { "Set in settings. This computer can't switch speech models." };
+    SpeechModelEntry {
+        id: CUSTOM_ID.into(),
+        label: Path::new(&engine.model).file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| engine.model.clone()),
+        description: description.into(),
+        model: engine.model.clone(),
+        compute_type: engine.compute_type.clone(),
+        download_bytes: 0,
+        disk_bytes: if installed { dir_size(&dir) } else { 0 },
+        installed,
+        active: true,
+        downloadable: false,
+        removable: false,
+        needs_runtime_update: false,
+        custom: true,
     }
 }
 
@@ -225,7 +237,7 @@ fn row(
     let installed = is_installed(layout, &pick.model, pins);
     let active = engine.model == pick.model;
     let busy = downloading == Some(entry.id.as_str());
-    let protected = pick.model == engine.cpu_fallback_model || pick.model == "small.en";
+    let protected = is_backup(engine, &pick.model);
     SpeechModelEntry {
         id: entry.id.clone(),
         label: entry.label.clone(),
@@ -306,7 +318,7 @@ pub fn remove_model(
     if pick.model == engine.model {
         return Err(ModelError::new(ModelErrorCode::ActiveModel, format!("{} is in use. Switch to another model first.", entry.label)));
     }
-    if pick.model == engine.cpu_fallback_model || pick.model == "small.en" {
+    if is_backup(engine, &pick.model) {
         return Err(ModelError::new(ModelErrorCode::BackupModel, "Wren keeps its backup model for computers without a supported graphics card."));
     }
     if downloading == Some(model_id) {

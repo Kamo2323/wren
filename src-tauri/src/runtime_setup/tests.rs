@@ -902,6 +902,21 @@ mod picker {
     }
 
     #[test]
+    fn on_a_computer_without_the_picker_the_default_model_is_not_called_your_own() {
+        // Finding 12: on an Intel Mac or Linux the default model fills the read-only row. The user
+        // never set it, so it must not say "Your own model".
+        let root = temp("pick-unsupported");
+        let l = layout_in(&root);
+        let engine = EngineSettings::default();
+        let unsupported = custom_row(&l, &engine, false);
+        assert!(unsupported.custom && unsupported.active && !unsupported.removable && !unsupported.downloadable);
+        assert_eq!(unsupported.description, "Set in settings. This computer can't switch speech models.");
+        let own = EngineSettings { model: "my-own-model".into(), ..EngineSettings::default() };
+        assert_eq!(custom_row(&l, &own, true).description, "Your own model, set in settings.json.");
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
     fn the_list_shows_three_rows_their_actions_and_a_read_only_custom_row() {
         if manifest::platform().is_none() {
             return;
