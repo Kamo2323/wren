@@ -1,5 +1,15 @@
 # Wren — handoff and decision log
 
+## Cohere Transcribe 2 Nano default and Model picker: all 6 tickets resolved, ready to merge and release (2026-12-09)
+
+- **Branch:** `feat/cohere-transcribe-2-and-model-picker` (52 commits ahead of `origin/main` `71d0b63`, 0 behind). All 6 tickets (`01` through `06`) are `resolved` and all raw outputs are logged in `.scratch/cohere-transcribe-2/verification.md`.
+- **Completed verification (`06f` Mac + `06g` Windows on `52a5545`, Gemini 4 Neon High):**
+  - **Windows (RTX 3060 Ti):** `pytest 116 passed, 25 skipped`, `cargo test --lib 564 passed; 0 failed; 18 ignored`, `npm run build`, `unit-tests.mjs`, `check-pages.mjs`, `nsis-template.mjs --check` passed. Head-to-head live dictation (32 clips x 3 passes, VAD + dictionary): Cohere `70.41 ms` vs Parakeet `60.59 ms` median release-to-text (short `56.89` vs `56.51 ms`; pause hits `5.74 ms`, 10/32 hits), lower WER (`9.91%` vs `10.47%` strict; `6.72%` vs `7.18%` lenient), `30/30` term recall, `0/10` silence FPs, `2,109 MiB` peak VRAM delta, static CUDA-graph decoder pinned at `Kamo23/cohere-transcribe-2.0-nano-wren-onnx` rev `6921adc6`.
+  - **macOS (8 GB M2):** `pytest 140 passed, 1 skipped`, `cargo test --lib 618 passed; 0 failed; 18 ignored`, `41/41` bit-identical parity after the loop-guard fix, `6/6` Cancel race checks, `340 MB/s` debug SHA-256. Head-to-head live dictation (41 clips x 2 passes, VAD + dictionary): Cohere `96.0 ms` vs Parakeet `90.4 ms` median release-to-text (short `65.3` vs `86.2 ms`; pause hits `0.4 ms`, 18/41 hits), 21.1% fewer word errors (`3.24%` vs `4.10%`, lower in all 3 length buckets), `0.614 s` vs `0.984 s` load, `839.2 MB` vs `1,316.2 MB` peak unified memory, `0/6` silence FPs.
+- **Cleanup:** Removed all 10 completed Windows Cohere worktrees (~31.5 GB reclaimed) and `/Users/maximilian/Code/Wren-cohere` on Mac (~5.8 GB reclaimed). Left Maximilian's installed Wren on both machines and `/Users/maximilian/Code/Wren` untouched.
+- **Not tested live on real hardware:** real global keyboard + microphone dictation inside the packaged app on Mac (hotkey avoided during active session) and a live Teams call.
+- **Next step:** Open PR to `main`, wait for `Windows frontend build` CI to pass, squash-merge to `main` to trigger `.github/workflows/release.yml`, and verify the unified Windows + macOS GitHub Release publishes.
+
 ## Cohere Ticket 06: fix pass merged, Mac verification and head-to-head timing next (2026-12-09)
 
 - **State:** the branch `feat/cohere-transcribe-2-and-model-picker` is pushed, at `d214837`. Two code reviews (06a standards, 06b spec) and two live checks (06c Windows, 06d Mac) are done. Their 23 findings are in `.scratch/cohere-transcribe-2/review-findings.md`, the single list to work from.

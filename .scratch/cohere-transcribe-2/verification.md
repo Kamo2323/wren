@@ -226,3 +226,45 @@ Bench scripts and raw outputs (not committed): `C:\Wren\bench\out\cohere_win_ben
 - `cargo test --manifest-path src-tauri\Cargo.toml --lib`: `554 passed; 0 failed; 17 ignored`.
 - Not run: the picker against a live Tauri build (Ticket 06).
 
+
+### Ticket 06g Windows Head-to-Head Live-Dictation Timing (commit `52a5545`, RTX 3060 Ti, 2026-12-09)
+
+- **Harness:** Live streaming `Handler` replay in 160 ms chunks (`PYTHONDONTWRITEBYTECODE=1`, single model on GPU at a time, idle VRAM baseline `1871 MiB`), 3 passes over the 32-clip Windows subset (`win_corpus_subset.json`, 96 observations, 1,806 ref words) + 20 term clips (30 terms, 1,758 ref words) + 10 silence clips, Silero VAD + 27-term dictionary enabled.
+- **Parakeet TDT v2 FP16 (`parakeet-v2-fp16`, `trie_bias=1.5`):**
+  - Load + warm-up: `3,004 + 95 = 3,099 ms` (`load_transcriber` wall `3,318.0 ms`); peak VRAM delta `1,671 MiB` (`vram_mb=1,451 MB`).
+  - `stream_finish` med / p90: short `51.28 / 69.11 ms`, medium `52.18 / 91.73 ms`, long `68.88 / 229.79 ms`, all `52.59 / 98.75 ms`.
+  - Real-time release med / p90: short `56.51 / 75.15 ms`, medium `55.50 / 96.82 ms`, long `92.30 / 261.85 ms`, all `60.59 / 108.78 ms`.
+  - Speculative-tail hits: `6/32` (`18/96`), hit med `0.29 ms` finish / `33.42 ms` real-time; zero-tail-decode clips `10/32`.
+  - Sample WER strict / lenient: short `3.26% / 1.69%`, medium `7.54% / 6.11%`, long `12.97% / 8.57%`, all `10.47% / 7.18%`.
+  - Terms: `30/30` (100.0%), WER `9.22% / 6.33%`. Silence: `0/10`.
+- **Cohere Transcribe 2 Nano (`cohere-transcribe-2.0-nano`, `static-cuda-graph`, `transcript_mode=clean`, `trie_bias=2.0`):**
+  - Load + warm-up: `5,786 + 108 = 5,894 ms` (`load_transcriber` wall `6,136.9 ms`); peak VRAM delta `2,109 MiB` (`vram_mb=2,109 MB`).
+  - `stream_finish` med / p90: short `47.95 / 74.47 ms`, medium `80.67 / 131.59 ms`, long `140.97 / 334.35 ms`, all `60.39 / 217.52 ms`.
+  - Real-time release med / p90: short `56.89 / 75.38 ms`, medium `101.56 / 136.10 ms`, long `141.11 / 334.63 ms`, all `70.41 / 217.55 ms`.
+  - Speculative-tail hits: `10/32` (`30/96`), hit med `0.21 ms` finish / `5.74 ms` real-time; zero-tail-decode clips `10/32`.
+  - Sample WER strict / lenient: short `3.26% / 1.69%`, medium `6.35% / 4.84%`, long `12.61% / 8.38%`, all `9.91% / 6.72%`.
+  - Terms: `30/30` (100.0%), WER `8.82% / 6.03%`. Silence: `0/10`.
+
+### Ticket 06f Mac Post-Fix Verification and Head-to-Head Timing (commit `52a5545`, 8 GB M2 Mac, 2026-12-09)
+
+- **Sidecar pytest (8-bit MLX model present):** `140 passed, 1 skipped in 8.49s` (all 32 `test_cohere_mlx.py` + 6 `test_cohere_guard.py` + all new 06e tests passed).
+- **macOS Rust tests (`cargo test --lib`):** `618 passed; 0 failed; 18 ignored; finished in 20.47s`.
+- **Gate V1 + 41-clip parity (`52a5545` vs `d214837`):**
+  - Gate V1 vs `mlx-audio dither 0`: `41/41` exact (`0.0000%` CER delta) in both `verbatim` and `clean`; 0 NaN/Inf on 1 s, 15 s, 35 s inputs.
+  - Shipping (`VAD=True`, 30 terms, `trie_bias=2.0`, post-corrector on): **41/41 bit-identical** to `d214837` in both `clean` (`hyps_sha256: f2632970...`) and `verbatim` (`hyps_sha256: f7c0436b...`); peak `phys_footprint` `864.8 MB` (`0.845 GB`) clean / `980.4 MB` (`0.957 GB`) combined (`<= 1.00 GB`).
+- **Findings 1, 2, 17, 19, 23:**
+  - Debug SHA-256 speed: `HASH 256 MB in 0.75 s = 340 MB/s` (~2.2 s for 737 MB Parakeet file).
+  - macOS `runtime_setup` Rust tests: `58 passed; 0 failed`.
+  - Headless Chromium on built `dist/` (`inTauri=true`): `6/6` Cancel with stale list reply race passed, `"92% · Checking…"` / `"100% · Checking…"` verified, Setup lock disables Use and Remove with note, `0` page errors.
+- **Head-to-head live-dictation streaming replay (41 Mac clips + 6 silence clips, 160 ms chunks, Silero VAD + 30-term dictionary, 2 warm passes, clean GPU):**
+  - **Parakeet TDT v2 (`parakeet-v2-mlx-q8`):**
+    - Load + warm-up: `0.984 s`. Peak `phys_footprint`: `1,316.2 MB` (`1.285 GB`, end `1,006.8 MB`); `mx.get_peak_memory()`: `1,067.4 MB`.
+    - Release-to-text med / p90: short `86.2 / 138.1 ms`, medium `90.4 / 218.7 ms`, long `198.5 / 257.2 ms`, all `90.4 / 218.5 ms` (`stream_finish` med `80.0 ms`).
+    - Speculative-tail hits: `9/41` (hit med `0.3 ms`, miss med `99.6 ms`).
+    - WER vs gold (1,730 words): `4.10%` (`71` errors; short `3.77%`, medium `2.96%`, long `5.10%`), custom words `7/7`, silence `0/6`.
+  - **Cohere Transcribe 2 Nano (`cohere-transcribe-2.0-nano-8bit`, `clean`, `trie_bias=2.0`):**
+    - Load + warm-up: `0.614 s` (`-37.6%`). Peak `phys_footprint`: `839.2 MB` (`0.820 GB`, end `723.2 MB`, `-477.0 MB` / `-36.2%`); `mx.get_peak_memory()`: `608.9 MB`.
+    - Release-to-text med / p90: short `65.3 / 109.6 ms`, medium `134.8 / 280.5 ms`, long `279.8 / 383.7 ms`, all `96.0 / 289.7 ms` (`stream_finish` med `62.7 ms`).
+    - Speculative-tail hits: `18/41` (`2x`; hit med `0.4 ms`, miss med `162.8 ms`).
+    - WER vs gold (1,730 words): `3.24%` (`56` errors, `-0.86 pp` / `-21.1%` errors; short `3.14%`, medium `2.40%`, long `3.94%`), custom words `4/7` (accepted bias `2.0` trade-off), silence `0/6`.
+- **Mac cleanup:** Removed `/Users/maximilian/Code/Wren-cohere` (`5.8G`) and `$TMPDIR` scratch folders; `/Users/maximilian/Code/Wren` and live `/Applications/Wren.app` untouched.
