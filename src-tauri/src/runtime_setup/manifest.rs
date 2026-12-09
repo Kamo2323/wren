@@ -124,6 +124,9 @@ impl ModelPins {
     }
 }
 
+/// Folder of the Backup model: the small CPU model every platform keeps. It is never a Model picker row.
+pub const BACKUP_MODEL: &str = "small.en";
+
 /// The compiled-in manifest. It is checked by tests, so a parse failure here is a build mistake.
 pub fn manifest() -> &'static Manifest {
     static M: OnceLock<Manifest> = OnceLock::new();

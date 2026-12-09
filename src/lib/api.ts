@@ -640,9 +640,10 @@ let mockSetupCancelled = false;
 export const runtimeSetupStatus = (): Promise<SetupStatus> =>
   inTauri ? call<SetupStatus>("runtime_setup_status") : later(structuredClone(mockSetupState));
 
-/** Start, resume, or (`repair`) re-check and repair the speech runtime. Progress arrives as events. */
-export const runtimeSetupStart = async (repair = false): Promise<void> => {
-  if (inTauri) return call("runtime_setup_start", { repair });
+/** Start, resume, or (`repair`) re-check and repair the speech runtime. Progress arrives as events.
+ * `modelId` is the Model picker model that needs the runtime update: Setup fetches it too. */
+export const runtimeSetupStart = async (repair = false, modelId?: string): Promise<void> => {
+  if (inTauri) return call("runtime_setup_start", { repair, modelId: modelId ?? null });
   mockSetupCancelled = false;
   const plan = mockPlan();
   const steps: Array<[string, string, number]> = [
@@ -662,11 +663,12 @@ export const runtimeSetupStart = async (repair = false): Promise<void> => {
   }
   emitMockSetup({ state: "starting", plan: mockPlan(true) });
   await later(undefined, 700);
-  // Setup brings the runtime up to date and puts the first Setup model (Cohere Nano) on disk.
+  // Setup brings the runtime up to date and puts the active model and the one the user asked for on
+  // disk. It never fetches a model nobody uses.
   mockModels.runtimeUpdateNeeded = false;
   for (const m of mockModels.models) {
     m.needsRuntimeUpdate = false;
-    if (m.id === "cohere-nano" && !m.installed) Object.assign(m, { installed: true, diskBytes: m.downloadBytes, downloadable: false, removable: !m.active });
+    if ((m.active || m.id === modelId) && !m.installed) Object.assign(m, { installed: true, diskBytes: m.downloadBytes, downloadable: false, removable: !m.active });
   }
   emitMockSetup({ state: "done", model: mock.settings.engine.model, device: "cuda" });
 };

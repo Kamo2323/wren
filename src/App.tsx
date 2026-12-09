@@ -316,10 +316,10 @@ function AppShell() {
   }, [engine.state, setup]);
 
   const startSetup = useCallback(
-    async (repair = false) => {
+    async (repair = false, modelId?: string) => {
       setPage("setup");
       try {
-        await runtimeSetupStart(repair);
+        await runtimeSetupStart(repair, modelId);
       } catch (e) {
         toast.show(e instanceof Error ? e.message : String(e || "Couldn't start speech setup."), { tone: "danger" });
       }
@@ -332,9 +332,9 @@ function AppShell() {
   const [settingsReload, setSettingsReload] = useState(0);
   const models = useSpeechModels({
     engine,
-    onNeedsSetup: () => {
+    onNeedsSetup: (modelId) => {
       toast.show("Updating the speech engine first.");
-      void startSetup(false);
+      void startSetup(false, modelId);
     },
     onSwitched: () => {
       setSettingsReload((n) => n + 1);

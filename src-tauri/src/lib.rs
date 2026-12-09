@@ -287,10 +287,13 @@ pub fn run() {
             // Before the engine starts: its first status may already be "needs setup".
             {
                 let handle = app.handle().clone();
+                let reader = app.handle().clone();
+                let initial = settings.engine.clone();
                 app.manage(runtime_setup::Service::new(
                     runtime_setup::Layout::from_paths(&paths),
                     &paths.runtime_python(),
-                    &settings.engine,
+                    // AppState is managed just below; until then the settings loaded here are current.
+                    Box::new(move || reader.try_state::<AppState>().map_or_else(|| initial.clone(), |s| s.settings.read().engine.clone())),
                     Box::new(move |s| {
                         let _ = tauri::Emitter::emit(&handle, runtime_setup::EVENT_SETUP, s);
                     }),

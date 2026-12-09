@@ -444,13 +444,15 @@ pub fn runtime_setup_status(setup: State<'_, crate::runtime_setup::Service>) -> 
 }
 
 /// Starts, resumes or (with `repair`) re-checks and repairs the speech runtime and models. Returns
-/// at once; progress arrives as `app://runtime-setup` events.
+/// at once; progress arrives as `app://runtime-setup` events. `model_id` is the Model picker model
+/// that needs the runtime update: setup fetches it too.
 #[tauri::command(async)]
 pub fn runtime_setup_start(
     setup: State<'_, crate::runtime_setup::Service>,
     services: State<'_, Services>,
     downloads: State<'_, picker::Downloads>,
     repair: Option<bool>,
+    model_id: Option<String>,
 ) -> Result<(), String> {
     if downloads.is_running() {
         return Err("A speech model is downloading. Wait for it to finish or cancel it, then try again.".into());
@@ -463,7 +465,7 @@ pub fn runtime_setup_start(
         // A brand-new engine with the current settings; its Ready is what completes setup.
         installed: Box::new(move || fresh.replace_engine()),
     };
-    setup.start(repair.unwrap_or(false), hooks)
+    setup.start(repair.unwrap_or(false), model_id.as_deref(), hooks)
 }
 
 /// Pause: the current step stops; downloaded files are kept for the next try.

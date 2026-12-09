@@ -20,6 +20,11 @@ fn layout_in(root: &Path) -> Layout {
     }
 }
 
+/// What Setup shows for a user on the default model with no request.
+fn default_plan(l: &Layout) -> Plan {
+    plan(l, &setup_models(l, &EngineSettings::default().model, None))
+}
+
 fn touch(p: &Path) {
     std::fs::create_dir_all(p.parent().unwrap()).unwrap();
     std::fs::write(p, b"x").unwrap();
@@ -63,7 +68,7 @@ fn plan_counts_only_what_is_missing() {
     }
     let root = temp("plan");
     let l = layout_in(&root);
-    let p = plan(&l);
+    let p = default_plan(&l);
     assert!(p.supported);
     assert_eq!(p.parts.len(), 3, "runtime + main model + fallback");
     assert_eq!(p.parts[1].label, "Speech model (Cohere Transcribe 2 Nano)", "the friendly name, not the folder");
@@ -76,14 +81,14 @@ fn plan_counts_only_what_is_missing() {
     assert!(p.location.ends_with("local"), "{}", p.location);
 
     fake_installed(&l);
-    let p = plan(&l);
+    let p = default_plan(&l);
     assert!(p.parts.iter().all(|x| x.done));
     assert_eq!((p.download_bytes, p.needed_bytes), (0, 0));
 
     // Only the fallback missing: only its bytes are counted.
     let (pins, _) = manifest::platform().unwrap();
     std::fs::remove_dir_all(l.models.join(&pins.models[1])).unwrap();
-    let p = plan(&l);
+    let p = default_plan(&l);
     assert_eq!(p.download_bytes, manifest::manifest().models[&pins.models[1]].bytes());
     let _ = std::fs::remove_dir_all(&root);
 }
@@ -219,14 +224,14 @@ fn a_wren_model_with_good_files_reuses_them() {
 fn service(l: &Layout) -> (Service, Arc<Mutex<Vec<SetupStatus>>>) {
     let seen = Arc::new(Mutex::new(Vec::new()));
     let s2 = seen.clone();
-    let svc = Service::new(l.clone(), &venv_python(&l.venv()), &EngineSettings::default(), Box::new(move |s| s2.lock().push(s.clone())));
+    let svc = Service::new(l.clone(), &venv_python(&l.venv()), Box::new(EngineSettings::default), Box::new(move |s| s2.lock().push(s.clone())));
     (svc, seen)
 }
 
 /// The state a finished run leaves: files in place, waiting for an engine installed after `floor`.
 fn starting(svc: &Service, l: &Layout, floor: u64) {
     *svc.inner.awaiting.lock() = Some(floor);
-    svc.inner.set(SetupStatus::Starting { plan: plan(l) });
+    svc.inner.set(SetupStatus::Starting { plan: default_plan(l) });
 }
 
 #[test]
@@ -341,7 +346,7 @@ fn a_partial_download_only_counts_what_is_left() {
     }
     let small: u64 = m.files.iter().filter(|f| f.name != big.name).map(|f| f.size).sum();
     assert_eq!(staged_bytes(&l.cache, name, m), have + small);
-    let p = plan(&l);
+    let p = default_plan(&l);
     let left = m.bytes() - have - small;
     assert_eq!(p.download_bytes, left, "the screen shows only what is still to download");
     assert_eq!(p.needed_bytes, left + SPACE_MARGIN_BYTES, "and asks only for room for that");
@@ -460,7 +465,7 @@ fn an_unfinished_setup_stays_open_even_when_the_main_model_works() {
 
 #[test]
 fn status_serialises_for_the_ui() {
-    let s = SetupStatus::Failed { plan: plan(&layout_in(Path::new("/tmp/x"))), step: "models".into(), message: "m".into(), paused: true };
+    let s = SetupStatus::Failed { plan: default_plan(&layout_in(Path::new("/tmp/x"))), step: "models".into(), message: "m".into(), paused: true };
     let v = serde_json::to_value(&s).unwrap();
     assert_eq!(v["state"], "failed");
     assert_eq!(v["paused"], true);
@@ -514,13 +519,13 @@ fn a_pre_v0_1_20_venv_needs_setup_for_cohere_and_parakeet_while_whisper_keeps_wo
 
     // A Whisper user keeps dictating: no setup.
     assert_eq!(engine_files_missing(&python, &l.models, &whisper), None);
-    let svc = Service::new(l.clone(), &python, &whisper, Box::new(|_| {}));
+    let svc = service_on(&l, &whisper);
     assert_eq!(svc.status(), SetupStatus::NotNeeded);
 
     // Cohere and Parakeet need the updated runtime first.
     assert!(engine_files_missing(&python, &l.models, &parakeet).unwrap().contains("update"), "parakeet");
     assert!(engine_files_missing(&python, &l.models, &cohere).unwrap().contains("model"), "cohere is not downloaded");
-    let p = plan(&l);
+    let p = default_plan(&l);
     assert!(!p.parts[0].done, "an old venv without the platform packages is rebuilt");
     assert!(!p.parts[1].done, "Cohere Nano is not downloaded yet");
     assert!(p.parts[2].done, "the backup model (small.en) is kept");
@@ -533,8 +538,8 @@ fn a_pre_v0_1_20_venv_needs_setup_for_cohere_and_parakeet_while_whisper_keeps_wo
     for s in [&whisper, &parakeet, &cohere] {
         assert_eq!(engine_files_missing(&python, &l.models, s), None, "{}", s.model);
     }
-    assert!(plan(&l).parts.iter().all(|part| part.done));
-    let svc = Service::new(l.clone(), &python, &cohere, Box::new(|_| {}));
+    assert!(default_plan(&l).parts.iter().all(|part| part.done));
+    let svc = service_on(&l, &cohere);
     assert_eq!(svc.status(), SetupStatus::NotNeeded);
     let _ = std::fs::remove_dir_all(&root);
 }
@@ -954,4 +959,142 @@ mod picker {
         let v = serde_json::to_value(&d).unwrap();
         assert_eq!((v["state"].as_str(), v["modelId"].as_str(), v["switched"].as_bool()), (Some("done"), Some("cohere-nano"), Some(false)));
     }
+}
+
+// ---- Finding 1: Setup and Repair fetch only the models this user uses
+
+/// A Service whose engine settings are `engine`, with every status it emits recorded.
+fn service_on(l: &Layout, engine: &EngineSettings) -> Service {
+    let fixed = engine.clone();
+    Service::new(l.clone(), &venv_python(&l.venv()), Box::new(move || fixed.clone()), Box::new(|_| {}))
+}
+
+/// A v0.1.20 runtime: an interpreter and this platform's packages.
+fn current_venv(l: &Layout) {
+    touch(&venv_python(&l.venv()));
+    add_platform_packages(&l.venv());
+}
+
+fn put_model(l: &Layout, folder: &str) {
+    touch(&l.models.join(folder).join(&manifest::manifest().models[folder].required[0]));
+}
+
+fn part_ids(p: &Plan) -> Vec<String> {
+    p.parts.iter().filter_map(|x| x.id.strip_prefix("model:").map(str::to_string)).collect()
+}
+
+#[test]
+fn first_run_setup_fetches_the_manifest_list() {
+    let Some((pins, _)) = manifest::platform() else { return };
+    let root = temp("first-run");
+    let l = layout_in(&root);
+    // Nothing installed yet: the default Speech model and the Backup model, as the manifest lists them.
+    let fresh = EngineSettings::default();
+    assert_eq!(setup_models(&l, &fresh.model, None), pins.models);
+    let svc = service_on(&l, &fresh);
+    match svc.status() {
+        SetupStatus::Needed { plan, .. } => assert_eq!(part_ids(&plan), pins.models),
+        other => panic!("{other:?}"),
+    }
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+#[test]
+fn a_parakeet_users_repair_checks_parakeet_and_the_backup_model_and_never_fetches_cohere() {
+    if manifest::platform().is_none() {
+        return;
+    }
+    let root = temp("repair-parakeet");
+    let l = layout_in(&root);
+    current_venv(&l);
+    let parakeet = picked("parakeet-v2");
+    let cohere = picked("cohere-nano");
+    put_model(&l, &parakeet.model);
+    put_model(&l, BACKUP_MODEL);
+    let models = setup_models(&l, &parakeet.model, None);
+    assert_eq!(models, vec![parakeet.model.clone(), BACKUP_MODEL.to_string()]);
+    assert!(!models.contains(&cohere.model), "Repair never downloads Cohere for a Parakeet user");
+    let svc = service_on(&l, &parakeet);
+    assert_eq!(svc.status(), SetupStatus::NotNeeded);
+    let p = svc.inner.plan();
+    assert_eq!(part_ids(&p), models);
+    assert_eq!(p.parts[1].label, "Speech model (Parakeet TDT v2)");
+    assert!(p.parts.iter().all(|x| x.done), "nothing to download");
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+#[test]
+fn a_runtime_update_for_a_picked_model_fetches_that_model_and_not_cohere() {
+    if manifest::platform().is_none() {
+        return;
+    }
+    let root = temp("runtime-update");
+    let l = layout_in(&root);
+    // A pre-v0.1.20 Whisper user clicks Download on Parakeet: Setup updates the runtime first.
+    old_venv(&l);
+    let whisper = picked("whisper-turbo");
+    let parakeet = picked("parakeet-v2");
+    let cohere = picked("cohere-nano");
+    put_model(&l, &whisper.model);
+    put_model(&l, BACKUP_MODEL);
+    assert_eq!(
+        setup_models(&l, &whisper.model, Some(&parakeet.model)),
+        vec![whisper.model.clone(), parakeet.model.clone(), BACKUP_MODEL.to_string()]
+    );
+    let svc = service_on(&l, &whisper);
+    svc.inner.set_request(Some("parakeet-v2")).unwrap();
+    let p = svc.inner.plan();
+    let ids = part_ids(&p);
+    assert!(ids.contains(&parakeet.model) && !ids.contains(&cohere.model), "{ids:?}");
+    assert_eq!(p.download_bytes, p.parts.iter().filter(|x| !x.done).map(|x| x.bytes).sum::<u64>());
+    let parakeet_part = p.parts.iter().find(|x| x.id == format!("model:{}", parakeet.model)).unwrap();
+    assert!(!parakeet_part.done, "Parakeet is what the user asked for");
+    // An unknown picker id is refused before anything starts.
+    assert!(svc.inner.set_request(Some("nope")).is_err());
+    // Done clears the request: a later repair is about the active model only.
+    *svc.inner.awaiting.lock() = Some(0);
+    svc.inner.set(SetupStatus::Starting { plan: p });
+    svc.on_engine_status(1, &EngineStatus::Ready { model: whisper.model.clone(), device: "cuda".into(), vram_mb: 1 });
+    assert!(!part_ids(&svc.inner.plan()).contains(&parakeet.model));
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+#[test]
+fn a_parakeet_user_whose_model_folder_is_missing_gets_setup_for_parakeet() {
+    if manifest::platform().is_none() {
+        return;
+    }
+    let root = temp("parakeet-missing");
+    let l = layout_in(&root);
+    current_venv(&l);
+    let parakeet = picked("parakeet-v2");
+    let cohere = picked("cohere-nano");
+    put_model(&l, BACKUP_MODEL);
+    let python = venv_python(&l.venv());
+    // Before: no word, and the engine fell back to small.en on the CPU.
+    assert!(engine_files_missing(&python, &l.models, &parakeet).unwrap().contains("model"));
+    let svc = service_on(&l, &parakeet);
+    match svc.status() {
+        SetupStatus::Needed { plan, .. } => {
+            let ids = part_ids(&plan);
+            assert_eq!(ids, vec![parakeet.model.clone(), BACKUP_MODEL.to_string()]);
+            assert!(!ids.contains(&cohere.model));
+        }
+        other => panic!("{other:?}"),
+    }
+    put_model(&l, &parakeet.model);
+    assert_eq!(engine_files_missing(&python, &l.models, &parakeet), None);
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+#[test]
+fn a_custom_model_user_outside_first_run_gets_only_the_backup_model() {
+    if manifest::platform().is_none() {
+        return;
+    }
+    let root = temp("custom-repair");
+    let l = layout_in(&root);
+    current_venv(&l);
+    assert_eq!(setup_models(&l, "my-own-model", None), vec![BACKUP_MODEL.to_string()]);
+    let _ = std::fs::remove_dir_all(&root);
 }

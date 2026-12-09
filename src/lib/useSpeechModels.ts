@@ -46,8 +46,8 @@ export function useSpeechModels({
   onRemoved,
 }: {
   engine: EngineStatus;
-  /** The speech runtime predates v0.1.20: open Setup and run it. */
-  onNeedsSetup: () => void;
+  /** The speech runtime predates v0.1.20: open Setup and run it. Setup also fetches `modelId`. */
+  onNeedsSetup: (modelId: string) => void;
   /** Settings changed in Rust (model and compute type): reload any copy. */
   onSwitched: () => void;
   onError: (message: string) => void;
@@ -112,7 +112,7 @@ export function useSpeechModels({
 
   const needsSetup = useCallback((modelId: string) => {
     setAfterSetupModel(modelId);
-    handlers.current.onNeedsSetup();
+    handlers.current.onNeedsSetup(modelId);
   }, []);
 
   const select = useCallback(
