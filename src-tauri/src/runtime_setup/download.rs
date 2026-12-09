@@ -240,6 +240,21 @@ pub(crate) mod tests {
         TestServer { url: format!("http://{addr}"), requests, ranges }
     }
 
+    /// Finding 23: hashing speed in the build this runs in (a debug build hashes with `sha2` at the
+    /// opt-level Cargo.toml gives it). `cargo test --lib hash_speed -- --ignored --nocapture`.
+    #[test]
+    #[ignore]
+    fn hash_speed() {
+        let dir = temp("hash-speed");
+        let path = dir.join("big.bin");
+        std::fs::write(&path, vec![7u8; 256 * 1024 * 1024]).unwrap();
+        let t = std::time::Instant::now();
+        sha256_file(&path, &AtomicBool::new(false)).unwrap();
+        let s = t.elapsed().as_secs_f64();
+        println!("HASH 256 MB in {s:.2} s = {:.0} MB/s", 256.0 / s);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
     pub(crate) fn sha_hex(data: &[u8]) -> String {
         format!("{:x}", Sha256::digest(data))
     }
