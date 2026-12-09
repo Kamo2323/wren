@@ -1824,6 +1824,22 @@ test("Model picker: Use on the model that is already active ends Loading at once
   // A real switch waits for the engine's Starting and Ready.
   assert.equal(switchingAfterSelect("parakeet-v2", { reloading: true }), "parakeet-v2");
 });
+test("Model picker: a finished download's note shows only while it is still about that model", () => {
+  const done = { state: "done", modelId: "parakeet-v2", label: "Parakeet TDT v2", switched: true, message: "Switched to Parakeet TDT v2." };
+  const onParakeet = pickList([installedRow("cohere-nano"), activeRow("parakeet-v2")]);
+  assert.deepEqual(downloadNote(done, onParakeet), { tone: "ok", text: "Switched to Parakeet TDT v2." });
+  // Use on Cohere afterwards: the Parakeet note is stale, while Cohere loads and once it is active
+  const onCohere = pickList([activeRow("cohere-nano"), installedRow("parakeet-v2")]);
+  assert.equal(downloadNote(done, onCohere), null);
+  // downloaded but not switched: the note stays while the model sits there unused
+  const kept = { ...done, switched: false, message: "Parakeet TDT v2 is downloaded." };
+  assert.deepEqual(downloadNote(kept, onCohere), { tone: "ok", text: "Parakeet TDT v2 is downloaded." });
+  // removed since: gone
+  assert.equal(downloadNote(kept, pickList([activeRow("cohere-nano"), pickRow("parakeet-v2")])), null);
+  // a failed download keeps its message
+  const failed = { state: "failed", modelId: "parakeet-v2", label: "Parakeet TDT v2", message: "The download failed." };
+  assert.deepEqual(downloadNote(failed, onCohere), { tone: "bad", text: "The download failed." });
+});
 test("Model picker: a custom model from settings.json is a read-only active row", () => {
   const custom = { id: "custom", label: "distil-large-v3", description: "Your own model, set in settings.json.", model: "distil-large-v3", computeType: "int8", downloadBytes: 0, diskBytes: 812_000_000, installed: true, active: true, downloadable: false, removable: false, needsRuntimeUpdate: false, custom: true };
   const list = pickList([installedRow("cohere-nano"), pickRow("parakeet-v2"), pickRow("whisper-turbo"), custom]);

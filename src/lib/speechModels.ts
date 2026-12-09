@@ -74,9 +74,15 @@ export function downloadProgress(d: ModelDownloadStatus): { fraction: number; te
   return { fraction, text: `${Math.round(fraction * 100)}% · ${sizeLabel(d.doneBytes)} of ${sizeLabel(d.totalBytes)}` };
 }
 
-/** The line a finished or failed download leaves under the picker (Rust writes the sentence). */
-export function downloadNote(d: ModelDownloadStatus): { tone: "ok" | "bad"; text: string } | null {
-  if (d.state === "done") return { tone: "ok", text: d.message };
+/** The line a finished or failed download leaves under the picker (Rust writes the sentence). With `list`,
+ *  a finished note shows only while it still describes the model it names: "Switched to X" while X is the
+ *  active model, "X is downloaded" while X is on disk and not in use. */
+export function downloadNote(d: ModelDownloadStatus, list?: SpeechModels | null): { tone: "ok" | "bad"; text: string } | null {
+  if (d.state === "done") {
+    const m = list?.models.find((x) => x.id === d.modelId);
+    if (list && (!m || (d.switched ? !m.active : !m.installed || m.active))) return null;
+    return { tone: "ok", text: d.message };
+  }
   if (d.state === "failed") return { tone: "bad", text: d.message };
   return null;
 }

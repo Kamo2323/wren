@@ -891,7 +891,7 @@ function ModelPicker({ models, engine, isMac }: { models: SpeechModelsState; eng
   const rows = pickerRows(list, { download: models.download, engine, switching: models.switching });
   if (!rows.length) return null;
   const note = pickerNote(list);
-  const finished = downloadNote(models.download);
+  const finished = downloadNote(models.download, list);
   return (
     <SetRow title="Speech model" desc={`Choose which model turns your voice into text. Each one runs on ${isMac ? "this Mac" : "this PC"}.`}>
       {note && (

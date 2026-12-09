@@ -692,9 +692,18 @@ mod picker {
         assert_eq!(std::fs::read_to_string(dir.join(REVISION_MARKER)).unwrap().trim(), "abc123");
         assert!(!l.model_downloads().exists(), "staging cleaned up");
         assert!(!l.cache.exists(), "setup's cache is never touched, so Setup doesn't reopen");
-        let seen = seen.lock();
-        assert!(matches!(seen.first(), Some(ModelDownloadStatus::Downloading { done_bytes: 0, .. })));
-        assert!(seen.iter().any(|s| matches!(s, ModelDownloadStatus::Downloading { done_bytes, total_bytes, .. } if done_bytes == total_bytes)));
+        {
+            let seen = seen.lock();
+            assert!(matches!(seen.first(), Some(ModelDownloadStatus::Downloading { done_bytes: 0, .. })));
+            assert!(seen.iter().any(|s| matches!(s, ModelDownloadStatus::Downloading { done_bytes, total_bytes, .. } if done_bytes == total_bytes)));
+        }
+        // Finding 15: a later Use or Remove clears the finished note, and the UI is told.
+        dl.clear_finished();
+        assert_eq!(dl.status(), ModelDownloadStatus::Idle);
+        assert_eq!(seen.lock().last(), Some(&ModelDownloadStatus::Idle));
+        let n = seen.lock().len();
+        dl.clear_finished();
+        assert_eq!(seen.lock().len(), n, "nothing to clear: no event");
         let _ = std::fs::remove_dir_all(&root);
     }
 

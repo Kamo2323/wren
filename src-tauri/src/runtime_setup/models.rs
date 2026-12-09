@@ -509,6 +509,16 @@ impl Downloads {
         }
     }
 
+    /// A finished or failed download's status goes back to Idle (and the UI is told), so its note
+    /// doesn't outlive a later Use or Remove. A download in progress is left alone.
+    pub fn clear_finished(&self) {
+        let mut cur = self.inner.status.lock();
+        if matches!(*cur, ModelDownloadStatus::Done { .. } | ModelDownloadStatus::Failed { .. }) {
+            *cur = ModelDownloadStatus::Idle;
+            (self.inner.emit)(&cur);
+        }
+    }
+
     /// Stop the download; its staged files are deleted and the status goes back to Idle.
     pub fn cancel(&self) {
         self.inner.cancel.store(true, Ordering::SeqCst);

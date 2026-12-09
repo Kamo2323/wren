@@ -528,6 +528,8 @@ pub fn speech_model_select(
     model_id: String,
 ) -> Result<picker::ModelSelected, ModelError> {
     let reloading = apply_model_choice(&app, &model_id)?;
+    // An older download's "Switched to ..." no longer describes the engine.
+    downloads.clear_finished();
     Ok(picker::ModelSelected { list: speech_models(&app, &state, &downloads), reloading })
 }
 
@@ -587,6 +589,7 @@ pub fn speech_model_remove(
         let engine = state.settings.read().engine.clone();
         picker::remove_model(downloads.layout(), &engine, &model_id, downloads.downloading().as_deref(), picker_locks(&app).setup_running)?;
     }
+    downloads.clear_finished();
     Ok(speech_models(&app, &state, &downloads))
 }
 
