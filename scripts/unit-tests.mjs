@@ -18,7 +18,7 @@ import { engineLine, engineWords, navCountLabel } from "../src/lib/sidebar.ts";
 import { dotFill, dotLayout, dotReference, homeDotLayout, refLabelLeft, sparkFit, sparkHeights } from "../src/lib/dots.ts";
 import { ditherField, ditherPixels, homeGlow, meetingGlow, setupGlow } from "../src/lib/dither.ts";
 import { downloadTotal, sizeLabel, spaceVerdict } from "../src/lib/setupSpace.ts";
-import { downloadProgress, downloadNote, modelName, modelShortName, pickerNote, pickerRows, setupPartLabel, switchingAfterSelect, upgradeOffer } from "../src/lib/speechModels.ts";
+import { downloadProgress, downloadNote, modelName, modelShortName, pickerNote, pickerRows, setupPartLabel, switchingAfterSelect, upgradeOffer, DownloadClock } from "../src/lib/speechModels.ts";
 import { GALLERY_SECTIONS, galleryPage } from "../src/lib/gallery.ts";
 import { daySummary, historyDays, historySpan, rowsOnDay } from "../src/lib/history.ts";
 import { meetingMs, meetingsTotal } from "../src/lib/meetingList.ts";
@@ -1839,6 +1839,21 @@ test("Model picker: a finished download's note shows only while it is still abou
   // a failed download keeps its message
   const failed = { state: "failed", modelId: "parakeet-v2", label: "Parakeet TDT v2", message: "The download failed." };
   assert.deepEqual(downloadNote(failed, onCohere), { tone: "bad", text: "The download failed." });
+});
+test("Model picker: a list reply that left before Cancel never brings the download back", () => {
+  const clock = new DownloadClock();
+  const downloading = { state: "downloading", modelId: "parakeet-v2", label: "Parakeet TDT v2", doneBytes: 3_000_000, totalBytes: 737_000_000, fraction: 0 };
+  // Cancel: refresh asks for the list while the download still runs ...
+  const asked = clock.stamp();
+  // ... the idle event and the local reset arrive first ...
+  clock.bump();
+  let shown = { state: "idle" };
+  // ... then the old reply, which still says downloading.
+  shown = clock.fresh(asked) ? downloading : shown;
+  assert.deepEqual(shown, { state: "idle" });
+  // A reply asked for after the last event is the newest word, even when it says idle.
+  const later = clock.stamp();
+  assert.equal(clock.fresh(later), true);
 });
 test("Model picker: a custom model from settings.json is a read-only active row", () => {
   const custom = { id: "custom", label: "distil-large-v3", description: "Your own model, set in settings.json.", model: "distil-large-v3", computeType: "int8", downloadBytes: 0, diskBytes: 812_000_000, installed: true, active: true, downloadable: false, removable: false, needsRuntimeUpdate: false, custom: true };

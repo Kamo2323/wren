@@ -74,6 +74,26 @@ export function downloadProgress(d: ModelDownloadStatus): { fraction: number; te
   return { fraction, text: `${Math.round(fraction * 100)}% · ${sizeLabel(d.doneBytes)} of ${sizeLabel(d.totalBytes)}` };
 }
 
+/** Orders the two sources of the download status. An `app://model-download` event (or a change made here)
+ *  is the newest word when it arrives. A `speech_models_list` reply is only as new as its request: it applies
+ *  only when nothing changed the download since it was asked for. Without this, a reply that left before a
+ *  Cancel lands after the idle event and puts the download back on screen. */
+export class DownloadClock {
+  private seq = 0;
+  /** An event arrived, or the hook changed the download itself. */
+  bump(): void {
+    this.seq += 1;
+  }
+  /** Taken just before asking for the list. */
+  stamp(): number {
+    return this.seq;
+  }
+  /** The list asked for at `stamp` may set the download: nothing has changed it since. */
+  fresh(stamp: number): boolean {
+    return stamp === this.seq;
+  }
+}
+
 /** The line a finished or failed download leaves under the picker (Rust writes the sentence). With `list`,
  *  a finished note shows only while it still describes the model it names: "Switched to X" while X is the
  *  active model, "X is downloaded" while X is on disk and not in use. */
