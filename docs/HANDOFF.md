@@ -8,7 +8,11 @@
   - Updated [GLOSSARY.md](GLOSSARY.md) with four shared terms (**Welcome guide**, **Dictation shortcut**, **Runtime tier**, **Meeting audio source**).
   - Recorded [ADR-0003](docs/adr/0003-modifier-only-dictation-shortcuts.md) (modifier-only dictation shortcuts with zero key swallowing) and [ADR-0004](docs/adr/0004-hardware-tiered-background-runtime-setup.md) (hardware-tiered background runtime setup).
   - Wrote the full spec at `.scratch/public-release/spec.md` and 7 task-graph tickets under `.scratch/public-release/issues/01..07-*.md`.
-- **Not done:** No code changes yet; all 7 implementation tickets (`01` to `07`) are `ready-for-agent`.
+- **Not done:** Implementation paused by Maximilian (2026-12-09 16:11) while Tickets `01`, `02`, and `03` were mid-flight in isolated worktrees. All three delegate runs were cancelled via `task_cancel`; their uncommitted edits remain intact on disk for clean resume:
+  - Ticket `01` (`t3/hardware-tiered-runtime-setup`): `C:\Users\maxha\.t3\worktrees\Wren\t3-4ea681e4-0ac56c02b4b0a1a4` (`sidecar/cpu/`, `src-tauri/src/runtime_setup/gpu.rs`, manifest/runtime/engine/types edits).
+  - Ticket `02` (`t3/custom-dictation-shortcut`): `C:\Users\maxha\.t3\worktrees\Wren\t3-e6b433ed-a10e76ca25230ce4` (`hotkey/chord.rs`, `hook.rs`, `macos.rs`, `macos_flags.rs`, `recorder.rs`, `src/lib/shortcut.ts`, `useDictationShortcut.ts`, UI hints).
+  - Ticket `03` (`t3/general-meeting-audio-source`): `C:\Users\maxha\.t3\worktrees\Wren\t3-06705ce9-9c1a98c353e5d8cc` (`meetings/capture/win_loopback.rs`, `mac_tap.rs`, `session.rs`, `commands.rs`, `settings.rs`, `Meetings.tsx`, `MeetingHeader.tsx`).
+  - Tickets `04`, `05`, `06`, and `07` have not started yet.
 - **Decisions made and why:**
   - Keep Windows x64 + macOS Apple Silicon (English first) for `v0.2.0`.
   - Keep the small installer + Python sidecar, trim wasted downloads by **Runtime tier** (`Apple Silicon` ~930 MB, `Windows GPU` ~2.9 GB, `Windows CPU` ~600 MB with CPU-only venv), and run setup in the background during a full-window C2 **Welcome guide** (6 steps Mac / 5 steps Windows, auto-skipping the progress step if ready).
@@ -16,7 +20,7 @@
   - Expand Meetings to `Smart` (Teams isolated + speaker names when active, `All system audio` otherwise) plus a one-click `All system audio` override.
   - Reorganize Settings into 8 sections (`General`, `Microphone`, `Dictation`, `Speech engine`, `Learning`, `AI features (optional)`, `Meeting notes`, `History & Updates`), hide Willow/Glaido unless running, remove "Claude app's text box" copy, and use the OS locale.
   - Switch bundle ID to `io.github.kamo2323.wren` before external launch, keep current signing + clear 2-click install notes, rewrite `README.md`, and add `CONTRIBUTING.md` + issue templates.
-- **Exact next step:** Get Maximilian's go-ahead to begin implementation, then start Tickets `01`, `02`, and `03` in parallel (they are independent Rust/sidecar tracks).
+- **Exact next step:** When resuming, verify, finish, and commit the partial work in the three existing worktrees for Tickets `01`, `02`, and `03`, merge all three into `feat/v0.2.0-public-release`, run full tests, then proceed through Tickets `04` to `07`.
 
 ## Cohere Transcribe 2 Nano default and Model picker: all 6 tickets resolved, ready to merge and release (2026-12-09)
 
