@@ -1,6 +1,6 @@
 # Ticket 07: Two-axis code review and cross-platform end-to-end verification
 
-**Status:** ready-for-agent
+**Status:** resolved
 **Type:** task
 **Spec:** `.scratch/public-release/spec.md` (Verification bar)
 **Blocked by:** 01, 02, 03, 04, 05, 06
@@ -32,3 +32,5 @@ Run a two-axis code review (Standards + Spec) across the full `feat/v0.2.0-publi
 - Live fresh-install and updater checks succeed without touching Maximilian's real `%APPDATA%\Wren` / `%LOCALAPPDATA%\Wren` data.
 
 ## Comments
+
+- Resolved on `feat/v0.2.0-public-release` (`7880d0d`): completed parallel Standards + Spec reviews, fixed all findings (including cross-platform Rust runtime tier tests and macOS Clippy warnings), verified all Windows + macOS automated suites, inspected Mac + Windows dark/light screenshots, and passed all 3 live Windows app scenarios against isolated temporary `WREN_HOME` directories. Full raw outputs logged in `.scratch/public-release/verification.md`.
