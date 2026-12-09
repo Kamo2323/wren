@@ -45,7 +45,6 @@ import {
 
 const METER_SEGMENTS = 20;
 
-
 /** A size as the stats row draws it: the number, then a smaller unit ("1.3" "GB"). */
 function Size({ bytes }: { bytes: number }) {
   const [n, unit] = sizeLabel(bytes).split(" ");
