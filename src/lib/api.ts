@@ -103,6 +103,7 @@ const mock = {
     // Off, like a new install; `?starfield=on` turns it on (`npm run shots -- --starfield`).
     starfield: mockParams.get("starfield") === "on",
     meetingName: mockParams.get("name") ?? sampleC2?.C2_NAME ?? "",
+    meetingAudioSource: "smart",
     claudeModel: "claude-opus-5-5",
     saveCallDiagnostics: false,
     cohereOfferResolved: true,

@@ -218,7 +218,7 @@ export default function Home({
         <Panel className="home-meetings" title="Recent meetings" aside={<LinkButton onClick={() => openMeeting(null)}>All meetings</LinkButton>}>
           {meetings && meetings.length === 0 ? (
             <EmptyState plain icon={<Users size={20} strokeWidth={1.6} />} title="No meetings yet">
-              Join a Teams call, then start meeting notes in Meetings. Wren writes down who said what.
+              Join a call, then start meeting notes in Meetings. Wren transcribes both sides and adds speaker names in Teams.
             </EmptyState>
           ) : (
             <PanelBody flush>

@@ -137,12 +137,13 @@ fn rig_full(delay_ms: u64, drain: Duration, diagnostics: bool) -> Rig {
         store: store.clone(),
         transcriber: fake.clone(),
         meetings_dir: dir.join("meetings"),
-        make_sources: Arc::new(move || {
+        make_sources: Arc::new(move |_| {
             (
                 Box::new(ManualSource(m2.clone(), CaptureMode::TeamsOnly)) as Box<dyn AudioSource>,
                 Box::new(ManualSource(t2.clone(), CaptureMode::TeamsOnly)) as Box<dyn AudioSource>,
             )
         }),
+        audio_source: Arc::new(|| MeetingAudioSource::Smart),
         make_teams_reader: None,
         bias_terms: Arc::new(Vec::new),
         me_name: Arc::new(|| "Maximilian".to_string()),
@@ -540,12 +541,13 @@ fn slow_capture_start_does_not_block_dictation_notices() {
         store,
         transcriber: FakeTranscriber::new(10),
         meetings_dir: dir.join("meetings"),
-        make_sources: Arc::new(move || {
+        make_sources: Arc::new(move |_| {
             (
                 Box::new(ManualSource(me.clone(), CaptureMode::TeamsOnly)) as Box<dyn AudioSource>,
                 Box::new(SlowStart(them.clone(), Duration::from_millis(1_500))) as Box<dyn AudioSource>,
             )
         }),
+        audio_source: Arc::new(|| MeetingAudioSource::Smart),
         make_teams_reader: None,
         bias_terms: Arc::new(Vec::new),
         me_name: Arc::new(|| "Maximilian".to_string()),
@@ -667,12 +669,13 @@ fn dictation_while_the_meeting_is_starting_stays_out() {
         store: store.clone(),
         transcriber: FakeTranscriber::new(10),
         meetings_dir: dir.join("meetings"),
-        make_sources: Arc::new(move || {
+        make_sources: Arc::new(move |_| {
             (
                 Box::new(ManualSource(m2.clone(), CaptureMode::TeamsOnly)) as Box<dyn AudioSource>,
                 Box::new(SlowStart(t2.clone(), Duration::from_millis(800))) as Box<dyn AudioSource>,
             )
         }),
+        audio_source: Arc::new(|| MeetingAudioSource::Smart),
         make_teams_reader: None,
         bias_terms: Arc::new(Vec::new),
         me_name: Arc::new(|| "Maximilian".to_string()),
@@ -801,13 +804,14 @@ fn quitting_while_a_meeting_is_starting_saves_it() {
         store: store.clone(),
         transcriber: FakeTranscriber::new(10),
         meetings_dir: dir.join("meetings"),
-        make_sources: Arc::new(move || {
+        make_sources: Arc::new(move |_| {
             let _ = entered_tx.try_send(());
             (
                 Box::new(ManualSource(me.clone(), CaptureMode::TeamsOnly)) as Box<dyn AudioSource>,
                 Box::new(SlowStart(them.clone(), Duration::from_millis(600))) as Box<dyn AudioSource>,
             )
         }),
+        audio_source: Arc::new(|| MeetingAudioSource::Smart),
         make_teams_reader: None,
         bias_terms: Arc::new(Vec::new),
         me_name: Arc::new(|| "Maximilian".to_string()),
@@ -838,10 +842,10 @@ fn quit_timeout_cannot_publish_a_late_start() {
     let make_sources = r.svc.deps.make_sources.clone();
     let (entered_tx, entered_rx) = crossbeam_channel::bounded(1);
     let (release_tx, release_rx) = crossbeam_channel::bounded(0);
-    r.svc.deps.make_sources = Arc::new(move || {
+    r.svc.deps.make_sources = Arc::new(move |source| {
         entered_tx.send(()).unwrap();
         release_rx.recv().unwrap();
-        make_sources()
+        make_sources(source)
     });
     let svc = Arc::new(r.svc);
     let starting_svc = svc.clone();
@@ -904,4 +908,154 @@ fn meetings_request_verbatim_transcript_mode() {
     let modes = r.fake.modes.lock().clone();
     assert!(modes.len() >= 2, "expected both meeting streams transcribed: {modes:?}");
     assert!(modes.iter().all(|&mode| mode == TranscriptMode::Verbatim), "meetings must use verbatim: {modes:?}");
+}
+
+/// A fake "Them" source that models `Smart` (Teams when `teams_running`, else `AllSound`) and
+/// `AllSound` override, supporting live switching through `set_audio_source`.
+struct SwitchableSource {
+    manual: Manual,
+    teams_running: Arc<AtomicBool>,
+    source: MeetingAudioSource,
+    mode_tx: Option<crossbeam_channel::Sender<CaptureMode>>,
+}
+
+impl SwitchableSource {
+    fn resolve(&self, source: MeetingAudioSource) -> CaptureMode {
+        match source {
+            MeetingAudioSource::AllSound => CaptureMode::AllSound,
+            MeetingAudioSource::Smart => {
+                if self.teams_running.load(Ordering::SeqCst) {
+                    CaptureMode::TeamsOnly
+                } else {
+                    CaptureMode::AllSound
+                }
+            }
+        }
+    }
+}
+
+impl AudioSource for SwitchableSource {
+    fn start(
+        &mut self,
+        tx: crossbeam_channel::Sender<AudioBlock>,
+        mode_tx: crossbeam_channel::Sender<CaptureMode>,
+    ) -> anyhow::Result<CaptureMode> {
+        *self.manual.tx.lock() = Some(tx);
+        self.mode_tx = Some(mode_tx);
+        Ok(self.resolve(self.source))
+    }
+
+    fn set_audio_source(&mut self, source: MeetingAudioSource) -> Option<CaptureMode> {
+        self.source = source;
+        let mode = self.resolve(source);
+        if let Some(tx) = &self.mode_tx {
+            let _ = tx.send(mode);
+        }
+        Some(mode)
+    }
+
+    fn stop(&mut self) {
+        self.manual.tx.lock().take();
+        self.mode_tx = None;
+    }
+}
+
+fn rig_switchable(default_source: MeetingAudioSource, teams_running: bool) -> (Rig, Arc<AtomicBool>) {
+    let dir = std::env::temp_dir().join(format!("wren-meet-src-{}", uuid::Uuid::new_v4()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let store = Arc::new(Store::open(&dir.join("wren.db")).unwrap());
+    let fake = FakeTranscriber::new(15);
+    let (me, them) = (Manual::default(), Manual::default());
+    let (m2, t2) = (me.clone(), them.clone());
+    let teams_flag = Arc::new(AtomicBool::new(teams_running));
+    let tf = teams_flag.clone();
+    let deps = Deps {
+        store: store.clone(),
+        transcriber: fake.clone(),
+        meetings_dir: dir.join("meetings"),
+        make_sources: Arc::new(move |source| {
+            (
+                Box::new(ManualSource(m2.clone(), CaptureMode::MicOnly)) as Box<dyn AudioSource>,
+                Box::new(SwitchableSource {
+                    manual: t2.clone(),
+                    teams_running: tf.clone(),
+                    source,
+                    mode_tx: None,
+                }) as Box<dyn AudioSource>,
+            )
+        }),
+        audio_source: Arc::new(move || default_source),
+        make_teams_reader: None,
+        bias_terms: Arc::new(Vec::new),
+        me_name: Arc::new(|| "Maximilian".to_string()),
+        save_diagnostics: Arc::new(|| false),
+        drain_timeout: Duration::from_secs(5),
+        max_backlog_ms: 600_000,
+    };
+    let svc = MeetingService::new(deps);
+    let events = Arc::new(Mutex::new(Vec::new()));
+    let ev = events.clone();
+    svc.set_listener(Arc::new(move |e| ev.lock().push(e)));
+    (Rig { _dir: TempDir(dir), store, svc, me, them, fake, events }, teams_flag)
+}
+
+#[test]
+fn smart_mode_captures_all_sound_when_teams_is_absent() {
+    let (r, _teams) = rig_switchable(MeetingAudioSource::Smart, false);
+    let m = r.svc.start(Some("Zoom call".into())).unwrap();
+    assert_eq!(m.capture_mode, CaptureMode::AllSound);
+    let active = r.svc.active().unwrap();
+    assert_eq!(active.capture_mode, CaptureMode::AllSound);
+    assert_eq!(active.audio_source, MeetingAudioSource::Smart);
+    r.them.utter(0, 800, 0.20);
+    wait_for("non-Teams segment transcribed", 5_000, || r.store.segments(&m.id).unwrap().len() == 1);
+    r.svc.stop();
+}
+
+#[test]
+fn all_sound_default_starts_in_all_sound_even_when_teams_is_running() {
+    let (r, _teams) = rig_switchable(MeetingAudioSource::AllSound, true);
+    let m = r.svc.start(Some("Browser call".into())).unwrap();
+    assert_eq!(m.capture_mode, CaptureMode::AllSound);
+    let active = r.svc.active().unwrap();
+    assert_eq!(active.capture_mode, CaptureMode::AllSound);
+    assert_eq!(active.audio_source, MeetingAudioSource::AllSound);
+    r.svc.stop();
+}
+
+#[test]
+fn live_audio_source_switch_updates_capture_mode_store_and_emits_status() {
+    let (r, _teams) = rig_switchable(MeetingAudioSource::Smart, true);
+    // Switching with no active meeting is rejected.
+    assert!(r.svc.set_audio_source(MeetingAudioSource::AllSound).is_err());
+
+    let m = r.svc.start(Some("Zoom with background Teams".into())).unwrap();
+    assert_eq!(m.capture_mode, CaptureMode::TeamsOnly);
+    assert_eq!(r.svc.active().unwrap().capture_mode, CaptureMode::TeamsOnly);
+    assert_eq!(r.svc.active().unwrap().audio_source, MeetingAudioSource::Smart);
+
+    // Switch live to AllSound override.
+    let mode = r.svc.set_audio_source(MeetingAudioSource::AllSound).unwrap();
+    assert_eq!(mode, CaptureMode::AllSound);
+    let active = r.svc.active().unwrap();
+    assert_eq!(active.capture_mode, CaptureMode::AllSound);
+    assert_eq!(active.audio_source, MeetingAudioSource::AllSound);
+    assert_eq!(r.store.meeting_get(&m.id).unwrap().unwrap().capture_mode, CaptureMode::AllSound);
+    assert!(
+        r.events.lock().iter().any(|e| matches!(
+            e,
+            MeetingEvent::Status { active: Some(a) }
+                if a.capture_mode == CaptureMode::AllSound && a.audio_source == MeetingAudioSource::AllSound
+        )),
+        "status event must reflect AllSound switch"
+    );
+
+    // Switch back to Smart (Teams is still running -> returns to TeamsOnly).
+    let mode = r.svc.set_audio_source(MeetingAudioSource::Smart).unwrap();
+    assert_eq!(mode, CaptureMode::TeamsOnly);
+    let active = r.svc.active().unwrap();
+    assert_eq!(active.capture_mode, CaptureMode::TeamsOnly);
+    assert_eq!(active.audio_source, MeetingAudioSource::Smart);
+    assert_eq!(r.store.meeting_get(&m.id).unwrap().unwrap().capture_mode, CaptureMode::TeamsOnly);
+    r.svc.stop();
 }

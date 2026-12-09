@@ -3,6 +3,7 @@
 export type Source = "me" | "them";
 export type MeetingStatus = "recording" | "paused" | "ended" | "interrupted";
 export type CaptureMode = "teams_only" | "all_sound" | "mic_only";
+export type MeetingAudioSource = "smart" | "allSound";
 export type Length = "short" | "medium" | "long";
 
 export interface MeetingRow {
@@ -62,6 +63,7 @@ export interface ActiveMeeting {
   startedAtUtc: string;
   elapsedMs: number;
   captureMode: CaptureMode;
+  audioSource?: MeetingAudioSource;
   catchingUp: boolean;
   speakingMe: boolean;
   speakingThem: boolean;

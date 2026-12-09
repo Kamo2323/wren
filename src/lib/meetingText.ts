@@ -103,11 +103,22 @@ export function clockAt(startedAtUtc: string, offsetMs: number): string {
 export function captureNote(mode: CaptureMode): string {
   switch (mode) {
     case "teams_only":
-      return "Teams only";
+      return "Capturing Teams";
     case "all_sound":
-      return "Capturing all computer sound";
+      return "Capturing system audio";
     case "mic_only":
-      return "Teams isn't open — only your mic is being recorded";
+      return "Mic only";
+  }
+}
+
+export function captureHint(mode: CaptureMode): string {
+  switch (mode) {
+    case "teams_only":
+      return "Capturing audio from Microsoft Teams only. Switch to all system audio if your call is in another app.";
+    case "all_sound":
+      return "Capturing all system audio (Zoom, Meet, Slack, Discord, browser calls, and more).";
+    case "mic_only":
+      return "System audio capture is unavailable — only your microphone is being recorded.";
   }
 }
 
