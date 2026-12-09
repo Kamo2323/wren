@@ -62,8 +62,10 @@ pub fn file_matches(path: &Path, size: u64, sha256: &str, cancel: &AtomicBool) -
     }
 }
 
-/// Download `url` to `dest`, resuming a `.part` left by an earlier try. `progress(bytes_on_disk)`
-/// is called as data arrives (starting with what an earlier try already fetched).
+/// Download `url` to `dest`, resuming a `.part` left by an earlier try. `progress(bytes_on_disk,
+/// checking)` is called as data arrives (starting with what an earlier try already fetched), with
+/// `checking` true while the finished bytes are hashed: that takes seconds for a big model file, so
+/// the UI says "Checking" instead of showing a bar that seems stuck.
 pub fn fetch(
     client: &reqwest::blocking::Client,
     url: &str,
@@ -71,14 +73,17 @@ pub fn fetch(
     size: u64,
     sha256: &str,
     cancel: &AtomicBool,
-    progress: &mut dyn FnMut(u64),
+    progress: &mut dyn FnMut(u64, bool),
 ) -> Result<()> {
     if let Some(dir) = dest.parent() {
         std::fs::create_dir_all(dir).with_context(|| format!("cannot create {}", dir.display()))?;
     }
-    if file_matches(dest, size, sha256, cancel)? {
-        progress(size);
-        return Ok(());
+    if std::fs::metadata(dest).is_ok_and(|m| m.is_file() && m.len() == size) {
+        progress(size, true);
+        if file_matches(dest, size, sha256, cancel)? {
+            progress(size, false);
+            return Ok(());
+        }
     }
     // A finished file that fails its checksum (or has the wrong size) is never resumed from. Remove
     // it before its replacement downloads beside it, so the two never need room at the same time.
@@ -91,7 +96,7 @@ pub fn fetch(
         have = 0; // not ours, or the pins changed: start again
     }
     if have < size {
-        progress(have);
+        progress(have, false);
         let mut req = client.get(url);
         if have > 0 {
             req = req.header(reqwest::header::RANGE, format!("bytes={have}-"));
@@ -103,7 +108,7 @@ pub fn fetch(
         } else if status.is_success() {
             // The server sent the whole file (no resume support or first try): start from zero.
             have = 0;
-            progress(0);
+            progress(0, false);
             File::create(&part).with_context(|| format!("cannot create {}", part.display()))?
         } else if status == reqwest::StatusCode::RANGE_NOT_SATISFIABLE {
             let _ = std::fs::remove_file(&part);
@@ -137,13 +142,14 @@ pub fn fetch(
             }
             file.write_all(&buf[..n]).with_context(|| format!("cannot write {}", part.display()))?;
             have += n as u64;
-            progress(have);
+            progress(have, false);
         }
         file.sync_all().ok();
         if have < size {
             bail!("the download of {} stopped early; try again to continue it", file_label(dest));
         }
     }
+    progress(size, true);
     let got = sha256_file(&part, cancel)?;
     if !got.eq_ignore_ascii_case(sha256) {
         let _ = std::fs::remove_file(&part);
@@ -153,7 +159,7 @@ pub fn fetch(
         std::fs::remove_file(dest).with_context(|| format!("cannot replace {}", dest.display()))?;
     }
     std::fs::rename(&part, dest).with_context(|| format!("cannot move {} into place", file_label(dest)))?;
-    progress(size);
+    progress(size, false);
     Ok(())
 }
 
@@ -277,13 +283,34 @@ pub(crate) mod tests {
         let dest = dir.join("f.bin");
         let never = AtomicBool::new(false);
         let mut last = 0;
-        fetch(&client().unwrap(), &format!("{}/f.bin", srv.url), &dest, data.len() as u64, &sha_hex(&data), &never, &mut |b| last = b).unwrap();
+        fetch(&client().unwrap(), &format!("{}/f.bin", srv.url), &dest, data.len() as u64, &sha_hex(&data), &never, &mut |b, _| last = b).unwrap();
         assert_eq!(std::fs::read(&dest).unwrap(), data);
         assert_eq!(last, data.len() as u64);
         assert!(!part_path(&dest).exists());
         // Second call: already there and verified, no request.
-        fetch(&client().unwrap(), &format!("{}/f.bin", srv.url), &dest, data.len() as u64, &sha_hex(&data), &never, &mut |_| {}).unwrap();
+        fetch(&client().unwrap(), &format!("{}/f.bin", srv.url), &dest, data.len() as u64, &sha_hex(&data), &never, &mut |_, _| {}).unwrap();
         assert_eq!(srv.requests.load(Ordering::SeqCst), 1);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn the_checksum_check_after_the_last_byte_is_reported() {
+        let data = body(300_000);
+        let srv = serve(vec![("/c.bin".into(), data.clone())], None, true);
+        let dir = temp("checking");
+        let dest = dir.join("c.bin");
+        let size = data.len() as u64;
+        let url = format!("{}/c.bin", srv.url);
+        let mut seen = Vec::new();
+        fetch(&client().unwrap(), &url, &dest, size, &sha_hex(&data), &AtomicBool::new(false), &mut |b, checking| seen.push((b, checking))).unwrap();
+        let first = seen.iter().position(|&(_, c)| c).expect("a checking step");
+        assert_eq!(seen[first], (size, true), "checking starts once every byte is on disk");
+        assert!(seen[..first].iter().all(|&(_, c)| !c), "{seen:?}");
+        assert_eq!(seen.last(), Some(&(size, false)), "and ends when the file is verified");
+        // A finished file that is only re-checked says so too.
+        seen.clear();
+        fetch(&client().unwrap(), &url, &dest, size, &sha_hex(&data), &AtomicBool::new(false), &mut |b, checking| seen.push((b, checking))).unwrap();
+        assert_eq!(seen, vec![(size, true), (size, false)]);
         let _ = std::fs::remove_dir_all(&dir);
     }
 
@@ -295,13 +322,13 @@ pub(crate) mod tests {
         let dest = dir.join("m.bin");
         let never = AtomicBool::new(false);
         let url = format!("{}/m.bin", srv.url);
-        let err = fetch(&client().unwrap(), &url, &dest, data.len() as u64, &sha_hex(&data), &never, &mut |_| {}).unwrap_err();
+        let err = fetch(&client().unwrap(), &url, &dest, data.len() as u64, &sha_hex(&data), &never, &mut |_, _| {}).unwrap_err();
         assert!(format!("{err:#}").contains("try again"), "{err:#}");
         let kept = std::fs::metadata(part_path(&dest)).unwrap().len();
         assert!(kept > 0 && kept <= 300_000, "partial kept: {kept}");
         assert!(!dest.exists(), "never a partial file under the real name");
         let mut first_progress = None;
-        fetch(&client().unwrap(), &url, &dest, data.len() as u64, &sha_hex(&data), &never, &mut |b| {
+        fetch(&client().unwrap(), &url, &dest, data.len() as u64, &sha_hex(&data), &never, &mut |b, _| {
             first_progress.get_or_insert(b);
         })
         .unwrap();
@@ -318,7 +345,7 @@ pub(crate) mod tests {
         let dir = temp("norange");
         let dest = dir.join("m.bin");
         std::fs::write(part_path(&dest), &data[..1000]).unwrap();
-        fetch(&client().unwrap(), &format!("{}/m.bin", srv.url), &dest, data.len() as u64, &sha_hex(&data), &AtomicBool::new(false), &mut |_| {}).unwrap();
+        fetch(&client().unwrap(), &format!("{}/m.bin", srv.url), &dest, data.len() as u64, &sha_hex(&data), &AtomicBool::new(false), &mut |_, _| {}).unwrap();
         assert_eq!(std::fs::read(&dest).unwrap(), data);
         let _ = std::fs::remove_dir_all(&dir);
     }
@@ -332,8 +359,9 @@ pub(crate) mod tests {
             let dest = dir.join("m.bin");
             std::fs::write(&dest, &stale).unwrap();
             let mut gone_before_first_byte = None;
-            fetch(&client().unwrap(), &format!("{}/m.bin", srv.url), &dest, data.len() as u64, &sha_hex(&data), &AtomicBool::new(false), &mut |b| {
-                if b > 0 && gone_before_first_byte.is_none() {
+            fetch(&client().unwrap(), &format!("{}/m.bin", srv.url), &dest, data.len() as u64, &sha_hex(&data), &AtomicBool::new(false), &mut |b, checking| {
+                // The first downloaded byte; the check of the stale file comes before it.
+                if b > 0 && !checking && gone_before_first_byte.is_none() {
                     gone_before_first_byte = Some(!dest.exists());
                 }
             })
@@ -352,7 +380,7 @@ pub(crate) mod tests {
         let dest = dir.join("m.bin");
         std::fs::write(&dest, vec![1u8; data.len() + 10]).unwrap(); // oversized leftover
         std::fs::write(part_path(&dest), &data[..300_000]).unwrap(); // a good partial
-        fetch(&client().unwrap(), &format!("{}/m.bin", srv.url), &dest, data.len() as u64, &sha_hex(&data), &AtomicBool::new(false), &mut |_| {}).unwrap();
+        fetch(&client().unwrap(), &format!("{}/m.bin", srv.url), &dest, data.len() as u64, &sha_hex(&data), &AtomicBool::new(false), &mut |_, _| {}).unwrap();
         assert_eq!(std::fs::read(&dest).unwrap(), data);
         assert_eq!(srv.ranges.lock().last().copied().flatten(), Some(300_000), "the legitimate resume still happens");
         let _ = std::fs::remove_dir_all(&dir);
@@ -364,7 +392,7 @@ pub(crate) mod tests {
         let srv = serve(vec![("/m.bin".into(), data.clone())], None, true);
         let dir = temp("badsum");
         let dest = dir.join("m.bin");
-        let err = fetch(&client().unwrap(), &format!("{}/m.bin", srv.url), &dest, data.len() as u64, &"0".repeat(64), &AtomicBool::new(false), &mut |_| {})
+        let err = fetch(&client().unwrap(), &format!("{}/m.bin", srv.url), &dest, data.len() as u64, &"0".repeat(64), &AtomicBool::new(false), &mut |_, _| {})
             .unwrap_err();
         assert!(format!("{err:#}").contains("checksum"), "{err:#}");
         assert!(!dest.exists() && !part_path(&dest).exists());
@@ -378,7 +406,7 @@ pub(crate) mod tests {
         let dir = temp("pause");
         let dest = dir.join("m.bin");
         let cancel = AtomicBool::new(false);
-        let err = fetch(&client().unwrap(), &format!("{}/m.bin", srv.url), &dest, data.len() as u64, &sha_hex(&data), &cancel, &mut |b| {
+        let err = fetch(&client().unwrap(), &format!("{}/m.bin", srv.url), &dest, data.len() as u64, &sha_hex(&data), &cancel, &mut |b, _| {
             if b > 0 {
                 cancel.store(true, Ordering::SeqCst);
             }
@@ -393,11 +421,11 @@ pub(crate) mod tests {
     fn http_errors_and_missing_servers_are_explained() {
         let srv = serve(vec![], None, true);
         let dir = temp("404");
-        let err = fetch(&client().unwrap(), &format!("{}/nope", srv.url), &dir.join("x"), 5, &"0".repeat(64), &AtomicBool::new(false), &mut |_| {})
+        let err = fetch(&client().unwrap(), &format!("{}/nope", srv.url), &dir.join("x"), 5, &"0".repeat(64), &AtomicBool::new(false), &mut |_, _| {})
             .unwrap_err();
         assert!(format!("{err:#}").contains("404"), "{err:#}");
         // Nothing listens on port 9 (discard) on 127.0.0.1 in CI or here.
-        let err = fetch(&client().unwrap(), "http://127.0.0.1:9/x", &dir.join("y"), 5, &"0".repeat(64), &AtomicBool::new(false), &mut |_| {})
+        let err = fetch(&client().unwrap(), "http://127.0.0.1:9/x", &dir.join("y"), 5, &"0".repeat(64), &AtomicBool::new(false), &mut |_, _| {})
             .unwrap_err();
         assert!(format!("{err:#}").contains("cannot reach 127.0.0.1:9"), "{err:#}");
         let _ = std::fs::remove_dir_all(&dir);

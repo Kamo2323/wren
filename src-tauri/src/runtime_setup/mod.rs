@@ -804,10 +804,16 @@ impl Inner {
             let mut base = 0u64;
             for name in &models_needed {
                 let m = &manifest::manifest().models[name];
-                let mut on_progress = |done: u64| {
+                let mut on_progress = |done: u64, checking: bool| {
                     let all = base + done;
                     let fetched = all.saturating_sub(already);
-                    progress.update(fetched as f64 / model_bytes.max(1) as f64, &format!("models: {} of {}", mb(all), mb(full)));
+                    let fraction = fetched as f64 / model_bytes.max(1) as f64;
+                    if checking {
+                        // Shown at once (not throttled): the check of a big file takes a while.
+                        progress.emit(fraction, &format!("models: {} of {}, checking the download", mb(all), mb(full)), true);
+                    } else {
+                        progress.update(fraction, &format!("models: {} of {}", mb(all), mb(full)));
+                    }
                 };
                 install_model(&client, &layout.hf_base, name, m, &layout.models, &layout.cache, &self.cancel, &mut on_progress, &|| {
                     self.quiesce(hooks)
@@ -855,7 +861,7 @@ impl Inner {
         let archive_name = uv.url.rsplit('/').next().unwrap_or("uv-archive");
         let archive = dir.join(archive_name);
         let size = uv.size;
-        download::fetch(client, &uv.url, &archive, uv.size, &uv.sha256, &self.cancel, &mut |b| {
+        download::fetch(client, &uv.url, &archive, uv.size, &uv.sha256, &self.cancel, &mut |b, _| {
             progress.update(b as f64 / size as f64, &format!("{} of {}", mb(b), mb(size)))
         })?;
         let unpack = dir.join("unpack");
@@ -1173,7 +1179,7 @@ pub(crate) fn install_model(
     models_dir: &Path,
     cache: &Path,
     cancel: &AtomicBool,
-    progress: &mut dyn FnMut(u64),
+    progress: &mut dyn FnMut(u64, bool),
     quiesce: &dyn Fn(),
 ) -> Result<()> {
     let dest = models_dir.join(name);
@@ -1188,10 +1194,10 @@ pub(crate) fn install_model(
             std::fs::copy(&existing, &staged).with_context(|| format!("cannot reuse {}", existing.display()))?;
         } else {
             let start = done;
-            download::fetch(client, &m.file_url(base, f), &staged, f.size, &f.sha256, cancel, &mut |b| progress(start + b))?;
+            download::fetch(client, &m.file_url(base, f), &staged, f.size, &f.sha256, cancel, &mut |b, checking| progress(start + b, checking))?;
         }
         done += f.size;
-        progress(done);
+        progress(done, false);
     }
     std::fs::write(stage.join(REVISION_MARKER), format!("{}\n", m.revision))?;
     quiesce();

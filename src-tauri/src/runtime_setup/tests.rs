@@ -157,7 +157,7 @@ fn a_model_downloads_resumes_verifies_and_lands_with_its_marker() {
     let client = download::client().unwrap();
     let never = AtomicBool::new(false);
     let quiesced = AtomicBool::new(false);
-    let err = install_model(&client, &srv.url, "tiny", &m, &l.models, &l.cache, &never, &mut |_| {}, &|| {
+    let err = install_model(&client, &srv.url, "tiny", &m, &l.models, &l.cache, &never, &mut |_, _| {}, &|| {
         quiesced.store(true, Ordering::SeqCst)
     })
     .unwrap_err();
@@ -166,7 +166,7 @@ fn a_model_downloads_resumes_verifies_and_lands_with_its_marker() {
     assert!(!quiesced.load(Ordering::SeqCst), "the engine is not stopped for a failed download");
 
     let mut seen = Vec::new();
-    install_model(&client, &srv.url, "tiny", &m, &l.models, &l.cache, &never, &mut |b| seen.push(b), &|| {
+    install_model(&client, &srv.url, "tiny", &m, &l.models, &l.cache, &never, &mut |b, _| seen.push(b), &|| {
         quiesced.store(true, Ordering::SeqCst)
     })
     .unwrap();
@@ -191,7 +191,7 @@ fn a_model_folder_wren_did_not_make_is_moved_aside_not_deleted() {
     let mine = l.models.join("tiny");
     std::fs::create_dir_all(&mine).unwrap();
     std::fs::write(mine.join("my-notes.txt"), "keep me").unwrap();
-    install_model(&download::client().unwrap(), &srv.url, "tiny", &m, &l.models, &l.cache, &AtomicBool::new(false), &mut |_| {}, &|| {}).unwrap();
+    install_model(&download::client().unwrap(), &srv.url, "tiny", &m, &l.models, &l.cache, &AtomicBool::new(false), &mut |_, _| {}, &|| {}).unwrap();
     let backup = std::fs::read_dir(&l.models)
         .unwrap()
         .flatten()
@@ -215,7 +215,7 @@ fn a_wren_model_with_good_files_reuses_them() {
     std::fs::write(dir.join("model.bin"), &a).unwrap();
     std::fs::write(dir.join("vocab.txt"), b"corrupt").unwrap();
     std::fs::write(dir.join(REVISION_MARKER), "abc123").unwrap();
-    install_model(&download::client().unwrap(), &srv.url, "tiny", &m, &l.models, &l.cache, &AtomicBool::new(false), &mut |_| {}, &|| {}).unwrap();
+    install_model(&download::client().unwrap(), &srv.url, "tiny", &m, &l.models, &l.cache, &AtomicBool::new(false), &mut |_, _| {}, &|| {}).unwrap();
     assert_eq!(std::fs::read(dir.join("vocab.txt")).unwrap(), b);
     assert_eq!(srv.requests.load(Ordering::SeqCst), 1, "only the bad file was downloaded");
     let _ = std::fs::remove_dir_all(&root);
@@ -696,6 +696,9 @@ mod picker {
             let seen = seen.lock();
             assert!(matches!(seen.first(), Some(ModelDownloadStatus::Downloading { done_bytes: 0, .. })));
             assert!(seen.iter().any(|s| matches!(s, ModelDownloadStatus::Downloading { done_bytes, total_bytes, .. } if done_bytes == total_bytes)));
+            // Finding 17: the checksum check after the bytes arrive shows as checking.
+            assert!(seen.iter().any(|s| matches!(s, ModelDownloadStatus::Downloading { checking: true, .. })), "{seen:?}");
+            assert!(matches!(seen.first(), Some(ModelDownloadStatus::Downloading { checking: false, .. })));
         }
         // Finding 15: a later Use or Remove clears the finished note, and the UI is told.
         dl.clear_finished();
@@ -925,7 +928,7 @@ mod picker {
         assert!(c.download_bytes > 500_000_000, "a real size: {}", c.download_bytes);
 
         // While Cohere downloads, its row can't start another or be removed.
-        let busy = ModelDownloadStatus::Downloading { model_id: "cohere-nano".into(), label: "x".into(), done_bytes: 1, total_bytes: 2, fraction: 0.5 };
+        let busy = ModelDownloadStatus::Downloading { model_id: "cohere-nano".into(), label: "x".into(), done_bytes: 1, total_bytes: 2, fraction: 0.5, checking: false };
         let list = catalog_status(&l, &s, &busy, Locks { meeting_active: true, ..Locks::default() });
         assert!(!row(&list, "cohere-nano").downloadable && list.meeting_active);
         assert_eq!(list.download, busy);

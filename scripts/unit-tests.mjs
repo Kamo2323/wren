@@ -1763,7 +1763,7 @@ test("model descriptions: Cohere's says only what Wren measured, and the mock sh
   const cohere = manifest.catalog.find((c) => c.id === "cohere-nano");
   // Measured: clean WER 9.99% against Parakeet's 10.23% on Windows, 15% fewer word errors on the Mac's 41 clips.
   // Whisper Turbo was never measured against it, so no "most accurate".
-  assert.equal(cohere.description, "Fewer errors than Parakeet in Wren's tests. Drops ums and repeats from dictation.");
+  assert.equal(cohere.description, "Fewer errors than Parakeet in Wren's tests. Drops ums from dictation.");
   for (const platform of ["windows", "macos"]) {
     for (const row of mockSpeechModels(platform, null).models) {
       const entry = manifest.catalog.find((c) => c.id === row.id);
@@ -1942,6 +1942,8 @@ test("Model picker: nothing on a computer Wren can't download models for", () =>
 test("Model picker: download progress text and the finished download's line", () => {
   assert.equal(downloadProgress({ state: "idle" }), null);
   assert.deepEqual(downloadProgress({ state: "downloading", modelId: "x", label: "X", doneBytes: 1_100_000_000, totalBytes: 1_100_000_000, fraction: 1.2 }), { fraction: 1, text: "100% · 1.1 GB of 1.1 GB" });
+  // the bytes are in and Wren is checking them (SHA-256): say so instead of a bar that seems stuck
+  assert.deepEqual(downloadProgress({ state: "downloading", modelId: "x", label: "X", doneBytes: 1_012_000_000, totalBytes: 1_100_000_000, fraction: 0.92, checking: true }), { fraction: 0.92, text: "92% · Checking…" });
   assert.deepEqual(downloadNote({ state: "done", modelId: "parakeet-v2", label: "Parakeet TDT v2", switched: true, message: "Switched to Parakeet TDT v2." }), { tone: "ok", text: "Switched to Parakeet TDT v2." });
   assert.deepEqual(downloadNote({ state: "failed", modelId: "parakeet-v2", label: "Parakeet TDT v2", message: "Couldn't download Parakeet TDT v2: offline" }), { tone: "bad", text: "Couldn't download Parakeet TDT v2: offline" });
   assert.equal(downloadNote({ state: "idle" }), null);

@@ -81,7 +81,8 @@ impl std::fmt::Display for ModelError {
 #[serde(tag = "state", rename_all = "camelCase", rename_all_fields = "camelCase")]
 pub enum ModelDownloadStatus {
     Idle,
-    Downloading { model_id: String, label: String, done_bytes: u64, total_bytes: u64, fraction: f64 },
+    /// `checking`: the bytes of a file are in and Wren is checking them (SHA-256).
+    Downloading { model_id: String, label: String, done_bytes: u64, total_bytes: u64, fraction: f64, checking: bool },
     /// Verified and in place. `switched` says whether the engine is now loading it; `message` says
     /// why not (a meeting was recording, or another model was picked meanwhile).
     Done { model_id: String, label: String, switched: bool, message: String },
@@ -469,6 +470,7 @@ impl Downloads {
             done_bytes: 0,
             total_bytes: job.pins.bytes(),
             fraction: 0.0,
+            checking: false,
         });
         let inner = self.inner.clone();
         let spawned = std::thread::Builder::new().name("wren-model-download".into()).spawn(move || {
@@ -559,17 +561,21 @@ impl Inner {
         let client = download::client()?;
         let total = job.pins.bytes();
         let mut last = Instant::now();
-        let mut progress = |done: u64| {
-            if last.elapsed() < EMIT_EVERY && done < total {
+        let mut was_checking = false;
+        let mut progress = |done: u64, checking: bool| {
+            // A change into or out of checking always shows: the check of a big file takes a while.
+            if last.elapsed() < EMIT_EVERY && done < total && checking == was_checking {
                 return;
             }
             last = Instant::now();
+            was_checking = checking;
             self.set(ModelDownloadStatus::Downloading {
                 model_id: job.model_id.clone(),
                 label: job.label.clone(),
                 done_bytes: done,
                 total_bytes: total,
                 fraction: if total == 0 { 1.0 } else { (done as f64 / total as f64).clamp(0.0, 1.0) },
+                checking,
             });
         };
         // The model isn't the one the engine has open (it wasn't installed), so nothing is stopped.

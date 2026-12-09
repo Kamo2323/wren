@@ -67,11 +67,14 @@ function engineLoading(engine: EngineStatus): boolean {
   return engine.state === "unknown" || engine.state === "starting" || engine.state === "warming";
 }
 
-/** "40% · 503 MB of 1.3 GB" under a download's dot bar. Null when nothing is downloading. */
+/** "40% · 503 MB of 1.3 GB" under a download's dot bar, "92% · Checking…" while Wren checks the bytes of a
+ *  file that has arrived. Null when nothing is downloading. */
 export function downloadProgress(d: ModelDownloadStatus): { fraction: number; text: string } | null {
   if (d.state !== "downloading") return null;
   const fraction = Math.min(1, Math.max(0, Number.isFinite(d.fraction) ? d.fraction : 0));
-  return { fraction, text: `${Math.round(fraction * 100)}% · ${sizeLabel(d.doneBytes)} of ${sizeLabel(d.totalBytes)}` };
+  const pct = `${Math.round(fraction * 100)}%`;
+  if (d.checking) return { fraction, text: `${pct} · Checking…` };
+  return { fraction, text: `${pct} · ${sizeLabel(d.doneBytes)} of ${sizeLabel(d.totalBytes)}` };
 }
 
 /** Orders the two sources of the download status. An `app://model-download` event (or a change made here)
