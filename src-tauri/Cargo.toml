@@ -125,6 +125,12 @@ objc2-web-kit = { version = "0.3", default-features = false, features = [
 ] }
 
 
+# Debug builds (`tauri dev`, `cargo test`) check model downloads with an optimized `sha2`. Unoptimized
+# it hashed 46 MB/s on the Windows PC, so a 0.6 to 0.9 GB model file sat on 92-100% for half a minute
+# (two minutes on the 8 GB M2). Review finding 23.
+[profile.dev.package.sha2]
+opt-level = 3
+
 # Read the optimization guideline for more details: https://tauri.app/concept/size/#cargo-configuration
 [profile.release]
 codegen-units = 1

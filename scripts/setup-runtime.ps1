@@ -37,7 +37,7 @@ $PythonVersion = '3.12'
 # folder. An entry written owner/repo@revision:path comes from that other repo and revision.
 $ModelRepos = [ordered]@{
     'cohere-transcribe-2.0-nano' = @{
-        Repo = 'Masterx/cohere-transcribe-2.0-nano-ONNX'; Revision = '631c0c4e359270fa367d66941638e028265efdc4'; Required = 'encoder_model_fp16.onnx_data'
+        Repo = 'Masterx/cohere-transcribe-2.0-nano-ONNX'; Revision = '631c0c4e359270fa367d66941638e028265efdc4'; Required = 'decoder_static_fp16.onnx_data'
         Files = 'config.json,tokenizer.json,onnx/encoder_model_fp16.onnx,onnx/encoder_model_fp16.onnx_data,Kamo23/cohere-transcribe-2.0-nano-wren-onnx@6921adc6fb75f31880f7eacfd3ce5060b70bfa72:decoder_static_fp16.onnx,Kamo23/cohere-transcribe-2.0-nano-wren-onnx@6921adc6fb75f31880f7eacfd3ce5060b70bfa72:decoder_static_fp16.onnx_data'
     }
     'small.en' = @{ Repo = 'Systran/faster-whisper-small.en'; Revision = 'd1d751a5f8271d482d14ca55d9e2deeebbae577f'; Required = 'model.bin' }

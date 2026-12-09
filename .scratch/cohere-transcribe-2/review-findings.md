@@ -2,7 +2,37 @@
 
 The two reviews ran on `dd43e61` against `origin/main` (`71d0b63`): 06a covered standards and correctness, 06b covered conformance with the spec. The live checks are 06c (Windows) and 06d (Mac); their findings get added here when they report.
 
-Status: open. The fix pass starts once 06c and 06d report.
+Status: fix pass done on `t3/fix-cohere-transcribe-findings` (from `d214837`), 2026-12-09. Not merged or pushed. The Mac checks are still open; see the checklist in `docs/HANDOFF.md`.
+
+## Fix pass status
+
+| # | Status | Commit |
+|---|---|---|
+| 1 | Fixed. First-run Setup keeps the manifest list. A Repair or a runtime-only run fetches the active picker model, small.en and the model the user asked for. `engine_files_missing` also checks the active catalog model. Five Rust tests cover first run, a Parakeet Repair, a runtime update for a picked model, a missing Parakeet folder and a custom model. | `4f3a935` |
+| 2 | Fixed. Use and Remove are refused while Setup runs, in Rust and in the rows. | `363c18c` |
+| 3 | Fixed. `speech_model_select` says whether a reload started; with no reload the row leaves Loading. | `501ade3` |
+| 4 | Fixed. Both backends pin English. | `3c94e00` |
+| 5 | Fixed. `cohere_guard.py` holds one token cap and repeat trim for ONNX and MLX. MLX tests are Mac-only. | `4d178de` |
+| 6 | Fixed, wording for Maximilian to review: "Fewer errors than Parakeet in Wren's tests. Drops ums from dictation." | `f7dcb2d`, `76e939e` |
+| 7 | Fixed. The dev script checks `decoder_static_fp16.onnx_data`; a unit test keeps both scripts in step with the manifest. | `fc95b44` |
+| 8 | Fixed. The comment and Ticket 04 now give 6 to 12 s warm, median 7.9 s. | `faf2f84` |
+| 9 | Fixed. The engine asks `resolve_cohere_model_dir`; a synced `-8bit` name with only `config.json` now uses the complete sibling. | `3580b87` |
+| 10 | Fixed. The INTERNAL branch, `split_audio_energy` and the MLX VAD copy are gone. | `3580b87` |
+| 11 | Fixed in Rust, with one `is_backup` that uses `BACKUP_MODEL`. `speechModels.ts` keeps its guard on purpose: it stops a stale list from offering Remove on small.en. | `29ff718` |
+| 12 | Fixed. Without a picker, the row says "Set in settings. This computer can't switch speech models." | `29ff718` |
+| 13 | Fixed. A switch's reload takes only the engine model, its compute type and the offer flag. | `fd61a95`, `b077b42` |
+| 14 | Fixed. | `cad626a` |
+| 15 | Fixed. Select and Remove clear a finished download status, and a done note shows only while it still describes its model. | `9f62c25` |
+| 16 | Fixed by mechanism; not reproduced. The old code read 2109 MB in 4 of 4 runs here, after a clean exit and after a forced kill. The baseline now waits until the card's usage settles, for at most 2 s. | `f0dd96e` |
+| 17 | Fixed. The row says "Checking…" while a file is hashed, both after the last byte and when a file already on disk is re-checked. | `af9ba51` |
+| 18, 20 | Investigated; code left as it is. See below. | none |
+| 19 | Fixed. A list reply sent before a newer download event can't overwrite it (`DownloadClock`). | `b77482a` |
+| 21 | Fixed. A rejected request is answered with its own id when the line has one. | `ebe86a6` |
+| 22 | Fixed. Tests pin bias 2.0 on both backends. | `496cc41` |
+| 23 | Fixed for debug builds: sha2 now builds at opt-level 3 in dev, and hashing went from 46 MB/s to 1690 MB/s here. Release builds already compiled it at opt-level 3. | `b33dc10` |
+
+**Findings 18 and 20, what was found.** On the 25.68 s fixture `en_us-1852`, the stream reuses its speculative tail. That tail is 23.34 s of VAD speech segments joined together, ending at the last speech frame plus 300 ms. Decoding it gives "... Oroctive 2002." Batch decodes the whole clip as one energy span and gives "... Oroctive 2002". The finalize path, with a 400 ms pad and 24.83 s of audio, gives "... Proactive 2002.", which is a different word too. Adding 0.3 s or more of digital silence after the speculative tail makes the stream match batch exactly, on both upstream fixtures. Across 60 of the bench's real dictation clips in clean mode, though, the same pad made agreement worse. Stream equal to batch went from 31 to 29. The last character agreeing went from 57 to 56. The pad also changed words in 13 clips. The stream decodes different audio from batch: VAD-trimmed segments joined with short pads, against contiguous spans. The final punctuation follows that audio. No single missing piece of trailing context explains it, so the code is unchanged. The experiment scripts were throwaway scratch files.
+
 
 ## Bugs
 

@@ -444,13 +444,15 @@ pub fn runtime_setup_status(setup: State<'_, crate::runtime_setup::Service>) -> 
 }
 
 /// Starts, resumes or (with `repair`) re-checks and repairs the speech runtime and models. Returns
-/// at once; progress arrives as `app://runtime-setup` events.
+/// at once; progress arrives as `app://runtime-setup` events. `model_id` is the Model picker model
+/// that needs the runtime update: setup fetches it too.
 #[tauri::command(async)]
 pub fn runtime_setup_start(
     setup: State<'_, crate::runtime_setup::Service>,
     services: State<'_, Services>,
     downloads: State<'_, picker::Downloads>,
     repair: Option<bool>,
+    model_id: Option<String>,
 ) -> Result<(), String> {
     if downloads.is_running() {
         return Err("A speech model is downloading. Wait for it to finish or cancel it, then try again.".into());
@@ -463,7 +465,7 @@ pub fn runtime_setup_start(
         // A brand-new engine with the current settings; its Ready is what completes setup.
         installed: Box::new(move || fresh.replace_engine()),
     };
-    setup.start(repair.unwrap_or(false), hooks)
+    setup.start(repair.unwrap_or(false), model_id.as_deref(), hooks)
 }
 
 /// Pause: the current step stops; downloaded files are kept for the next try.
@@ -474,19 +476,29 @@ pub fn runtime_setup_cancel(setup: State<'_, crate::runtime_setup::Service>) {
 
 // ---- Model picker (Settings, Speech engine) and the Cohere Transcribe 2 Nano offer ----
 
+/// What locks the Model picker now: a recording meeting, a running Setup.
+fn picker_locks(app: &AppHandle) -> picker::Locks {
+    picker::Locks {
+        meeting_active: crate::meetings::commands::recording(app),
+        setup_running: app.try_state::<crate::runtime_setup::Service>().is_some_and(|s| s.is_running()),
+    }
+}
+
 fn speech_models(app: &AppHandle, state: &AppState, downloads: &picker::Downloads) -> SpeechModels {
-    picker::catalog_status(downloads.layout(), &state.settings.read(), &downloads.status(), crate::meetings::commands::recording(app))
+    picker::catalog_status(downloads.layout(), &state.settings.read(), &downloads.status(), picker_locks(app))
 }
 
 /// Switch to picker model `model_id`: model and compute type saved together, the offer answered,
-/// and the engine restarted on its own thread (`replace_engine`). Loading takes a few seconds (5.9 to
-/// 7.4 s for Cohere Nano on Windows); `app://engine-status` reports Starting, then Ready.
-fn apply_model_choice(app: &AppHandle, model_id: &str) -> Result<(), ModelError> {
+/// and the engine restarted on its own thread (`replace_engine`). Loading takes several seconds (Cohere
+/// Nano on Windows: 6 to 12 s warm, median 7.9 s, measured in Ticket 06); `app://engine-status`
+/// reports Starting, then Ready.
+/// Returns whether the engine reloads (false when `model_id` was already the active model).
+fn apply_model_choice(app: &AppHandle, model_id: &str) -> Result<bool, ModelError> {
     let state = app.state::<AppState>();
     let downloads = app.state::<picker::Downloads>();
     let _one_writer = SETTINGS_WRITE.lock();
     let mut settings = state.settings.read().clone();
-    let changed = picker::select_model(&mut settings, downloads.layout(), model_id, crate::meetings::commands::recording(app))?;
+    let changed = picker::select_model(&mut settings, downloads.layout(), model_id, picker_locks(app))?;
     settings
         .save(&state.paths.settings_file())
         .map_err(|e| ModelError::new(ModelErrorCode::Failed, format!("Couldn't save your choice ({e}).")))?;
@@ -495,7 +507,7 @@ fn apply_model_choice(app: &AppHandle, model_id: &str) -> Result<(), ModelError>
         services.env.replace_engine();
     }
     tracing::info!(model_id, changed, "speech model chosen");
-    Ok(())
+    Ok(changed)
 }
 
 /// The Model picker's rows, the download in progress, and whether to show the Cohere offer. Off the
@@ -505,8 +517,9 @@ pub fn speech_models_list(app: AppHandle, state: State<'_, AppState>, downloads:
     speech_models(&app, &state, &downloads)
 }
 
-/// Use an installed picker model. Refused while a meeting records (`meetingActive`), for a model not
-/// downloaded (`notInstalled`) and before Setup updates an old runtime (`runtimeUpdateNeeded`).
+/// Use an installed picker model. Refused while a meeting records (`meetingActive`), while Setup runs
+/// (`setupRunning`), for a model not downloaded (`notInstalled`) and before Setup updates an old
+/// runtime (`runtimeUpdateNeeded`).
 /// Returns at once; the engine reloads in the background.
 #[tauri::command(async)]
 pub fn speech_model_select(
@@ -514,9 +527,11 @@ pub fn speech_model_select(
     state: State<'_, AppState>,
     downloads: State<'_, picker::Downloads>,
     model_id: String,
-) -> Result<SpeechModels, ModelError> {
-    apply_model_choice(&app, &model_id)?;
-    Ok(speech_models(&app, &state, &downloads))
+) -> Result<picker::ModelSelected, ModelError> {
+    let reloading = apply_model_choice(&app, &model_id)?;
+    // An older download's "Switched to ..." no longer describes the engine.
+    downloads.clear_finished();
+    Ok(picker::ModelSelected { list: speech_models(&app, &state, &downloads), reloading })
 }
 
 /// Download one picker model in the background (allowed during a meeting). Progress arrives as
@@ -544,7 +559,7 @@ pub fn speech_model_download(
             let meeting = crate::meetings::commands::recording(&handle);
             match picker::auto_switch(requested, meeting, &model_now, &model_at_start) {
                 picker::AutoSwitch::Switch => match apply_model_choice(&handle, &job.model_id) {
-                    Ok(()) => (true, format!("Switched to {}.", job.label)),
+                    Ok(_) => (true, format!("Switched to {}.", job.label)),
                     Err(e) => (false, e.message),
                 },
                 picker::AutoSwitch::KeepForMeeting => (false, format!("{} is downloaded. Switch to it after the meeting.", job.label)),
@@ -560,8 +575,8 @@ pub fn speech_model_cancel_download(downloads: State<'_, picker::Downloads>) {
     downloads.cancel();
 }
 
-/// Delete an installed picker model that isn't in use. Never the active model (`activeModel`) or
-/// the Backup model (`backupModel`).
+/// Delete an installed picker model that isn't in use. Never the active model (`activeModel`), the
+/// Backup model (`backupModel`), or while Setup runs (`setupRunning`).
 #[tauri::command(async)]
 pub fn speech_model_remove(
     app: AppHandle,
@@ -573,8 +588,9 @@ pub fn speech_model_remove(
         // Held so a switch can't make this model the active one while it is being deleted.
         let _one_writer = SETTINGS_WRITE.lock();
         let engine = state.settings.read().engine.clone();
-        picker::remove_model(downloads.layout(), &engine, &model_id, downloads.downloading().as_deref())?;
+        picker::remove_model(downloads.layout(), &engine, &model_id, downloads.downloading().as_deref(), picker_locks(&app).setup_running)?;
     }
+    downloads.clear_finished();
     Ok(speech_models(&app, &state, &downloads))
 }
 

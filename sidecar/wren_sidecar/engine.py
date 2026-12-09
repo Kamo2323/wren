@@ -12,7 +12,6 @@ from __future__ import annotations
 
 import base64
 import inspect
-import json
 import logging
 import time
 import wave
@@ -72,31 +71,13 @@ def model_path(models_dir: Path, name: str) -> Path:
     return Path(models_dir) / name
 
 
-def is_cohere_model_dir(path: str | Path) -> bool:
-    """True when `path` contains a Cohere Transcribe 2 `config.json` (`model_type == 'cohere_asr_v2'`)."""
-    cfg_path = Path(path) / "config.json"
-    if not cfg_path.is_file():
-        return False
-    try:
-        cfg = json.loads(cfg_path.read_text(encoding="utf-8"))
-    except Exception:  # noqa: BLE001
-        return False
-    return isinstance(cfg, dict) and cfg.get("model_type") == "cohere_asr_v2"
-
-
 def cohere_cuda_model_dir(models_dir: Path, name: str) -> Path | None:
-    """The Cohere folder for `name` on Windows/Linux CUDA: the folder itself, or, for a macOS model name
-    (`-8bit`, `-q8`, `-q4`, e.g. settings synced from a Mac), its unsuffixed sibling. None otherwise."""
-    direct = model_path(models_dir, name)
-    if is_cohere_model_dir(direct):
-        return direct
-    if not Path(name).is_absolute():
-        for suffix in ("-8bit", "-q8", "-q4"):
-            if name.endswith(suffix):
-                sibling = Path(models_dir) / name[: -len(suffix)]
-                if is_cohere_model_dir(sibling):
-                    return sibling
-    return None
+    """The Cohere ONNX folder for `name` on Windows/Linux CUDA, found by its weights the same way the
+    backend loads it (a macOS name such as `-8bit` falls back to its unsuffixed sibling). None otherwise."""
+    try:
+        return cohere_onnx_backend.resolve_cohere_model_dir(models_dir, name)
+    except FileNotFoundError:
+        return None
 
 
 def read_wav(path: str | Path) -> np.ndarray:
@@ -323,13 +304,16 @@ def load_transcriber(cfg: EngineConfig, log: Log, warmup_wav: Path | None = None
         else:
             reason = cuda.cuda_problem() or ""
             if not reason:
-                before = cuda.gpu_used_mb()
+                # Settled: a sidecar that just exited may still be freeing its memory (finding 16).
+                before = cuda.settled_gpu_used_mb()
                 t0 = time.perf_counter()
                 try:
                     cohere_folder = cohere_cuda_model_dir(cfg.models_dir, cfg.model)
+                    if cohere_folder is None and cohere_onnx_backend.is_cohere_config(
+                        model_path(cfg.models_dir, cfg.model)
+                    ):
+                        raise FileNotFoundError(f"model {cfg.model} is not installed")  # weights missing
                     if cohere_folder is not None:
-                        if not cohere_onnx_backend.has_cohere_onnx_weights(cohere_folder):
-                            raise FileNotFoundError(f"model {cfg.model} is not installed")
                         ort_err = cohere_onnx_backend.cohere_onnx_problem()
                         if ort_err:
                             reason = ort_err
@@ -493,13 +477,9 @@ def _call_transcribe_file(
     return fn(audio_path, bias_terms, prompt, **kwargs)
 
 
-def _resolve_transcript_mode(msg: dict[str, Any]) -> str | None:
-    raw = msg.get("transcript_mode")
-    if raw is None:
-        return protocol.DEFAULT_TRANSCRIPT_MODE
-    if isinstance(raw, str) and raw in protocol.TRANSCRIPT_MODES:
-        return raw
-    return None
+def _transcript_mode(msg: dict[str, Any]) -> str:
+    """The request's mode. `protocol.parse` has already checked it (and rejects a bad one)."""
+    return msg.get("transcript_mode") or protocol.DEFAULT_TRANSCRIPT_MODE
 
 
 class Handler:
@@ -539,9 +519,7 @@ class Handler:
         self._cancelled.discard(rid)
         if self.transcriber is None:
             return []  # stream_finish will report NOT_READY
-        mode = _resolve_transcript_mode(msg)
-        if mode is None:
-            return [protocol.error(rid, "INTERNAL", "transcript_mode must be 'clean' or 'verbatim'")]
+        mode = _transcript_mode(msg)
         use_vad = bool(getattr(getattr(self.transcriber, "cfg", None), "vad", True))
         iv: vad_stream.IncrementalVad | None = None
         if use_vad:
@@ -701,9 +679,7 @@ class Handler:
         rid = msg["id"]
         if self.transcriber is None:
             return protocol.error(rid, "NOT_READY", "model is still loading")
-        mode = _resolve_transcript_mode(msg)
-        if mode is None:
-            return protocol.error(rid, "INTERNAL", "transcript_mode must be 'clean' or 'verbatim'")
+        mode = _transcript_mode(msg)
         try:
             r = _call_transcribe_file(
                 self.transcriber,

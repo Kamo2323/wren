@@ -27,7 +27,7 @@ import {
 } from "../lib/meetings";
 import { formatBytes, formatNumber, joinNames, retentionLabel, whenLabel } from "../lib/format";
 import { spendLine, type ClaudeSpend } from "../lib/meetingText";
-import { currentSection, engineSpecs } from "../lib/settingsPage";
+import { currentSection, engineSpecs, withPickerState } from "../lib/settingsPage";
 import { downloadNote, pickerNote, pickerRows, type PickerRow } from "../lib/speechModels";
 import type { SpeechModelsState } from "../lib/useSpeechModels";
 import { DotProgress } from "../components/DotProgress";
@@ -852,7 +852,13 @@ function ModelRow({ row, models }: { row: PickerRow; models: SpeechModelsState }
           </Button>
         )}
         {row.remove && (
-          <Button size="sm" variant="quiet" icon={<Trash2 size={14} strokeWidth={1.8} />} onClick={() => void models.remove(row.id)}>
+          <Button
+            size="sm"
+            variant="quiet"
+            icon={<Trash2 size={14} strokeWidth={1.8} />}
+            disabled={row.remove.disabled}
+            onClick={() => void models.remove(row.id)}
+          >
             Remove
           </Button>
         )}
@@ -885,7 +891,7 @@ function ModelPicker({ models, engine, isMac }: { models: SpeechModelsState; eng
   const rows = pickerRows(list, { download: models.download, engine, switching: models.switching });
   if (!rows.length) return null;
   const note = pickerNote(list);
-  const finished = downloadNote(models.download);
+  const finished = downloadNote(models.download, list);
   return (
     <SetRow title="Speech model" desc={`Choose which model turns your voice into text. Each one runs on ${isMac ? "this Mac" : "this PC"}.`}>
       {note && (
@@ -1222,7 +1228,8 @@ export default function Settings({
   }, []);
 
   // A model switch saves the engine model in Rust: read settings again so the page (and its next save) has it.
-  // Quietly: the page stays on screen while it reloads.
+  // Quietly: the page stays on screen while it reloads. Only Rust's picker fields are taken, so a field
+  // change whose save is still in flight isn't replaced by the older copy.
   const firstReload = useRef(true);
   useEffect(() => {
     if (firstReload.current) {
@@ -1231,8 +1238,8 @@ export default function Settings({
     }
     void getSettings()
       .then((s) => {
-        latest.current = s;
-        setSettings(s);
+        latest.current = withPickerState(latest.current, s);
+        setSettings(latest.current);
       })
       .catch(() => {});
   }, [reloadKey]);

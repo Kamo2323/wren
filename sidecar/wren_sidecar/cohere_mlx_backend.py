@@ -46,8 +46,10 @@ from typing import Any, Callable
 import numpy as np
 
 try:
+    from .cohere_guard import max_tokens_for_duration, stop_decoding
     from .glossary_bias import ConservativeGlossaryPostCorrector, GlossaryTrie
 except ImportError:  # standalone dev checkout next to the glossary_bias shim
+    from cohere_guard import max_tokens_for_duration, stop_decoding  # type: ignore[no-redef]
     from glossary_bias import ConservativeGlossaryPostCorrector, GlossaryTrie  # type: ignore[no-redef]
 
 SAMPLE_RATE = 16000
@@ -70,6 +72,9 @@ PROMPT_CLEAN_EN: tuple[int, ...] = (13764, 7, 4, 5, 222, 62)
 SUPPORTED_LANGUAGES = frozenset(
     {"auto", "ar", "de", "el", "en", "es", "fr", "it", "ja", "ko", "nl", "pl", "pt", "vi", "zh"}
 )
+# Spec decision 8: English is fixed for this release, whatever `engine.language` says, so short clips
+# avoid the +2.29 pp penalty of `auto` on Nano. The Windows backend pins the same token (62).
+TRANSCRIBE_LANGUAGE = "en"
 WEIGHT_PREFIXES_SKIPPED = ("word_boundary_head.", "word_timestamp_head.", "preprocessor.")
 
 _BIAS_BUCKET = 64  # sparse glossary gather width granularity
@@ -134,25 +139,9 @@ def _default_read_wav(path: str | Path) -> np.ndarray:
 
 def _run_silero_vad(audio: np.ndarray) -> tuple[np.ndarray, int]:
     """Silero VAD gate, shared with the Whisper and Parakeet backends."""
-    try:
-        from . import mlx_backend
-    except ImportError:
-        mlx_backend = None
-    if mlx_backend is not None:
-        return mlx_backend._run_silero_vad(audio)
-    from faster_whisper.vad import collect_chunks, get_speech_timestamps
+    from . import mlx_backend  # plain Python at import time; MLX itself loads lazily
 
-    chunks = get_speech_timestamps(audio, sampling_rate=SAMPLE_RATE)
-    if not chunks:
-        return np.empty(0, dtype=np.float32), 0
-    speech_samples = sum(max(0, int(c["end"]) - int(c["start"])) for c in chunks)
-    speech_ms = int(round((speech_samples / SAMPLE_RATE) * 1000))
-    if speech_samples < MIN_SAMPLES:
-        return np.empty(0, dtype=np.float32), speech_ms
-    audio_chunks, _ = collect_chunks(audio, chunks, sampling_rate=SAMPLE_RATE)
-    if not audio_chunks or audio_chunks[0].size < MIN_SAMPLES:
-        return np.empty(0, dtype=np.float32), speech_ms
-    return np.asarray(audio_chunks[0], dtype=np.float32), speech_ms
+    return mlx_backend._run_silero_vad(audio)
 
 
 # --------------------------------------------------------------------------- 35 s splitter
@@ -730,8 +719,17 @@ class _CompiledCohereRunner:
     # ---- decoding
 
     def decode_chunk(
-        self, mel: Any, seq_len: int, prompt_ids: tuple[int, ...], *, trie: GlossaryTrie | None = None
+        self,
+        mel: Any,
+        seq_len: int,
+        prompt_ids: tuple[int, ...],
+        *,
+        trie: GlossaryTrie | None = None,
+        max_tokens: int | None = None,
     ) -> list[int]:
+        """Greedy decode of one chunk. `max_tokens` is the chunk's runaway budget
+        (`cohere_guard.max_tokens_for_duration`); the repeat trim runs on every token. On a chunk that
+        doesn't loop and stays under the budget, the tokens are exactly what the model chose."""
         mx = self.mx
         if self.shapeless:
             # Frames past seq_len are zero, the same as the convolutions' own zero padding.
@@ -751,6 +749,8 @@ class _CompiledCohereRunner:
         logits0, kv = pre[0], pre[1:]
         offset = len(prompt_ids)
         budget = self.max_decode_len - offset
+        if max_tokens is not None:
+            budget = min(budget, int(max_tokens))
         if budget <= 0:
             return []
         eos = self.eos_token_id
@@ -766,10 +766,13 @@ class _CompiledCohereRunner:
                 if tok == eos:
                     return tokens
                 tokens.append(tok)
+                if stop_decoding(tokens, budget):
+                    return tokens
                 cur, kv = out[0], out[1:]
             tok = int(cur.item())
             if tok != eos:
                 tokens.append(tok)
+                stop_decoding(tokens, budget)
             return tokens
 
         # Glossary biasing. Most tokens leave the trie at its root, so step i+1 is queued with the
@@ -795,6 +798,8 @@ class _CompiledCohereRunner:
             if tok == eos:
                 return tokens
             tokens.append(tok)
+            if stop_decoding(tokens, budget):
+                return tokens
             trie.step(tok)
             ids, deltas = trie.active_biases()
             ids = np.asarray(ids, dtype=np.int32)
@@ -808,6 +813,7 @@ class _CompiledCohereRunner:
         tok = int(cur.item())
         if tok != eos:
             tokens.append(tok)
+            stop_decoding(tokens, budget)
         return tokens
 
 
@@ -943,7 +949,8 @@ class CohereMlxTranscriber:
         mel, seq_len = self.mel_extractor(chunk)
         if seq_len <= 0:
             return ""
-        ids = self.runner.decode_chunk(mel, seq_len, prompt_ids, trie=trie)
+        budget = max_tokens_for_duration(chunk.shape[0] / SAMPLE_RATE)
+        ids = self.runner.decode_chunk(mel, seq_len, prompt_ids, trie=trie, max_tokens=budget)
         return self.tokenizer.decode(ids, skip_special_tokens=True).strip() if ids else ""
 
     def transcribe_array(
@@ -969,7 +976,7 @@ class CohereMlxTranscriber:
             speech = audio
             speech_ms = int(round(audio.shape[0] * 1000.0 / SAMPLE_RATE))
 
-        prompt_ids = self.prompt_tokens(str(getattr(self.cfg, "language", "en") or "en"), transcript_mode)
+        prompt_ids = self.prompt_tokens(TRANSCRIBE_LANGUAGE, transcript_mode)
         trie, post = self._glossary(list(bias_terms or ()))
         try:
             parts = []

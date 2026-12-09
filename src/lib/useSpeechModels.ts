@@ -16,6 +16,7 @@ import {
   speechModelsList,
   subscribe,
 } from "./api";
+import { DownloadClock, switchingAfterSelect } from "./speechModels";
 
 /** The engine has this long to report Starting and then Ready before the row stops showing Loading. */
 const SWITCH_TIMEOUT_MS = 60_000;
@@ -46,15 +47,21 @@ export function useSpeechModels({
   onRemoved,
 }: {
   engine: EngineStatus;
-  /** The speech runtime predates v0.1.20: open Setup and run it. */
-  onNeedsSetup: () => void;
+  /** The speech runtime predates v0.1.20: open Setup and run it. Setup also fetches `modelId`. */
+  onNeedsSetup: (modelId: string) => void;
   /** Settings changed in Rust (model and compute type): reload any copy. */
   onSwitched: () => void;
   onError: (message: string) => void;
   onRemoved: (label: string) => void;
 }): SpeechModelsState {
   const [list, setList] = useState<SpeechModels | null>(null);
-  const [download, setDownload] = useState<ModelDownloadStatus>({ state: "idle" });
+  const [download, setDownloadState] = useState<ModelDownloadStatus>({ state: "idle" });
+  /** Events and local changes always apply; a list reply only when nothing changed the download since. */
+  const clock = useRef(new DownloadClock());
+  const setDownload = useCallback((s: ModelDownloadStatus) => {
+    clock.current.bump();
+    setDownloadState(s);
+  }, []);
   const [switching, setSwitching] = useState<string | null>(null);
   const [dismissed, setDismissed] = useState(false);
   const [afterSetupModel, setAfterSetupModel] = useState<string | null>(null);
@@ -65,10 +72,11 @@ export function useSpeechModels({
 
   const refresh = useCallback(async () => {
     try {
+      const asked = clock.current.stamp();
       const next = await speechModelsList();
       setList(next);
-      // The list is newer than an event only when nothing has arrived since: a running download's events win.
-      setDownload((d) => (d.state === "downloading" && next.download.state === "idle" ? d : next.download));
+      // A reply that left before an event (Cancel's idle, a progress tick) is older than what is on screen.
+      if (clock.current.fresh(asked)) setDownloadState(next.download);
     } catch {
       // Leave what is on screen; the next event or visit tries again.
     }
@@ -86,7 +94,7 @@ export function useSpeechModels({
         }
       }),
     );
-  }, [refresh]);
+  }, [refresh, setDownload]);
 
   // The engine reports Starting, then Ready (or Failed) on the new model: then Loading ends. Until it has
   // started, a Ready is the old engine's. The reset runs first (effects run in order), so a Starting that
@@ -112,7 +120,7 @@ export function useSpeechModels({
 
   const needsSetup = useCallback((modelId: string) => {
     setAfterSetupModel(modelId);
-    handlers.current.onNeedsSetup();
+    handlers.current.onNeedsSetup(modelId);
   }, []);
 
   const select = useCallback(
@@ -121,6 +129,12 @@ export function useSpeechModels({
       try {
         const next = await speechModelSelect(modelId);
         setList(next);
+        const still = switchingAfterSelect(modelId, next);
+        if (!still) {
+          // Already the active model (a stale row, or `afterSetup`): nothing restarts and nothing changed.
+          setSwitching(null);
+          return;
+        }
         handlers.current.onSwitched();
       } catch (e) {
         setSwitching(null);
@@ -148,7 +162,7 @@ export function useSpeechModels({
         void refresh();
       }
     },
-    [needsSetup, refresh],
+    [needsSetup, refresh, setDownload],
   );
 
   const cancel = useCallback(async () => {
@@ -162,7 +176,7 @@ export function useSpeechModels({
       handlers.current.onError("Couldn't cancel the download.");
     }
     void refresh();
-  }, [refresh]);
+  }, [refresh, setDownload]);
 
   const remove = useCallback(async (modelId: string) => {
     const label = listRef.current?.models.find((m) => m.id === modelId)?.label ?? "The model";

@@ -23,7 +23,6 @@ Zero extra Python dependencies beyond `numpy`, `onnxruntime-gpu`, `tokenizers` a
 from __future__ import annotations
 
 import json
-import math
 import os
 
 os.environ.setdefault("OPENBLAS_NUM_THREADS", "1")
@@ -37,6 +36,7 @@ from typing import Any, Callable
 
 import numpy as np
 
+from .cohere_guard import MAX_NEW_TOKENS, MAX_SEQUENCE_LENGTH, max_tokens_for_duration, stop_decoding
 from .glossary_bias import ConservativeGlossaryPostCorrector, GlossaryTrie
 from .parakeet_onnx_backend import _default_read_wav, _ensure_nvidia_dll_paths
 
@@ -57,13 +57,6 @@ MODE_TOKEN_IDS: dict[str, int] = {
     "clean": 222,  # <|clean|>
 }
 ENGLISH_TOKEN_ID = 62  # <|en|>
-MAX_SEQUENCE_LENGTH = 512  # generation_config max_length: prompt + generated tokens
-MAX_NEW_TOKENS = MAX_SEQUENCE_LENGTH - 6
-# Token budget per chunk. Wren's 349 corpus references run at 3.4 tokens per second of audio (median),
-# 5.6 (p99) and 6.8 (max); 12 tok/s + 24 leaves 1.75x headroom over the fastest clip and stops a runaway
-# loop on a short clip after a few dozen tokens instead of 506.
-TOKENS_PER_SECOND_CAP = 12.0
-TOKEN_CAP_SLACK = 24
 # Encoder buckets in mel frames (10 ms each). The largest must hold a full 35 s chunk (3500 frames).
 # Every bucket keeps its own captured CUDA graph memory: on the RTX 3060 Ti, 7 buckets (512-step) cost
 # 3,071 MiB, these 3 cost 2,109 MiB at the same 10 s latency (95 ms vs 97 ms).
@@ -77,11 +70,6 @@ def build_prompt_ids(transcript_mode: str = "verbatim", *, lang_token_id: int = 
     if mode_id is None:
         raise ValueError("transcript_mode must be 'clean' or 'verbatim'")
     return [*PROMPT_PREFIX_IDS, mode_id, int(lang_token_id)]
-
-
-def max_tokens_for_duration(duration_s: float) -> int:
-    """Greedy token budget for a chunk of `duration_s` seconds (never above 506)."""
-    return int(min(MAX_NEW_TOKENS, math.ceil(max(0.0, duration_s) * TOKENS_PER_SECOND_CAP) + TOKEN_CAP_SLACK))
 
 
 # --------------------------------------------------------------------------- log-mel features
@@ -300,28 +288,6 @@ def split_audio_energy_spans(
     return [(s, e) for s, e in spans if e > s]
 
 
-def split_audio_energy(
-    audio: np.ndarray,
-    *,
-    sample_rate: int = SAMPLE_RATE,
-    max_clip_s: float = MAX_AUDIO_CLIP_S,
-    search_window_s: float = SPLIT_SEARCH_WINDOW_S,
-    energy_window_samples: int = ENERGY_WINDOW_SAMPLES,
-) -> list[np.ndarray]:
-    """Split audio longer than 35 s at the lowest-energy 100 ms window inside `[30 s, 35 s]`."""
-    x = np.asarray(audio, dtype=np.float32).reshape(-1)
-    return [
-        x[s:e]
-        for s, e in split_audio_energy_spans(
-            x,
-            sample_rate=sample_rate,
-            max_clip_s=max_clip_s,
-            search_window_s=search_window_s,
-            energy_window_samples=energy_window_samples,
-        )
-    ]
-
-
 # --------------------------------------------------------------------------- offline model discovery
 
 
@@ -338,7 +304,8 @@ DYNAMIC_DECODER_FILES = ("decoder_model_merged.onnx", "decoder_model_merged_int8
 DECODER_CANDIDATE_FILES = STATIC_DECODER_FILES + DYNAMIC_DECODER_FILES
 
 
-def _is_cohere_config(folder: Path) -> bool:
+def is_cohere_config(folder: Path) -> bool:
+    """True when `folder` has a Cohere Transcribe 2 `config.json` (`model_type == 'cohere_asr_v2'`)."""
     cfg_path = folder / "config.json"
     if not cfg_path.is_file():
         return False
@@ -361,7 +328,7 @@ def find_decoder_onnx(folder: Path, preferred: str | None = None) -> Path | None
 
 
 def has_cohere_onnx_weights(folder: Path, *, decoder_filename: str | None = None) -> bool:
-    if not _is_cohere_config(folder):
+    if not is_cohere_config(folder):
         return False
     if not all((folder / name).is_file() for name in REQUIRED_BASE_FILES):
         return False
@@ -942,26 +909,6 @@ class CohereOnnxTranscriber:
             self._glossary_cache_key = cleaned
         return self._cached_trie, self._cached_post
 
-    @staticmethod
-    def _detect_repetition_trim(tokens: list[int], max_ngram: int = 10) -> int | None:
-        """Trimmed length when the tail is a runaway loop, else None.
-
-        A loop is one token repeated 16 times, or a 2..10-token pattern repeated 8 times back to back.
-        Real speech repeats ("ha ha ha ha", "no, no, no, no") stay well under both; the trim keeps one copy."""
-        n_tok = len(tokens)
-        run = 16
-        if n_tok >= run and len(set(tokens[-run:])) == 1:
-            return n_tok - run + 1
-        reps = 8
-        for ng in range(2, max_ngram + 1):
-            need = ng * reps
-            if n_tok < need:
-                break
-            pat = tokens[n_tok - ng :]
-            if all(tokens[n_tok - (k + 1) * ng : n_tok - k * ng] == pat for k in range(1, reps)):
-                return n_tok - (reps - 1) * ng
-        return None
-
     def _greedy(self, first_logits: np.ndarray, trie: GlossaryTrie | None, max_tokens: int) -> list[int]:
         use_trie = trie is not None and trie.enabled
         active = [trie.root] if use_trie else []
@@ -975,11 +922,7 @@ class CohereOnnxTranscriber:
             if nxt == eos:
                 break
             generated.append(nxt)
-            trim_to = self._detect_repetition_trim(generated)
-            if trim_to is not None:
-                del generated[trim_to:]
-                break
-            if len(generated) >= max_tokens:
+            if stop_decoding(generated, max_tokens):
                 break
             if use_trie:
                 active = trie.advance(active, nxt)

@@ -47,7 +47,7 @@ export interface PickerRow {
   selected: boolean;
   chip: { label: "Active" | "Loading"; tone: "accent" | "soft" } | null;
   use: { disabled: boolean } | null;
-  remove: boolean;
+  remove: { disabled: boolean } | null;
   /** `setupFirst`: the speech runtime predates v0.1.20, so the download goes through Setup. */
   download: { label: string; disabled: boolean; setupFirst: boolean } | null;
   cancel: boolean;
@@ -67,16 +67,45 @@ function engineLoading(engine: EngineStatus): boolean {
   return engine.state === "unknown" || engine.state === "starting" || engine.state === "warming";
 }
 
-/** "40% · 503 MB of 1.3 GB" under a download's dot bar. Null when nothing is downloading. */
+/** "40% · 503 MB of 1.3 GB" under a download's dot bar, "92% · Checking…" while Wren checks the bytes of a
+ *  file that has arrived. Null when nothing is downloading. */
 export function downloadProgress(d: ModelDownloadStatus): { fraction: number; text: string } | null {
   if (d.state !== "downloading") return null;
   const fraction = Math.min(1, Math.max(0, Number.isFinite(d.fraction) ? d.fraction : 0));
-  return { fraction, text: `${Math.round(fraction * 100)}% · ${sizeLabel(d.doneBytes)} of ${sizeLabel(d.totalBytes)}` };
+  const pct = `${Math.round(fraction * 100)}%`;
+  if (d.checking) return { fraction, text: `${pct} · Checking…` };
+  return { fraction, text: `${pct} · ${sizeLabel(d.doneBytes)} of ${sizeLabel(d.totalBytes)}` };
 }
 
-/** The line a finished or failed download leaves under the picker (Rust writes the sentence). */
-export function downloadNote(d: ModelDownloadStatus): { tone: "ok" | "bad"; text: string } | null {
-  if (d.state === "done") return { tone: "ok", text: d.message };
+/** Orders the two sources of the download status. An `app://model-download` event (or a change made here)
+ *  is the newest word when it arrives. A `speech_models_list` reply is only as new as its request: it applies
+ *  only when nothing changed the download since it was asked for. Without this, a reply that left before a
+ *  Cancel lands after the idle event and puts the download back on screen. */
+export class DownloadClock {
+  private seq = 0;
+  /** An event arrived, or the hook changed the download itself. */
+  bump(): void {
+    this.seq += 1;
+  }
+  /** Taken just before asking for the list. */
+  stamp(): number {
+    return this.seq;
+  }
+  /** The list asked for at `stamp` may set the download: nothing has changed it since. */
+  fresh(stamp: number): boolean {
+    return stamp === this.seq;
+  }
+}
+
+/** The line a finished or failed download leaves under the picker (Rust writes the sentence). With `list`,
+ *  a finished note shows only while it still describes the model it names: "Switched to X" while X is the
+ *  active model, "X is downloaded" while X is on disk and not in use. */
+export function downloadNote(d: ModelDownloadStatus, list?: SpeechModels | null): { tone: "ok" | "bad"; text: string } | null {
+  if (d.state === "done") {
+    const m = list?.models.find((x) => x.id === d.modelId);
+    if (list && (!m || (d.switched ? !m.active : !m.installed || m.active))) return null;
+    return { tone: "ok", text: d.message };
+  }
   if (d.state === "failed") return { tone: "bad", text: d.message };
   return null;
 }
@@ -101,7 +130,7 @@ function row(m: SpeechModelEntry, list: SpeechModels, view: PickerView, download
     selected: false,
     chip: null,
     use: null,
-    remove: false,
+    remove: null,
     download: null,
     cancel: false,
     progress: null,
@@ -118,8 +147,9 @@ function row(m: SpeechModelEntry, list: SpeechModels, view: PickerView, download
     return {
       ...base,
       state: "installed",
-      use: { disabled: list.meetingActive || loading },
-      remove: m.removable && m.model !== BACKUP_MODEL,
+      // Setup may be replacing the venv and model files: no switching and no removing until it ends.
+      use: { disabled: list.meetingActive || list.setupRunning || loading },
+      remove: m.removable && m.model !== BACKUP_MODEL ? { disabled: list.setupRunning } : null,
     };
   }
   return {
@@ -134,8 +164,15 @@ function joinShort(names: string[]): string {
   return names.length <= 1 ? (names[0] ?? "") : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
 }
 
-/** One line above the rows: the meeting lock, or why a download will open Setup. */
+/** The model still loading after `speech_model_select` answered: the one picked when the engine reloads,
+ *  none when it was already active (no Starting will come, so Loading would sit for a minute). */
+export function switchingAfterSelect(modelId: string, reply: { reloading: boolean }): string | null {
+  return reply.reloading ? modelId : null;
+}
+
+/** One line above the rows: the Setup or meeting lock, or why a download will open Setup. */
 export function pickerNote(list: SpeechModels): { tone: "info"; text: string } | null {
+  if (list.setupRunning) return { tone: "info", text: "Speech setup is running. Switching and removing models wait until it finishes." };
   if (list.meetingActive) return { tone: "info", text: "Switching models is off while a meeting is recording. Downloads keep going." };
   if (list.runtimeUpdateNeeded) {
     const waiting = list.models.filter((m) => m.needsRuntimeUpdate && !m.installed && !m.custom).map((m) => modelShortName(m.model));

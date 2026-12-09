@@ -18,11 +18,12 @@ import { engineLine, engineWords, navCountLabel } from "../src/lib/sidebar.ts";
 import { dotFill, dotLayout, dotReference, homeDotLayout, refLabelLeft, sparkFit, sparkHeights } from "../src/lib/dots.ts";
 import { ditherField, ditherPixels, homeGlow, meetingGlow, setupGlow } from "../src/lib/dither.ts";
 import { downloadTotal, sizeLabel, spaceVerdict } from "../src/lib/setupSpace.ts";
-import { downloadProgress, downloadNote, modelName, modelShortName, pickerNote, pickerRows, setupPartLabel, upgradeOffer } from "../src/lib/speechModels.ts";
+import { downloadProgress, downloadNote, modelName, modelShortName, pickerNote, pickerRows, setupPartLabel, switchingAfterSelect, upgradeOffer, DownloadClock } from "../src/lib/speechModels.ts";
 import { GALLERY_SECTIONS, galleryPage } from "../src/lib/gallery.ts";
+import { mockSpeechModels } from "../src/lib/mock.ts";
 import { daySummary, historyDays, historySpan, rowsOnDay } from "../src/lib/history.ts";
 import { meetingMs, meetingsTotal } from "../src/lib/meetingList.ts";
-import { currentSection, engineSpecs } from "../src/lib/settingsPage.ts";
+import { currentSection, engineSpecs, withPickerState } from "../src/lib/settingsPage.ts";
 import { LOAD_IN, LOAD_IN_BAND, LOAD_IN_COUNT, LOAD_IN_MAX_MS, bandLevel, countProgress, createLoadInGate } from "../src/lib/loadIn.ts";
 import { MAC_LIGHTS, starfieldStars } from "../src/lib/starfield.ts";
 import { initials, isMe, otherPeople } from "../src/lib/people.ts";
@@ -521,9 +522,28 @@ test("developer setup scripts pin the same runtime as the in-app setup", () => {
         if (f.remotePath) assert.ok(text.includes(f.remotePath), `${script} fetches ${name}/${f.remotePath}`);
         if (f.repo) assert.ok(text.includes(f.repo) && text.includes(f.revision), `${script} fetches ${name}/${f.name} from ${f.repo}@${f.revision}`);
       }
+      // The file the script checks for is one the app checks for too (ModelPins::present_in), so a
+      // folder the script calls finished is one the app can load, and the other way round.
+      const required = scriptRequired(script, text, name);
+      assert.ok(required.length, `${script} names a required file for ${name}`);
+      for (const r of required) assert.ok(manifest.models[name].required.includes(r) || script.endsWith(".sh"), `${script} requires ${name}/${r}, manifest: ${manifest.models[name].required}`);
+      assert.ok(required.some((r) => manifest.models[name].required.includes(r)), `${script} requires one of ${name}'s manifest files ${manifest.models[name].required}, not ${required}`);
     }
   }
 });
+
+/** The required file(s) a setup script checks for model `name`: `Required = '...'` in the PowerShell table,
+ *  the last argument of `download_model "$X_NAME" ...` in the shell script ("a|b" means any of them). */
+function scriptRequired(script, text, name) {
+  if (script.endsWith(".ps1")) {
+    const at = text.indexOf(`'${name}' = @{`);
+    const m = at < 0 ? null : /Required = '([^']+)'/.exec(text.slice(at, text.indexOf("}", at)));
+    return m ? m[1].split("|") : [];
+  }
+  const v = [...text.matchAll(/^(\w+)_NAME="([^"]+)"/gm)].find((m) => m[2] === name)?.[1];
+  const call = v ? new RegExp(`^download_model "\\$${v}_NAME" .* "([^"]+)"$`, "m").exec(text) : null;
+  return call ? call[1].split("|") : [];
+}
 
 // ---------- C2 screenshot data (`?mock=c2`, scripts/shots.mjs) ----------
 // The independent source is the C2 mock-up's own data file, so the app and the mock-up show the same
@@ -1687,7 +1707,7 @@ test("meetings: the live meeting counts its time so far, never its stored length
 
 const pickRow = (id, over = {}) => {
   const base = {
-    "cohere-nano": { label: "Cohere Transcribe 2 Nano", description: "Most accurate.", model: "cohere-transcribe-2.0-nano", computeType: "fp16", downloadBytes: 1_105_958_356 },
+    "cohere-nano": { label: "Cohere Transcribe 2 Nano", description: "Fewer errors than Parakeet in Wren's tests.", model: "cohere-transcribe-2.0-nano", computeType: "fp16", downloadBytes: 1_105_958_356 },
     "parakeet-v2": { label: "Parakeet TDT v2", description: "Fastest. English only.", model: "parakeet-tdt-v2", computeType: "fp16", downloadBytes: 1_257_157_987 },
     "whisper-turbo": { label: "Whisper Large v3 Turbo", description: "Slower.", model: "large-v3-turbo", computeType: "int8_float16", downloadBytes: 1_621_665_983 },
   }[id];
@@ -1701,6 +1721,7 @@ const pickList = (models, over = {}) => ({
   activeModel: models.find((m) => m.active)?.model ?? "",
   showUpgradeOffer: false,
   meetingActive: false,
+  setupRunning: false,
   runtimeUpdateNeeded: false,
   download: { state: "idle" },
   ...over,
@@ -1737,6 +1758,20 @@ test("model names: the manifest's picker labels are the same friendly names", ()
   assert.equal(catalog.length, 3);
   for (const entry of catalog) for (const pick of Object.values(entry.platforms)) assert.equal(modelName(pick.model), entry.label, pick.model);
 });
+test("model descriptions: Cohere's says only what Wren measured, and the mock shows the manifest's copy", () => {
+  const manifest = JSON.parse(readFileSync(fileURLToPath(new URL("../sidecar/runtime-manifest.json", import.meta.url)), "utf8"));
+  const cohere = manifest.catalog.find((c) => c.id === "cohere-nano");
+  // Measured: clean WER 9.99% against Parakeet's 10.23% on Windows, 15% fewer word errors on the Mac's 41 clips.
+  // Whisper Turbo was never measured against it, so no "most accurate".
+  assert.equal(cohere.description, "Fewer errors than Parakeet in Wren's tests. Drops ums from dictation.");
+  for (const platform of ["windows", "macos"]) {
+    for (const row of mockSpeechModels(platform, null).models) {
+      const entry = manifest.catalog.find((c) => c.id === row.id);
+      assert.equal(row.description, entry.description, `${platform} ${row.id}`);
+      assert.equal(row.label, entry.label, `${platform} ${row.id}`);
+    }
+  }
+});
 test("sizeLabel: decimal units like the OS shows disk space", () => {
   assert.equal(sizeLabel(1_105_958_356), "1.1 GB");
   assert.equal(sizeLabel(566_585_224), "567 MB");
@@ -1750,7 +1785,7 @@ test("Model picker: the active model is selected with an Active chip, and has no
   assert.equal(r.selected, true);
   assert.deepEqual(r.chip, { label: "Active", tone: "accent" });
   assert.equal(r.use, null);
-  assert.equal(r.remove, false);
+  assert.equal(r.remove, null);
   assert.equal(r.download, null);
   assert.equal(r.size, "1.1 GB");
   assert.equal(r.name, "Cohere Transcribe 2 Nano");
@@ -1762,24 +1797,24 @@ test("Model picker: an installed model that isn't active has Use and Remove", ()
   assert.equal(r.selected, false);
   assert.equal(r.chip, null);
   assert.deepEqual(r.use, { disabled: false });
-  assert.equal(r.remove, true);
+  assert.deepEqual(r.remove, { disabled: false });
   assert.equal(r.download, null);
 });
 test("Model picker: Remove only when Rust says the folder can go, never on the active or backup model", () => {
   const notWrenMade = installedRow("parakeet-v2", { removable: false });
-  assert.equal(byId(pickerRows(pickList([activeRow("cohere-nano"), notWrenMade]), view()), "parakeet-v2").remove, false);
+  assert.equal(byId(pickerRows(pickList([activeRow("cohere-nano"), notWrenMade]), view()), "parakeet-v2").remove, null);
   // even if a stale list says removable, the active model and small.en keep theirs
   const staleActive = activeRow("cohere-nano", { removable: true });
-  assert.equal(byId(pickerRows(pickList([staleActive]), view()), "cohere-nano").remove, false);
+  assert.equal(byId(pickerRows(pickList([staleActive]), view()), "cohere-nano").remove, null);
   const backup = installedRow("whisper-turbo", { model: "small.en" });
-  assert.equal(byId(pickerRows(pickList([activeRow("cohere-nano"), backup]), view()), "whisper-turbo").remove, false);
+  assert.equal(byId(pickerRows(pickList([activeRow("cohere-nano"), backup]), view()), "whisper-turbo").remove, null);
 });
 test("Model picker: a model not on disk offers Download with its size", () => {
   const r = byId(pickerRows(pickList([activeRow("cohere-nano"), pickRow("whisper-turbo")]), view()), "whisper-turbo");
   assert.equal(r.state, "available");
   assert.deepEqual(r.download, { label: "Download (1.6 GB)", disabled: false, setupFirst: false });
   assert.equal(r.use, null);
-  assert.equal(r.remove, false);
+  assert.equal(r.remove, null);
   assert.equal(r.size, "1.6 GB");
 });
 test("Model picker: the downloading row shows progress and Cancel; other downloads wait", () => {
@@ -1807,6 +1842,53 @@ test("Model picker: while a meeting records, Use is off but downloads stay on", 
   assert.equal(byId(rows, "whisper-turbo").download.disabled, false);
   assert.deepEqual(pickerNote(list), { tone: "info", text: "Switching models is off while a meeting is recording. Downloads keep going." });
 });
+test("Model picker: while Setup runs, Use and Remove are off and the note says why", () => {
+  const list = pickList([activeRow("cohere-nano"), installedRow("parakeet-v2"), pickRow("whisper-turbo")], { setupRunning: true });
+  const rows = pickerRows(list, view());
+  assert.deepEqual(byId(rows, "parakeet-v2").use, { disabled: true });
+  assert.deepEqual(byId(rows, "parakeet-v2").remove, { disabled: true });
+  assert.deepEqual(pickerNote(list), { tone: "info", text: "Speech setup is running. Switching and removing models wait until it finishes." });
+  // without Setup both are on again
+  const idle = pickerRows(pickList([activeRow("cohere-nano"), installedRow("parakeet-v2")]), view());
+  assert.deepEqual(byId(idle, "parakeet-v2").remove, { disabled: false });
+});
+test("Model picker: Use on the model that is already active ends Loading at once", () => {
+  // Rust answered that no reload started (the row was stale): nothing will report Starting.
+  assert.equal(switchingAfterSelect("parakeet-v2", { reloading: false }), null);
+  // A real switch waits for the engine's Starting and Ready.
+  assert.equal(switchingAfterSelect("parakeet-v2", { reloading: true }), "parakeet-v2");
+});
+test("Model picker: a finished download's note shows only while it is still about that model", () => {
+  const done = { state: "done", modelId: "parakeet-v2", label: "Parakeet TDT v2", switched: true, message: "Switched to Parakeet TDT v2." };
+  const onParakeet = pickList([installedRow("cohere-nano"), activeRow("parakeet-v2")]);
+  assert.deepEqual(downloadNote(done, onParakeet), { tone: "ok", text: "Switched to Parakeet TDT v2." });
+  // Use on Cohere afterwards: the Parakeet note is stale, while Cohere loads and once it is active
+  const onCohere = pickList([activeRow("cohere-nano"), installedRow("parakeet-v2")]);
+  assert.equal(downloadNote(done, onCohere), null);
+  // downloaded but not switched: the note stays while the model sits there unused
+  const kept = { ...done, switched: false, message: "Parakeet TDT v2 is downloaded." };
+  assert.deepEqual(downloadNote(kept, onCohere), { tone: "ok", text: "Parakeet TDT v2 is downloaded." });
+  // removed since: gone
+  assert.equal(downloadNote(kept, pickList([activeRow("cohere-nano"), pickRow("parakeet-v2")])), null);
+  // a failed download keeps its message
+  const failed = { state: "failed", modelId: "parakeet-v2", label: "Parakeet TDT v2", message: "The download failed." };
+  assert.deepEqual(downloadNote(failed, onCohere), { tone: "bad", text: "The download failed." });
+});
+test("Model picker: a list reply that left before Cancel never brings the download back", () => {
+  const clock = new DownloadClock();
+  const downloading = { state: "downloading", modelId: "parakeet-v2", label: "Parakeet TDT v2", doneBytes: 3_000_000, totalBytes: 737_000_000, fraction: 0 };
+  // Cancel: refresh asks for the list while the download still runs ...
+  const asked = clock.stamp();
+  // ... the idle event and the local reset arrive first ...
+  clock.bump();
+  let shown = { state: "idle" };
+  // ... then the old reply, which still says downloading.
+  shown = clock.fresh(asked) ? downloading : shown;
+  assert.deepEqual(shown, { state: "idle" });
+  // A reply asked for after the last event is the newest word, even when it says idle.
+  const later = clock.stamp();
+  assert.equal(clock.fresh(later), true);
+});
 test("Model picker: a custom model from settings.json is a read-only active row", () => {
   const custom = { id: "custom", label: "distil-large-v3", description: "Your own model, set in settings.json.", model: "distil-large-v3", computeType: "int8", downloadBytes: 0, diskBytes: 812_000_000, installed: true, active: true, downloadable: false, removable: false, needsRuntimeUpdate: false, custom: true };
   const list = pickList([installedRow("cohere-nano"), pickRow("parakeet-v2"), pickRow("whisper-turbo"), custom]);
@@ -1817,7 +1899,7 @@ test("Model picker: a custom model from settings.json is a read-only active row"
   assert.deepEqual(r.chip, { label: "Active", tone: "accent" });
   assert.equal(r.name, "distil-large-v3");
   assert.equal(r.size, "812 MB");
-  assert.deepEqual([r.use, r.remove, r.download, r.cancel], [null, false, null, false]);
+  assert.deepEqual([r.use, r.remove, r.download, r.cancel], [null, null, null, false]);
   // the listed models don't claim to be active, and Cohere can still be picked
   assert.equal(rows.filter((x) => x.selected).length, 1);
   assert.deepEqual(byId(rows, "cohere-nano").use, { disabled: false });
@@ -1860,6 +1942,8 @@ test("Model picker: nothing on a computer Wren can't download models for", () =>
 test("Model picker: download progress text and the finished download's line", () => {
   assert.equal(downloadProgress({ state: "idle" }), null);
   assert.deepEqual(downloadProgress({ state: "downloading", modelId: "x", label: "X", doneBytes: 1_100_000_000, totalBytes: 1_100_000_000, fraction: 1.2 }), { fraction: 1, text: "100% · 1.1 GB of 1.1 GB" });
+  // the bytes are in and Wren is checking them (SHA-256): say so instead of a bar that seems stuck
+  assert.deepEqual(downloadProgress({ state: "downloading", modelId: "x", label: "X", doneBytes: 1_012_000_000, totalBytes: 1_100_000_000, fraction: 0.92, checking: true }), { fraction: 0.92, text: "92% · Checking…" });
   assert.deepEqual(downloadNote({ state: "done", modelId: "parakeet-v2", label: "Parakeet TDT v2", switched: true, message: "Switched to Parakeet TDT v2." }), { tone: "ok", text: "Switched to Parakeet TDT v2." });
   assert.deepEqual(downloadNote({ state: "failed", modelId: "parakeet-v2", label: "Parakeet TDT v2", message: "Couldn't download Parakeet TDT v2: offline" }), { tone: "bad", text: "Couldn't download Parakeet TDT v2: offline" });
   assert.equal(downloadNote({ state: "idle" }), null);
@@ -1932,6 +2016,20 @@ test("Settings engine facts: a ready graphics card shows its model, where it run
     { label: "Graphics memory", value: "1.8 GB" },
   ]);
   assert.equal(engineSpecs({ ...ready, vramMb: 512 }, "fallback", false)[2].value, "512 MB");
+});
+test("Settings: a model switch's reload takes only Rust's picker fields, so a save in flight survives (finding 13)", () => {
+  // The page changed a field (still saving) when the switch reloaded settings that predate that save.
+  const mine = { starfield: false, theme: "dark", engine: { model: "parakeet-tdt-v2", computeType: "float16", language: "en", vad: false }, cohereOfferResolved: false };
+  const saved = { starfield: true, theme: "light", engine: { model: "cohere-transcribe-2.0-nano", computeType: "fp16", language: "en", vad: true }, cohereOfferResolved: true };
+  assert.deepEqual(withPickerState(mine, saved), {
+    starfield: false,
+    theme: "dark",
+    engine: { model: "cohere-transcribe-2.0-nano", computeType: "fp16", language: "en", vad: false },
+    cohereOfferResolved: true,
+  });
+  assert.equal(mine.engine.model, "parakeet-tdt-v2", "the page's copy is not mutated");
+  // Nothing loaded yet: take the whole reload.
+  assert.equal(withPickerState(null, saved), saved);
 });
 test("Settings engine facts: Apple Silicon and the processor say so; a Mac calls it unified memory", () => {
   const mlx = { state: "ready", model: "large-v3-turbo-q4", device: "mlx", vramMb: 0 };

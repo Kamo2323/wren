@@ -68,13 +68,16 @@ def test_build_prompt_ids_switches_clean_and_verbatim():
 def test_split_audio_energy_boundaries_trough_and_multichunk():
     from wren_sidecar import cohere_onnx_backend as cob
 
+    def split(x):
+        return [x[s:e] for s, e in cob.split_audio_energy_spans(x)]
+
     sr = cob.SAMPLE_RATE
     # Empty returns [].
-    assert cob.split_audio_energy(np.zeros(0, dtype=np.float32)) == []
+    assert split(np.zeros(0, dtype=np.float32)) == []
 
     # <= 35.0 s stays unsplit.
     exact_35s = np.ones(35 * sr, dtype=np.float32) * 0.2
-    chunks_35 = cob.split_audio_energy(exact_35s)
+    chunks_35 = split(exact_35s)
     assert len(chunks_35) == 1 and chunks_35[0].shape[0] == 35 * sr
 
     # 45 s loud audio with a 100 ms quiet trough at 32.3 s -> split lands at 32.3 s inside [30s, 35s].
@@ -82,7 +85,7 @@ def test_split_audio_energy_boundaries_trough_and_multichunk():
     audio_45 = (rng.standard_normal(45 * sr) * 0.3).astype(np.float32)
     trough_start = int(32.3 * sr)
     audio_45[trough_start : trough_start + 1600] = 0.0
-    chunks_45 = cob.split_audio_energy(audio_45)
+    chunks_45 = split(audio_45)
     assert len(chunks_45) == 2
     assert 30 * sr <= chunks_45[0].shape[0] <= 35 * sr
     assert abs(chunks_45[0].shape[0] - trough_start) <= 1600
@@ -92,7 +95,7 @@ def test_split_audio_energy_boundaries_trough_and_multichunk():
     audio_85 = (rng.standard_normal(85 * sr) * 0.25).astype(np.float32)
     audio_85[int(33.0 * sr) : int(33.0 * sr) + 1600] = 0.0
     audio_85[int(65.5 * sr) : int(65.5 * sr) + 1600] = 0.0
-    chunks_85 = cob.split_audio_energy(audio_85)
+    chunks_85 = split(audio_85)
     assert len(chunks_85) == 3
     assert all(0 < c.shape[0] <= 35 * sr for c in chunks_85)
     assert np.array_equal(np.concatenate(chunks_85), audio_85)
@@ -401,6 +404,54 @@ def test_transcriber_modes_trie_bias_post_correct_vad_loop_guard_and_privacy(tmp
         assert secret not in captured.err
 
 
+def test_engine_language_is_pinned_to_english_whatever_settings_say(tmp_path):
+    """Finding 4 / spec decision 8: this release always sends the English language token (62)."""
+    from types import SimpleNamespace
+
+    from wren_sidecar import cohere_onnx_backend as cob
+
+    def eos_logits(_step, _ids, _prompt, vsz):
+        lv = np.full(vsz, -20.0, dtype=np.float32)
+        lv[3] = -0.1
+        return lv
+
+    dec = _FakeDecoderSession(eos_logits, vocab_size=256)
+    t = cob.CohereOnnxTranscriber(
+        _make_stub_model_dir(tmp_path),
+        SimpleNamespace(language="fr", vad=False),
+        pad_buckets=(512,),
+        decoder_device="cpu",
+        enc_session=_FakeEncoderSession(),
+        dec_session=dec,
+        tokenizer=_make_stub_cohere_tokenizer(),
+        vad_fn=lambda a: [{"start": 0, "end": a.shape[0]}],
+    )
+    for mode in ("clean", "verbatim"):
+        t.transcribe_array(np.ones(16000, dtype=np.float32) * 0.1, transcript_mode=mode)
+        assert dec.seen_prompts[-1][-1] == cob.ENGLISH_TOKEN_ID == 62, mode
+
+
+def test_dictionary_bias_defaults_to_2_on_both_backends(tmp_path):
+    """Finding 22: 2.0 is the bias the Ticket 03b sweep picked for both platforms. The engine builds both
+    transcribers without a bias argument, so the default is what users get."""
+    import inspect
+
+    from wren_sidecar import cohere_mlx_backend as cmb, cohere_onnx_backend as cob
+
+    for cls in (cob.CohereOnnxTranscriber, cmb.CohereMlxTranscriber):
+        assert inspect.signature(cls).parameters["trie_bias"].default == 2.0, cls.__name__
+    t = cob.CohereOnnxTranscriber(
+        _make_stub_model_dir(tmp_path),
+        pad_buckets=(512,),
+        decoder_device="cpu",
+        enc_session=_FakeEncoderSession(),
+        dec_session=_FakeDecoderSession(lambda *_a: np.zeros(256, dtype=np.float32), vocab_size=256),
+        tokenizer=_make_stub_cohere_tokenizer(),
+        vad_fn=lambda a: [{"start": 0, "end": a.shape[0]}],
+    )
+    assert t.trie_bias == 2.0
+
+
 def test_cohere_streaming_thresholds_prevent_mid_speech_splits_on_short_and_medium_clips():
     from wren_sidecar import cohere_onnx_backend as cob
     from wren_sidecar.vad_stream import IncrementalVad
@@ -544,28 +595,7 @@ def test_split_matches_upstream_reference_including_last_window_edge():
 # --------------------------------------------------------------------------- loop guards
 
 
-def test_repetition_guard_keeps_short_real_repeats_and_trims_runaway_loops():
-    from wren_sidecar import cohere_onnx_backend as cob
-
-    guard = cob.CohereOnnxTranscriber._detect_repetition_trim
-    # Real speech: "ha ha ha ha ha ha ha ha" is one token x8; "no, no, no, no" is a 2-gram x4.
-    assert guard([605] * 8) is None
-    assert guard([697, 13784] * 4 + [697]) is None
-    assert guard([7, 8, 9] + [102, 110, 120] * 5) is None
-    # Runaway loops: keep one copy of the loop, drop the rest.
-    assert guard([1, 2, 3] + [605] * 16) == 4
-    assert guard([9] + [102, 110] * 8) == 3
-    assert guard([5] + [102, 110, 120, 130] * 8) == 5
-
-
-def test_token_budget_scales_with_audio_duration():
-    from wren_sidecar import cohere_onnx_backend as cob
-
-    caps = [cob.max_tokens_for_duration(s) for s in (0.5, 1.0, 5.0, 10.0, 35.0)]
-    assert caps == sorted(caps)
-    assert caps[1] < 64
-    assert caps[-1] <= 506
-    assert cob.max_tokens_for_duration(1000.0) == 506
+# The repeat trim and the token budget are tested in test_cohere_guard.py (shared with the Mac backend).
 
 
 # --------------------------------------------------------------------------- decoder file selection

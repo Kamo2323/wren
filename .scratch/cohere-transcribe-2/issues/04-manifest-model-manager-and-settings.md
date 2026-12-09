@@ -73,7 +73,7 @@ Model ids: `cohere-nano`, `parakeet-v2`, `whisper-turbo`. Errors reject with `Mo
 
 ### Behaviour Ticket 05 needs to know
 
-- `speech_model_select` saves model and compute type together, sets `cohereOfferResolved`, and calls `replace_engine`, which reloads on its own thread. The engine status event reports `starting`, then `ready`. On Windows the Cohere load and warm-up takes 5.9 to 7.4 s, so the UI must show the loading state.
+- `speech_model_select` saves model and compute type together, sets `cohereOfferResolved`, and calls `replace_engine`, which reloads on its own thread. The engine status event reports `starting`, then `ready`. On Windows the Cohere load and warm-up takes 5.9 to 7.4 s, so the UI must show the loading state. (Corrected 2026-12-09, review finding 8: Ticket 06 measured 6.1 to 12.1 s warm, median 7.9 s, and 8.0 to 8.9 s cold.)
 - After a verified download, Wren switches unless `switchWhenDone` is false, a meeting is recording (`done.switched = false`, message "... Switch to it after the meeting."), or another model was picked during the download.
 - `runtimeUpdateNeeded` means the venv predates v0.1.20. Route the user to Setup (`runtime_setup_start`). Setup rebuilds the venv and downloads Cohere Nano plus `small.en`; when it reports `done`, call `speech_model_select`. While a picker download runs, `runtime_setup_start` refuses with a plain string.
 - `save_settings` now keeps Rust's `engine.model`, `engine.computeType` and `cohereOfferResolved` (`Settings::keep_picker_state`), so a Settings page holding an old copy can't put the previous model back. The page should refetch settings after a switch to show the new model.

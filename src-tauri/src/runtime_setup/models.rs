@@ -81,7 +81,8 @@ impl std::fmt::Display for ModelError {
 #[serde(tag = "state", rename_all = "camelCase", rename_all_fields = "camelCase")]
 pub enum ModelDownloadStatus {
     Idle,
-    Downloading { model_id: String, label: String, done_bytes: u64, total_bytes: u64, fraction: f64 },
+    /// `checking`: the bytes of a file are in and Wren is checking them (SHA-256).
+    Downloading { model_id: String, label: String, done_bytes: u64, total_bytes: u64, fraction: f64, checking: bool },
     /// Verified and in place. `switched` says whether the engine is now loading it; `message` says
     /// why not (a meeting was recording, or another model was picked meanwhile).
     Done { model_id: String, label: String, switched: bool, message: String },
@@ -125,9 +126,38 @@ pub struct SpeechModels {
     pub show_upgrade_offer: bool,
     /// A meeting is recording: switching is locked.
     pub meeting_active: bool,
+    /// Speech setup is running: switching and removing are locked until it ends.
+    pub setup_running: bool,
     /// The venv lacks this platform's v0.1.20 packages (Cohere Nano and Parakeet need Setup first).
     pub runtime_update_needed: bool,
     pub download: ModelDownloadStatus,
+}
+
+/// What `speech_model_select` returns: the list, and whether the engine is reloading. Using the
+/// model that is already active changes nothing, so no Starting follows and the row must not wait.
+#[derive(Debug, Clone, Serialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct ModelSelected {
+    #[serde(flatten)]
+    pub list: SpeechModels,
+    pub reloading: bool,
+}
+
+/// What locks the Model picker now. A meeting locks switching. Setup locks switching and removing,
+/// since it may be replacing the venv and the model files a new engine would open.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Locks {
+    pub meeting_active: bool,
+    pub setup_running: bool,
+}
+
+fn setup_running_error() -> ModelError {
+    ModelError::new(ModelErrorCode::SetupRunning, "Speech setup is running. Try again when it has finished.")
+}
+
+/// The Backup model, kept for computers without a supported graphics card: never removable.
+fn is_backup(engine: &EngineSettings, folder: &str) -> bool {
+    folder == engine.cpu_fallback_model || folder == manifest::BACKUP_MODEL
 }
 
 fn is_installed(layout: &Layout, folder: &str, pins: &ModelPins) -> bool {
@@ -140,7 +170,7 @@ fn runtime_outdated(layout: &Layout) -> bool {
 
 /// The Model picker rows for this platform, plus a read-only `custom` row when `engine.model` is
 /// not one of them. Filesystem only (folder sizes are summed, nothing is hashed).
-pub fn catalog_status(layout: &Layout, settings: &Settings, download: &ModelDownloadStatus, meeting_active: bool) -> SpeechModels {
+pub fn catalog_status(layout: &Layout, settings: &Settings, download: &ModelDownloadStatus, locks: Locks) -> SpeechModels {
     let engine = &settings.engine;
     let downloading = match download {
         ModelDownloadStatus::Downloading { model_id, .. } => Some(model_id.as_str()),
@@ -157,32 +187,40 @@ pub fn catalog_status(layout: &Layout, settings: &Settings, download: &ModelDown
         }
     }
     if manifest::catalog_entry_for_folder(&engine.model).is_none() {
-        let dir = layout.models.join(&engine.model);
-        let installed = dir.exists();
-        models.push(SpeechModelEntry {
-            id: CUSTOM_ID.into(),
-            label: Path::new(&engine.model).file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| engine.model.clone()),
-            description: "Your own model, set in settings.json.".into(),
-            model: engine.model.clone(),
-            compute_type: engine.compute_type.clone(),
-            download_bytes: 0,
-            disk_bytes: if installed { dir_size(&dir) } else { 0 },
-            installed,
-            active: true,
-            downloadable: false,
-            removable: false,
-            needs_runtime_update: false,
-            custom: true,
-        });
+        models.push(custom_row(layout, engine, supported));
     }
     SpeechModels {
         supported,
         models,
         active_model: engine.model.clone(),
         show_upgrade_offer: settings.show_cohere_upgrade_offer(),
-        meeting_active,
+        meeting_active: locks.meeting_active,
+        setup_running: locks.setup_running,
         runtime_update_needed: supported && outdated,
         download: download.clone(),
+    }
+}
+
+/// The read-only row for `engine.model` when the picker doesn't list it. Without a picker on this
+/// computer (an Intel Mac, Linux) that is usually Wren's default, which the user never chose.
+pub(crate) fn custom_row(layout: &Layout, engine: &EngineSettings, supported: bool) -> SpeechModelEntry {
+    let dir = layout.models.join(&engine.model);
+    let installed = dir.exists();
+    let description = if supported { "Your own model, set in settings.json." } else { "Set in settings. This computer can't switch speech models." };
+    SpeechModelEntry {
+        id: CUSTOM_ID.into(),
+        label: Path::new(&engine.model).file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| engine.model.clone()),
+        description: description.into(),
+        model: engine.model.clone(),
+        compute_type: engine.compute_type.clone(),
+        download_bytes: 0,
+        disk_bytes: if installed { dir_size(&dir) } else { 0 },
+        installed,
+        active: true,
+        downloadable: false,
+        removable: false,
+        needs_runtime_update: false,
+        custom: true,
     }
 }
 
@@ -199,7 +237,7 @@ fn row(
     let installed = is_installed(layout, &pick.model, pins);
     let active = engine.model == pick.model;
     let busy = downloading == Some(entry.id.as_str());
-    let protected = pick.model == engine.cpu_fallback_model || pick.model == "small.en";
+    let protected = is_backup(engine, &pick.model);
     SpeechModelEntry {
         id: entry.id.clone(),
         label: entry.label.clone(),
@@ -236,10 +274,13 @@ fn runtime_update_error(label: &str) -> ModelError {
 
 /// Switch the engine to picker model `model_id`: sets `engine.model` and its compute type together
 /// and answers the Cohere offer. Returns whether the engine settings changed (the caller saves and
-/// restarts the engine). Refused while a meeting records, for a model not on disk, and for a model
-/// whose platform packages the venv lacks.
-pub fn select_model(settings: &mut Settings, layout: &Layout, model_id: &str, meeting_active: bool) -> Result<bool, ModelError> {
-    if meeting_active {
+/// restarts the engine). Refused while a meeting records, while Setup runs, for a model not on disk,
+/// and for a model whose platform packages the venv lacks.
+pub fn select_model(settings: &mut Settings, layout: &Layout, model_id: &str, locks: Locks) -> Result<bool, ModelError> {
+    if locks.setup_running {
+        return Err(setup_running_error());
+    }
+    if locks.meeting_active {
         return Err(ModelError::new(
             ModelErrorCode::MeetingActive,
             "You can't switch speech models while a meeting is recording. Stop the meeting first.",
@@ -261,13 +302,23 @@ pub fn select_model(settings: &mut Settings, layout: &Layout, model_id: &str, me
 }
 
 /// Delete an installed, inactive picker model's folder. Never the active model, never the Backup
-/// model, never one downloading now, and never a folder Wren didn't make.
-pub fn remove_model(layout: &Layout, engine: &EngineSettings, model_id: &str, downloading: Option<&str>) -> Result<(), ModelError> {
+/// model, never one downloading now, never while Setup runs (it may be re-checking the folder), and
+/// never a folder Wren didn't make.
+pub fn remove_model(
+    layout: &Layout,
+    engine: &EngineSettings,
+    model_id: &str,
+    downloading: Option<&str>,
+    setup_running: bool,
+) -> Result<(), ModelError> {
+    if setup_running {
+        return Err(setup_running_error());
+    }
     let (entry, pick) = lookup(model_id)?;
     if pick.model == engine.model {
         return Err(ModelError::new(ModelErrorCode::ActiveModel, format!("{} is in use. Switch to another model first.", entry.label)));
     }
-    if pick.model == engine.cpu_fallback_model || pick.model == "small.en" {
+    if is_backup(engine, &pick.model) {
         return Err(ModelError::new(ModelErrorCode::BackupModel, "Wren keeps its backup model for computers without a supported graphics card."));
     }
     if downloading == Some(model_id) {
@@ -431,6 +482,7 @@ impl Downloads {
             done_bytes: 0,
             total_bytes: job.pins.bytes(),
             fraction: 0.0,
+            checking: false,
         });
         let inner = self.inner.clone();
         let spawned = std::thread::Builder::new().name("wren-model-download".into()).spawn(move || {
@@ -468,6 +520,16 @@ impl Downloads {
                 self.inner.set(ModelDownloadStatus::Idle);
                 Err(ModelError::new(ModelErrorCode::Failed, format!("Couldn't start the download ({e}).")))
             }
+        }
+    }
+
+    /// A finished or failed download's status goes back to Idle (and the UI is told), so its note
+    /// doesn't outlive a later Use or Remove. A download in progress is left alone.
+    pub fn clear_finished(&self) {
+        let mut cur = self.inner.status.lock();
+        if matches!(*cur, ModelDownloadStatus::Done { .. } | ModelDownloadStatus::Failed { .. }) {
+            *cur = ModelDownloadStatus::Idle;
+            (self.inner.emit)(&cur);
         }
     }
 
@@ -511,17 +573,21 @@ impl Inner {
         let client = download::client()?;
         let total = job.pins.bytes();
         let mut last = Instant::now();
-        let mut progress = |done: u64| {
-            if last.elapsed() < EMIT_EVERY && done < total {
+        let mut was_checking = false;
+        let mut progress = |done: u64, checking: bool| {
+            // A change into or out of checking always shows: the check of a big file takes a while.
+            if last.elapsed() < EMIT_EVERY && done < total && checking == was_checking {
                 return;
             }
             last = Instant::now();
+            was_checking = checking;
             self.set(ModelDownloadStatus::Downloading {
                 model_id: job.model_id.clone(),
                 label: job.label.clone(),
                 done_bytes: done,
                 total_bytes: total,
                 fraction: if total == 0 { 1.0 } else { (done as f64 / total as f64).clamp(0.0, 1.0) },
+                checking,
             });
         };
         // The model isn't the one the engine has open (it wasn't installed), so nothing is stopped.

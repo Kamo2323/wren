@@ -1,16 +1,50 @@
 # Wren — handoff and decision log
 
-## Cohere Ticket 06: reviews and live checks done, fix pass running (2026-12-09)
+## Cohere Ticket 06: fix pass merged, Mac verification and head-to-head timing next (2026-12-09)
 
 - **State:** the branch `feat/cohere-transcribe-2-and-model-picker` is pushed, at `d214837`. Two code reviews (06a standards, 06b spec) and two live checks (06c Windows, 06d Mac) are done. Their 23 findings are in `.scratch/cohere-transcribe-2/review-findings.md`, the single list to work from.
 - **Live results:** Windows passed Gate V7 and the real-app checks for Setup, the picker, the banner, the meeting lock and one dictation. The Mac passed pytest `115 passed, 1 skipped`, Rust `609 passed`, Gate V7 over MLX, a 0.84 GB peak footprint, and the real-app checks for Setup, the picker and the banner. Dictation inside the app on the Mac was not tested.
-- **Running:** 06e, an Opus 5.5 high fix agent in its own worktree, fixes findings 1 to 23.
-- **Next:** merge 06e. Then, in parallel: a Mac agent verifies the MLX changes (the runaway guard keeps output bit-identical, the language pin) and runs the Parakeet vs Cohere head-to-head dictation timing; a Windows agent runs the same head-to-head. Maximilian asked for the head-to-head on 2026-12-09. Then record every gate in `verification.md`, resolve Ticket 06, and clean up worktrees, including the Mac's `/Users/maximilian/Code/Wren-cohere` (5.1 GB of `target`).
+- **06e merged** into `feat/cohere-transcribe-2-and-model-picker` on 2026-12-09. Its own section is below.
+- **Next:** in parallel: a Mac agent verifies the MLX changes (the runaway guard keeps output bit-identical, the language pin) and runs the Parakeet vs Cohere head-to-head dictation timing; a Windows agent runs the same head-to-head. Maximilian asked for the head-to-head on 2026-12-09. Then record every gate in `verification.md`, resolve Ticket 06, and clean up worktrees, including the Mac's `/Users/maximilian/Code/Wren-cohere` (5.1 GB of `target`).
 - **For Maximilian to review:** the model descriptions and the banner copy. "Most accurate." is being replaced with a measured statement.
 - **Costly to rediscover:**
   - Set `PYTHONDONTWRITEBYTECODE=1` for every bench-venv run. Its base Python is in `%LOCALAPPDATA%\Wren\runtime\python`, and a profiling run left 3 stdlib `.pyc` files there. They are harmless and were left in place.
   - Seeded Windows test homes: `%TEMP%\wren-t06-live\homeA` and `homeC`.
   - On the Mac, the agent drives the app by serving `dist` on port 1420 and injecting DOM clicks. T3 Code runs full screen on another Space, so Accessibility can't see the window.
+## Cohere review fix pass: findings 1 to 23 (2026-12-09)
+
+- **Branch:** `t3/fix-cohere-transcribe-findings` (T3 worktree `t3-cd6f5438-06c30ee98f8aade8`), from `d214837`. Not merged or pushed. Each finding's status and commit is in `.scratch/cohere-transcribe-2/review-findings.md` under "Fix pass status".
+- **Done:** 21 findings are fixed. Finding 16 is fixed by mechanism but did not reproduce here. Findings 18 and 20 were investigated and the code was left as it is (reasons in the findings file).
+- **Checks on Windows, final HEAD:**
+  - `pytest sidecar/tests`: 116 passed, 25 skipped. The skips are Mac-only MLX tests.
+  - `cargo test --lib`: 564 passed, 0 failed, 18 ignored.
+  - Clippy: 26 warnings, which is the cap.
+  - `npm run build`, `node scripts/unit-tests.mjs` and `node scripts/check-pages.mjs` pass.
+  - Gate V1: 4/4 exact, loaded from `%TEMP%\wren-t06-v7\models` with the static CUDA-graph decoder.
+- **For Maximilian:**
+  - The Cohere picker copy (finding 6) is a placeholder for you to review: "Fewer errors than Parakeet in Wren's tests. Drops ums from dictation." It has to stay under 80 characters, and a Rust test checks that.
+  - Finding 16 did not reproduce. The old code read 2109 MB in 4 of 4 runs.
+- **Not done:**
+  - No real-app run of findings 15 or 19. The unit tests cover the logic.
+  - Every Mac check (below).
+- **Mac checklist, for the verification agent (8 GB M2, this branch):**
+  1. `python -m pytest sidecar/tests` with the 8-bit MLX model present. These new Mac-only tests in `test_cohere_mlx.py` must run and pass:
+     - `test_engine_language_is_pinned_to_english_whatever_settings_say` (finding 4)
+     - `test_a_runaway_loop_is_trimmed_to_one_copy`, biased and unbiased (finding 5)
+     - `test_the_token_budget_stops_a_decoder_that_never_repeats`, biased and unbiased (finding 5)
+     - `test_each_chunk_gets_the_duration_budget` (finding 5)
+     - `test_transcription_language_is_english` (runs anywhere)
+     - `test_cohere_guard.py`: 6 tests
+  2. Gate V1 plus the 41-clip corpus in both modes. The output must be bit-identical to the run before this fix (`d214837`). The MLX decode loop now calls `stop_decoding` after every token and caps each chunk at 12 tokens per second plus 24, so clips that don't loop must not change.
+  3. `cargo test --manifest-path src-tauri/Cargo.toml --lib`: 0 failed.
+  4. In the debug app, download Parakeet in the picker. Each large file should verify in seconds, not about 2 minutes, and the row should say "Checking…" while it does (findings 17 and 23).
+  5. In the debug app, start Repair, then open Settings. Use and Remove must be disabled with the Setup note, and a Remove through the command must be refused (finding 2). Repair for a Parakeet user must not download Cohere (finding 1).
+  6. Cancel a Parakeet download 6 times. The row must go back to Download every time (finding 19).
+- **Costly to rediscover:**
+  - Model-backed tests in `test_protocol.py` default to `%LOCALAPPDATA%\Wren\models`. Run pytest with `WREN_MODELS_DIR=%TEMP%\wren-t06-v7\models WREN_TEST_MODEL=small.en`. Earlier full runs in this pass may have read that folder; nothing was written to it.
+  - `check-pages.mjs` serves `dist/`, so run `npm run build` first or it fails with `ERR_HTTP_RESPONSE_CODE_FAILURE`.
+  - Release builds already compile every crate at opt-level 3. Only debug builds hashed slowly.
+- **Next step:** the Mac verification agent runs the checklist above. Then merge into `feat/cohere-transcribe-2-and-model-picker` and run the queued head-to-head dictation timing.
 
 ## Cohere Ticket 04 landed: manifest, Model picker commands, settings migration (2026-12-08)
 

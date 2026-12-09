@@ -23,6 +23,7 @@ use crate::paths::Paths;
 use crate::settings::EngineSettings;
 use anyhow::{Context, Result, anyhow, bail};
 use download::Cancelled;
+pub use manifest::BACKUP_MODEL;
 use manifest::{ModelPins, PlatformPins, UvBuild};
 use parking_lot::Mutex;
 use serde::Serialize;
@@ -208,13 +209,14 @@ fn venv_of(python: &Path) -> Option<&Path> {
 
 /// Why the engine cannot start yet, or `None` when its files are in place. Filesystem only (fast):
 /// the supervisor asks before every launch, so a fresh install shows setup instead of a crash loop.
-/// Only the pinned setup models are checked for presence; a custom model name is the user's own business.
+/// The setup models and the Model picker models are checked for presence; a custom model name is
+/// the user's own business.
 pub fn engine_files_missing(python: &Path, models_dir: &Path, settings: &EngineSettings) -> Option<String> {
     if !python.is_file() {
         return Some("Speech recognition isn't set up on this computer yet.".into());
     }
-    let (pins, _) = manifest::platform()?;
-    if pins.models.contains(&settings.model) {
+    manifest::platform()?;
+    if is_setup_model(&settings.model) {
         let model = &manifest::manifest().models[&settings.model];
         if !model.present_in(&models_dir.join(&settings.model)) {
             return Some("The speech model hasn't been downloaded yet.".into());
@@ -226,18 +228,54 @@ pub fn engine_files_missing(python: &Path, models_dir: &Path, settings: &EngineS
     None
 }
 
-/// Wren's own setup started (its temporary folder is still there) and a pinned model is still
+/// True when setup can fetch model folder `name` on this platform: one of the platform's setup
+/// models (the default Speech model and the Backup model) or a Model picker model.
+fn is_setup_model(name: &str) -> bool {
+    let Some((pins, _)) = manifest::platform() else { return false };
+    manifest::manifest().models.contains_key(name)
+        && (pins.models.iter().any(|n| n == name) || manifest::catalog_entry_for_folder(name).is_some())
+}
+
+/// The model folders a setup run puts in place, and the Setup screen lists, the Backup model last.
+/// - First run (no speech runtime yet): the manifest's list, which is the default Speech model and
+///   the Backup model. The active model is added when settings name another picker model, so the
+///   engine has its model once setup ends.
+/// - Every other run (a Repair, a runtime update the Model picker asked for, an active model whose
+///   folder is missing): the active model when it is a picker model, the model the user asked for,
+///   and the Backup model. A model nobody uses is never fetched.
+pub(crate) fn setup_models(layout: &Layout, active: &str, requested: Option<&str>) -> Vec<String> {
+    let Some((pins, _)) = manifest::platform() else { return Vec::new() };
+    let first_run = !venv_python(&layout.venv()).is_file();
+    let mut out: Vec<String> = Vec::new();
+    let mut add = |name: &str| {
+        if name != BACKUP_MODEL && is_setup_model(name) && !out.iter().any(|n| n == name) {
+            out.push(name.to_string());
+        }
+    };
+    if first_run {
+        pins.models.iter().for_each(|n| add(n));
+    }
+    add(active);
+    if let Some(r) = requested {
+        add(r);
+    }
+    if is_setup_model(BACKUP_MODEL) {
+        out.push(BACKUP_MODEL.to_string());
+    }
+    out
+}
+
+/// Wren's own setup started (its temporary folder is still there) and one of its models is still
 /// missing: e.g. it was paused or Wren quit while the backup model downloaded. The main model may
 /// already work, but setup stays open until everything it promised is in place.
-fn unfinished(layout: &Layout) -> Option<String> {
+fn unfinished(layout: &Layout, models: &[String]) -> Option<String> {
     if repair_pending(layout) {
         return Some("A speech repair didn't finish: Wren checks every file again when you continue.".into());
     }
     if !layout.cache.exists() {
         return None;
     }
-    let (pins, _) = manifest::platform()?;
-    let missing = pins.models.iter().any(|n| !manifest::manifest().models[n].present_in(&layout.models.join(n)));
+    let missing = models.iter().any(|n| !manifest::manifest().models[n].present_in(&layout.models.join(n)));
     missing.then(|| "Speech setup didn't finish: some files are still to download.".to_string())
 }
 
@@ -310,8 +348,8 @@ fn platform_label() -> &'static str {
     }
 }
 
-/// What setup would do now (no network; quick).
-pub fn plan(layout: &Layout) -> Plan {
+/// What setup would do now for model folders `models` (see `setup_models`; no network; quick).
+pub fn plan(layout: &Layout, models: &[String]) -> Plan {
     let free = free_space(&layout.runtime);
     let mut plan = Plan {
         supported: false,
@@ -333,18 +371,18 @@ pub fn plan(layout: &Layout) -> Plan {
         done: venv_done,
     });
     let mut remaining_models = 0u64;
-    for (i, name) in pins.models.iter().enumerate() {
+    for name in models {
         let m = &manifest::manifest().models[name];
         let done = m.present_in(&layout.models.join(name));
         // What is still to come down (an interrupted download keeps what it already has).
         let remaining = m.bytes().saturating_sub(staged_bytes(&layout.cache, name, m));
         plan.parts.push(Part {
             id: format!("model:{name}"),
-            label: if i == 0 {
+            label: if name == BACKUP_MODEL {
+                format!("Backup model for slower computers ({name})")
+            } else {
                 let shown = manifest::catalog_entry_for_folder(name).map_or(name.as_str(), |(c, _)| c.label.as_str());
                 format!("Speech model ({shown})")
-            } else {
-                format!("Backup model for slower computers ({name})")
             },
             bytes: if done { m.bytes() } else { remaining },
             done,
@@ -373,9 +411,15 @@ pub struct Hooks {
 }
 
 type Emit = Box<dyn Fn(&SetupStatus) + Send + Sync>;
+/// Reads the engine settings in force now: Settings can switch the model while Wren runs.
+pub type EngineReader = Box<dyn Fn() -> EngineSettings + Send + Sync>;
 
 struct Inner {
     layout: Layout,
+    engine: EngineReader,
+    /// Folder of the Model picker model that sent the user to Setup (a runtime update), kept across
+    /// a pause and cleared when setup is done.
+    requested: Mutex<Option<String>>,
     status: Mutex<SetupStatus>,
     emit: Emit,
     cancel: AtomicBool,
@@ -395,15 +439,19 @@ pub struct Service {
 }
 
 impl Service {
-    pub fn new(layout: Layout, python: &Path, settings: &EngineSettings, emit: Emit) -> Self {
-        let initial = match engine_files_missing(python, &layout.models, settings).or_else(|| unfinished(&layout)) {
-            Some(reason) => SetupStatus::Needed { reason, plan: plan(&layout) },
+    pub fn new(layout: Layout, python: &Path, engine: EngineReader, emit: Emit) -> Self {
+        let settings = engine();
+        let models = setup_models(&layout, &settings.model, None);
+        let initial = match engine_files_missing(python, &layout.models, &settings).or_else(|| unfinished(&layout, &models)) {
+            Some(reason) => SetupStatus::Needed { reason, plan: plan(&layout, &models) },
             None => SetupStatus::NotNeeded,
         };
         tracing::info!(needed = !matches!(initial, SetupStatus::NotNeeded), "speech setup check");
         Self {
             inner: Arc::new(Inner {
                 layout,
+                engine,
+                requested: Mutex::new(None),
                 status: Mutex::new(initial),
                 emit,
                 cancel: AtomicBool::new(false),
@@ -419,7 +467,7 @@ impl Service {
         // Free space changes while the screen is open: refresh the plan of an idle status.
         let mut s = self.inner.status.lock();
         if let SetupStatus::Needed { plan: p, .. } = &mut *s {
-            *p = plan(&self.inner.layout);
+            *p = self.inner.plan();
         }
         s.clone()
     }
@@ -429,12 +477,18 @@ impl Service {
     }
 
     /// Start (or resume, or repair) in the background. `repair` also re-checks files that look present.
-    pub fn start(&self, repair: bool, hooks: Hooks) -> Result<(), String> {
+    /// `requested` is the Model picker id that sent the user here to update the runtime: setup fetches
+    /// it too. A resume without one keeps the earlier request.
+    pub fn start(&self, repair: bool, requested: Option<&str>, hooks: Hooks) -> Result<(), String> {
         if manifest::platform().is_none() {
             return Err("Automatic speech setup isn't available on this computer.".into());
         }
         if self.inner.running.swap(true, Ordering::SeqCst) {
             return Err("Speech setup is already running.".into());
+        }
+        if let Err(e) = self.inner.set_request(requested) {
+            self.inner.running.store(false, Ordering::SeqCst);
+            return Err(e);
         }
         // Written before anything changes; a retry or relaunch then repairs again (see `repair_marker`).
         if repair && let Err(e) = set_repair_pending(&self.inner.layout) {
@@ -462,7 +516,7 @@ impl Service {
                     };
                     inner.log(&format!("stopped at {step}: {err:#}"));
                     tracing::warn!(%step, paused, error = %format!("{err:#}"), "speech setup stopped");
-                    inner.set(SetupStatus::Failed { plan: plan(&inner.layout), step, message, paused });
+                    inner.set(SetupStatus::Failed { plan: inner.plan(), step, message, paused });
                     if inner.quiesced.swap(false, Ordering::SeqCst) {
                         // It reports "needs setup" (or runs, if the files it needs are complete).
                         (hooks.installed)();
@@ -514,6 +568,7 @@ impl Service {
                     // The repair (if any) is complete only now: the new engine really works.
                     let _ = std::fs::remove_file(repair_marker(&self.inner.layout));
                     *self.inner.awaiting.lock() = None;
+                    *self.inner.requested.lock() = None;
                     Some(SetupStatus::Done { model: model.clone(), device: device.clone() })
                 }
                 (SetupStatus::Starting { plan }, EngineStatus::Failed { reason }) => Some(SetupStatus::Failed {
@@ -529,10 +584,10 @@ impl Service {
                     paused: false,
                 }),
                 (SetupStatus::NotNeeded, EngineStatus::NeedsSetup { reason }) if !self.is_running() => {
-                    Some(SetupStatus::Needed { reason: reason.clone(), plan: plan(&self.inner.layout) })
+                    Some(SetupStatus::Needed { reason: reason.clone(), plan: self.inner.plan() })
                 }
                 // Files put in place another way (the developer scripts); not while Wren's own setup is unfinished.
-                (SetupStatus::Needed { .. }, EngineStatus::Ready { .. }) if unfinished(&self.inner.layout).is_none() => {
+                (SetupStatus::Needed { .. }, EngineStatus::Ready { .. }) if unfinished(&self.inner.layout, &self.inner.models()).is_none() => {
                     Some(SetupStatus::NotNeeded)
                 }
                 _ => None,
@@ -614,6 +669,25 @@ impl<T> StepContext<T> for Result<T> {
 }
 
 impl Inner {
+    /// The model folders this run (or the next) puts in place: see `setup_models`.
+    fn models(&self) -> Vec<String> {
+        setup_models(&self.layout, &(self.engine)().model, self.requested.lock().as_deref())
+    }
+
+    fn plan(&self) -> Plan {
+        plan(&self.layout, &self.models())
+    }
+
+    /// Records the Model picker model that sent the user to Setup. `None` keeps an earlier request
+    /// (a resume after a pause).
+    fn set_request(&self, requested: Option<&str>) -> Result<(), String> {
+        let Some(id) = requested else { return Ok(()) };
+        let (_, pick) =
+            manifest::catalog_entry(id).ok_or_else(|| format!("Wren doesn't know the speech model \"{id}\"."))?;
+        *self.requested.lock() = Some(pick.model.clone());
+        Ok(())
+    }
+
     fn set(&self, s: SetupStatus) {
         let mut cur = self.status.lock();
         *cur = s.clone();
@@ -637,7 +711,9 @@ impl Inner {
         let (pins, uv) = manifest::platform().ok_or_else(|| ("check".to_string(), anyhow!("unsupported computer")))?;
         let layout = &self.layout;
         self.log(&format!("--- speech setup (repair: {repair}, uv {}, python {})", manifest::manifest().uv.version, manifest::manifest().python));
-        let first_plan = plan(layout);
+        // Fixed for the whole run: the list must not change when the new runtime is swapped in.
+        let models = self.models();
+        let first_plan = plan(layout, &models);
         {
             // Show something at once; the import check below can take a few seconds.
             let mut p = Progress::new(self, first_plan.clone(), vec![Step { id: "check", label: "Checking what's already here", weight: 1.0 }]);
@@ -649,7 +725,7 @@ impl Inner {
         let venv_ok = venv_python(&layout.venv()).is_file() && verify_imports(&venv_python(&layout.venv()), pins, &self.cancel).is_ok();
         self.check_cancel().at("check")?;
         let mut models_needed = Vec::new();
-        for name in &pins.models {
+        for name in &models {
             let m = &manifest::manifest().models[name];
             let dir = layout.models.join(name);
             let ok = if repair { model_verified(&dir, m, &self.cancel).at("check")? } else { m.present_in(&dir) };
@@ -728,10 +804,16 @@ impl Inner {
             let mut base = 0u64;
             for name in &models_needed {
                 let m = &manifest::manifest().models[name];
-                let mut on_progress = |done: u64| {
+                let mut on_progress = |done: u64, checking: bool| {
                     let all = base + done;
                     let fetched = all.saturating_sub(already);
-                    progress.update(fetched as f64 / model_bytes.max(1) as f64, &format!("models: {} of {}", mb(all), mb(full)));
+                    let fraction = fetched as f64 / model_bytes.max(1) as f64;
+                    if checking {
+                        // Shown at once (not throttled): the check of a big file takes a while.
+                        progress.emit(fraction, &format!("models: {} of {}, checking the download", mb(all), mb(full)), true);
+                    } else {
+                        progress.update(fraction, &format!("models: {} of {}", mb(all), mb(full)));
+                    }
                 };
                 install_model(&client, &layout.hf_base, name, m, &layout.models, &layout.cache, &self.cancel, &mut on_progress, &|| {
                     self.quiesce(hooks)
@@ -745,7 +827,7 @@ impl Inner {
         // 6. Hand over to the engine; Done comes from `on_engine_status`.
         write_runtime_marker(layout, pins);
         progress.begin("engine", "Loading the model and transcribing a short test clip.");
-        let final_plan = plan(layout);
+        let final_plan = plan(layout, &models);
         self.log("files in place; starting the engine");
         {
             // Under the status lock, so not even the new engine's first event can arrive before we
@@ -779,7 +861,7 @@ impl Inner {
         let archive_name = uv.url.rsplit('/').next().unwrap_or("uv-archive");
         let archive = dir.join(archive_name);
         let size = uv.size;
-        download::fetch(client, &uv.url, &archive, uv.size, &uv.sha256, &self.cancel, &mut |b| {
+        download::fetch(client, &uv.url, &archive, uv.size, &uv.sha256, &self.cancel, &mut |b, _| {
             progress.update(b as f64 / size as f64, &format!("{} of {}", mb(b), mb(size)))
         })?;
         let unpack = dir.join("unpack");
@@ -1097,7 +1179,7 @@ pub(crate) fn install_model(
     models_dir: &Path,
     cache: &Path,
     cancel: &AtomicBool,
-    progress: &mut dyn FnMut(u64),
+    progress: &mut dyn FnMut(u64, bool),
     quiesce: &dyn Fn(),
 ) -> Result<()> {
     let dest = models_dir.join(name);
@@ -1112,10 +1194,10 @@ pub(crate) fn install_model(
             std::fs::copy(&existing, &staged).with_context(|| format!("cannot reuse {}", existing.display()))?;
         } else {
             let start = done;
-            download::fetch(client, &m.file_url(base, f), &staged, f.size, &f.sha256, cancel, &mut |b| progress(start + b))?;
+            download::fetch(client, &m.file_url(base, f), &staged, f.size, &f.sha256, cancel, &mut |b, checking| progress(start + b, checking))?;
         }
         done += f.size;
-        progress(done);
+        progress(done, false);
     }
     std::fs::write(stage.join(REVISION_MARKER), format!("{}\n", m.revision))?;
     quiesce();

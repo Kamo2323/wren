@@ -215,7 +215,7 @@ export interface SpeechModelEntry {
 /** Model picker download (`runtime_setup::models::ModelDownloadStatus`, event `app://model-download`). */
 export type ModelDownloadStatus =
   | { state: "idle" }
-  | { state: "downloading"; modelId: string; label: string; doneBytes: number; totalBytes: number; fraction: number }
+  | { state: "downloading"; modelId: string; label: string; doneBytes: number; totalBytes: number; fraction: number; checking?: boolean }
   | { state: "done"; modelId: string; label: string; switched: boolean; message: string }
   | { state: "failed"; modelId: string; label: string; message: string };
 
@@ -226,9 +226,14 @@ export interface SpeechModels {
   activeModel: string;
   showUpgradeOffer: boolean;
   meetingActive: boolean;
+  /** Speech setup is running: Use and Remove are off until it ends. */
+  setupRunning: boolean;
   runtimeUpdateNeeded: boolean;
   download: ModelDownloadStatus;
 }
+
+/** `speech_model_select`: the list, and whether the engine reloads (false when the model was already active). */
+export type ModelSelected = SpeechModels & { reloading: boolean };
 
 export type ModelErrorCode =
   | "unsupported"

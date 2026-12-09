@@ -35,7 +35,10 @@ TYPES = (
 
 
 class ProtocolError(ValueError):
-    """A line that is not a valid v1 message. The message never quotes the line itself."""
+    """A line that is not a valid v1 message. The message never quotes the line itself.
+    `request_id` is the request's id when the line was a v1 object with a string id, else None."""
+
+    request_id: str | None = None
 
 
 def encode(msg: dict[str, Any]) -> str:
@@ -53,6 +56,33 @@ def _parse_transcript_mode(msg: dict[str, Any]) -> str:
 
 
 def parse(line: str | bytes) -> dict[str, Any]:
+    """The message on `line`, checked. Raises ProtocolError; see `rejection` for the reply."""
+    try:
+        return _parse(line)
+    except ProtocolError as e:
+        if e.request_id is None:
+            e.request_id = _readable_id(line)
+        raise
+
+
+def _readable_id(line: str | bytes) -> str | None:
+    """The id of a v1 request that failed a check, so the error can answer that request."""
+    try:
+        msg = json.loads(line)
+    except (json.JSONDecodeError, UnicodeDecodeError):
+        return None
+    if not isinstance(msg, dict) or msg.get("v") != VERSION:
+        return None
+    rid = msg.get("id")
+    return rid if isinstance(rid, str) and rid else None
+
+
+def rejection(e: ProtocolError) -> dict[str, Any]:
+    """The error reply to a line that failed `parse`: it names the request when its id could be read."""
+    return error(e.request_id, "INTERNAL", f"bad request: {e}")
+
+
+def _parse(line: str | bytes) -> dict[str, Any]:
     if isinstance(line, bytes):
         try:
             line = line.decode("utf-8")
