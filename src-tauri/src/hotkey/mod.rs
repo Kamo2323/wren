@@ -18,7 +18,8 @@ use chord::{ChordOutput, TriggerSpec};
 pub use recorder::ShortcutRecordEvent;
 
 #[cfg(target_os = "macos")]
-const DEFAULT_TRIGGER_PACKED: u64 = TriggerSpec::pair(0x00FF, crate::constants::VK_CHORD_CTRL, false).pack();
+const DEFAULT_TRIGGER_PACKED: u64 =
+    TriggerSpec::pair(crate::settings::ModifierKey::Fn.to_chord_vk(), crate::constants::VK_CHORD_CTRL, false).pack();
 #[cfg(not(target_os = "macos"))]
 const DEFAULT_TRIGGER_PACKED: u64 =
     TriggerSpec::pair(crate::constants::VK_CHORD_CTRL, crate::constants::VK_CHORD_WIN, true).pack();

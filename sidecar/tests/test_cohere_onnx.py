@@ -517,7 +517,8 @@ def test_engine_load_transcriber_dispatches_cohere_on_windows_cuda(tmp_path, mon
     assert created == [(model_dir, "fp16")]
     assert any("cohere-transcribe-2.0-nano" in m and "cuda" in m for _, m in logs)
 
-    # If ONNX CUDA is unavailable for Cohere, load_transcriber falls back cleanly to CPU fallback.
+    # If ONNX CUDA is unavailable and small.en is not installed, BackupModelMissing is raised so
+    # Wren can offer an on-demand download; once small.en is present, it falls back cleanly to CPU.
     monkeypatch.setattr(cob, "cohere_onnx_problem", lambda: "CUDAExecutionProvider unavailable")
     fallback_calls: list[tuple[str, str, str]] = []
 
@@ -528,6 +529,13 @@ def test_engine_load_transcriber_dispatches_cohere_on_windows_cuda(tmp_path, mon
         return d
 
     monkeypatch.setattr(engine, "_load", fake_load)
+    logs.clear()
+    with pytest.raises(engine.BackupModelMissing):
+        engine.load_transcriber(cfg, lambda lvl, msg: logs.append((lvl, msg)))
+
+    backup_dir = tmp_path / "small.en"
+    backup_dir.mkdir(exist_ok=True)
+    (backup_dir / "model.bin").write_bytes(b"stub")
     logs.clear()
     fb = engine.load_transcriber(cfg, lambda lvl, msg: logs.append((lvl, msg)))
     assert fb.device == "cpu"

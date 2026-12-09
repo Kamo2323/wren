@@ -462,8 +462,27 @@ pub(crate) fn setup_models_for_tier(
 }
 
 /// Convenience wrapper using the detected **Runtime tier** and normal setup mode.
+#[cfg(test)]
 pub(crate) fn setup_models(layout: &Layout, active: &str, requested: Option<&str>) -> Vec<String> {
     setup_models_for_tier(layout, gpu::detect_runtime_tier(), active, requested, SetupMode::Normal)
+}
+
+/// True when a prior Wren installation already has a completed speech runtime (`.venv` plus at
+/// least one installed manifest model) and no interrupted setup or pending repair markers.
+/// Used at startup so pre-v0.2.0 updaters without a saved `settings.json` skip the Welcome guide,
+/// while a fresh user who quit mid-download still resumes onboarding where they left off.
+pub fn has_completed_install(paths: &crate::paths::Paths) -> bool {
+    if !paths.runtime_python().is_file() {
+        return false;
+    }
+    let layout = Layout::from_paths(paths);
+    if layout.cache.exists() || repair_pending(&layout) {
+        return false;
+    }
+    manifest::manifest()
+        .models
+        .iter()
+        .any(|(name, m)| m.present_in(&layout.models.join(name)))
 }
 
 /// Wren's own setup started (its temporary folder is still there) and one of its models is still
@@ -725,9 +744,6 @@ impl Service {
 
     /// Upgrade a `WindowsCpu` install to the `WindowsGpu` runtime + Cohere Transcribe 2 Nano.
     pub fn start_gpu_upgrade(&self, hooks: Hooks) -> Result<(), String> {
-        if gpu::detect_runtime_tier() != RuntimeTier::WindowsGpu {
-            return Err("No NVIDIA graphics card was detected on this computer.".into());
-        }
         self.start_with_mode(false, None, SetupMode::UpgradeToGpu, hooks)
     }
 
@@ -1137,10 +1153,9 @@ impl Inner {
         write_runtime_marker(layout, target_tier, pins);
         if let Some(configure) = &hooks.configure_engine {
             if target_tier == RuntimeTier::WindowsCpu && mode != SetupMode::BackupModel {
-                let cur = (self.engine)();
-                if cur.model != BACKUP_MODEL || cur.compute_type != "int8" {
-                    configure(BACKUP_MODEL, "int8");
-                }
+                // Always persist small.en + int8 so a fresh WindowsCpu profile keeps its tier
+                // settings on disk across restarts even when in-memory defaults already matched.
+                configure(BACKUP_MODEL, "int8");
             } else if mode == SetupMode::UpgradeToGpu {
                 let (model, compute) = EngineSettings::default_model_and_compute();
                 configure(model, compute);

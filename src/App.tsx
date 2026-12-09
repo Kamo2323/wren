@@ -219,12 +219,16 @@ function AppShell() {
     void runtimeSetupStatus()
       .then((s) => {
         setSetup(s);
-        // If onboarding is already done (e.g., an updater or repair) and speech needs setup, open Setup once.
-        const onboarded = settingsRef.current?.onboardingCompleted ?? true;
-        if (onboarded && setupActive(s) && !setupShownRef.current) {
-          setupShownRef.current = true;
-          setPage("setup");
-        }
+        // Wait for settings so a fresh install (onboardingCompleted === false) never races into the
+        // standalone Setup page before WelcomeGuide mounts.
+        void settings
+          .then((st) => {
+            if (st.onboardingCompleted && setupActive(s) && !setupShownRef.current) {
+              setupShownRef.current = true;
+              setPage("setup");
+            }
+          })
+          .catch(() => {});
       })
       .catch(() => {});
     return subscribe([
@@ -466,6 +470,14 @@ function AppShell() {
           resolvedTheme={resolvedTheme}
           onSwitchTheme={switchTheme}
           onSaveSettings={saveWelcomePatch}
+          onShortcutChange={(next) => {
+            updateCachedShortcut(next);
+            setSavedSettings((prev) => {
+              const updated = prev ? { ...prev, dictationShortcut: next } : prev;
+              if (updated) settingsRef.current = updated;
+              return updated;
+            });
+          }}
           onStartSetup={startWelcomeSetup}
           onPauseSetup={async () => {
             await runtimeSetupCancel().catch(() => {});

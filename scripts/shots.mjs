@@ -51,6 +51,7 @@ const PAGES = [
   { id: "welcome-permissions", label: "Welcome · Permissions (Mac)", hash: "home", query: "welcome=permissions&setup=running" },
   { id: "welcome-microphone", label: "Welcome · Microphone", hash: "home", query: "welcome=microphone&setup=running" },
   { id: "welcome-speech", label: "Welcome · Speech progress", hash: "home", query: "welcome=speech&setup=running" },
+  { id: "welcome-error", label: "Welcome · Speech error", hash: "home", query: "welcome=speech&setup=failed" },
   { id: "welcome-try", label: "Welcome · Try it", hash: "home", query: "welcome=try&setup=done" },
   // The shared-parts gallery (src/gallery, mock mode only), one shot per section at its full height.
   // Its hover / focus / pressed cells are forced through the DevTools protocol (forceStates below).

@@ -2,7 +2,11 @@
 
 Wren is a free, open-source dictation and meeting transcription app for Windows and macOS. Hold a shortcut, speak, let go, and Wren types where your cursor is. Speech recognition runs locally on your computer: no account, no subscription, and no audio sent to the cloud.
 
-![Wren Home screen showing today's dictation stats, daily word chart, recent meetings, and recent dictations](docs/screenshots/readme/home-dark-1200x800.png)
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/readme/home-dark-1200x800.png">
+  <source media="(prefers-color-scheme: light)" srcset="docs/screenshots/readme/home-light-1200x800.png">
+  <img alt="Wren Home screen showing today's dictation stats, daily word chart, recent meetings, and recent dictations" src="docs/screenshots/readme/home-dark-1200x800.png">
+</picture>
 
 ## Download
 
@@ -13,7 +17,11 @@ Grab the latest release from [GitHub Releases](https://github.com/Kamo2323/wren/
 
 The installer is about 10 MB. On first launch, Wren's **Welcome guide** walks you through your name, shortcut, permissions, and microphone while downloading the local speech engine in the background.
 
-![Wren Welcome guide first-run screen](docs/screenshots/readme/welcome-start-dark-1200x800.png)
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/readme/welcome-start-dark-1200x800.png">
+  <source media="(prefers-color-scheme: light)" srcset="docs/screenshots/readme/welcome-start-light-1200x800.png">
+  <img alt="Wren Welcome guide first-run screen" src="docs/screenshots/readme/welcome-start-dark-1200x800.png">
+</picture>
 
 ### First launch on Windows and macOS
 
@@ -48,13 +56,17 @@ Wren detects your hardware on first launch and downloads only what your machine 
 | **Tap once** while hands-free | Stops recording and pastes |
 | Quick single tap (under 0.4 s) | Ignored, so stray taps never record or paste |
 
-- **Customizable shortcut:** Defaults to **Left Ctrl + Left Win** on Windows and **fn + Left Control** on macOS. Change it during the Welcome guide or in **Settings -> Dictation** to a single modifier (`Right Alt`, `Right Ctrl`, `Right Option`, `Right Command`, `Fn`) or a two-modifier chord. Wren passes other shortcuts through without swallowing keys.
+- **Customizable shortcut:** Defaults to **Left Ctrl + Left Win** on Windows and **fn + Left Control** on macOS. Change it during the Welcome guide or in **Settings -> Dictation** to a single modifier (`Right Alt`, `Right Ctrl`, `Right Option`, `Right Command`, `Fn`) or a two-modifier combination. Wren passes other shortcuts through without swallowing keys.
 - **Learns your vocabulary:** Fix a misspelled word right after Wren pastes it and Wren remembers the spelling next time (with a one-click Undo toast). Add custom words and replacements anytime in **Dictionary**.
 - **Model picker:** Switch between **Cohere Transcribe 2 Nano**, **Parakeet TDT v2**, and **Whisper Large v3 Turbo** in **Settings -> Speech engine**.
 
 ### Meetings
 
-![Wren Meetings page listing recorded calls with summaries and status](docs/screenshots/readme/meetings-dark-1200x800.png)
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/readme/meetings-dark-1200x800.png">
+  <source media="(prefers-color-scheme: light)" srcset="docs/screenshots/readme/meetings-light-1200x800.png">
+  <img alt="Wren Meetings page listing recorded calls with summaries and status" src="docs/screenshots/readme/meetings-dark-1200x800.png">
+</picture>
 
 Click **Start meeting notes** to transcribe both sides of a call locally alongside your own notes.
 
@@ -63,7 +75,11 @@ Click **Start meeting notes** to transcribe both sides of a call locally alongsi
 
 ### Settings and optional AI
 
-![Wren Settings page showing General and Microphone options](docs/screenshots/readme/settings-dark-1200x800.png)
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/readme/settings-dark-1200x800.png">
+  <source media="(prefers-color-scheme: light)" srcset="docs/screenshots/readme/settings-light-1200x800.png">
+  <img alt="Wren Settings page showing General and Microphone options" src="docs/screenshots/readme/settings-dark-1200x800.png">
+</picture>
 
 - **100% local by default:** No API key is asked for during setup. Every dictation, meeting transcript, dictionary rule, and stat stays on your device.
 - **Optional Claude features:** In **Settings -> AI features**, you can optionally add your own Anthropic API key to turn on AI dictation cleanup or enhanced meeting notes. Only text is sent to Anthropic, never audio, and only when you turn those switches on.

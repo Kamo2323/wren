@@ -105,13 +105,13 @@ function plainSetupStage(setup: SetupStatus, engine: EngineStatus): { title: str
       return {
         title: "Setup paused",
         subtitle: "Everything downloaded so far is kept. Continue whenever you're ready.",
-        stage: setup.message || "Download paused.",
+        stage: "Download paused",
       };
     }
     return {
       title: "Couldn't finish speech setup",
       subtitle: "Check your internet connection and try again. Wren picks up from where it stopped.",
-      stage: setup.message || "Download interrupted.",
+      stage: "Download interrupted",
     };
   }
   if (setup.state === "running") {
@@ -149,6 +149,7 @@ export default function WelcomeGuide({
   resolvedTheme,
   onSwitchTheme,
   onSaveSettings,
+  onShortcutChange,
   onStartSetup,
   onPauseSetup,
   onComplete,
@@ -164,6 +165,7 @@ export default function WelcomeGuide({
   resolvedTheme: ResolvedTheme;
   onSwitchTheme: (next: ThemeChoice) => Promise<void>;
   onSaveSettings: (patch: Partial<SettingsData>) => Promise<void>;
+  onShortcutChange: (next: DictationShortcut) => void;
   onStartSetup: () => Promise<void>;
   onPauseSetup: () => Promise<void>;
   onComplete: () => Promise<void>;
@@ -178,6 +180,7 @@ export default function WelcomeGuide({
   const [name, setName] = useState(settings.meetingName ?? "");
   const [devices, setDevices] = useState<string[] | null>(null);
   const [axOk, setAxOk] = useState<boolean | null>(isMac ? null : true);
+  const [micProbeTick, setMicProbeTick] = useState(0);
   const [tried, setTried] = useState("");
   const [finishing, setFinishing] = useState(false);
   const startedBackgroundRef = useRef(false);
@@ -198,17 +201,22 @@ export default function WelcomeGuide({
       .catch(() => setDevices([]));
   }, []);
 
-  // Poll macOS Accessibility permission while on Permissions or Try it steps.
+  // Poll macOS Accessibility and Microphone permissions whenever the user returns from System Settings.
   useEffect(() => {
     if (!isMac) return;
-    const check = () => void accessibilityStatus().then(setAxOk).catch(() => setAxOk(true));
+    const check = () => {
+      void accessibilityStatus().then(setAxOk).catch(() => setAxOk(true));
+      if (step === "permissions") {
+        setMicProbeTick((n) => n + 1);
+      }
+    };
     check();
     window.addEventListener("focus", check);
     return () => window.removeEventListener("focus", check);
-  }, [isMac]);
+  }, [isMac, step]);
 
   const micActive = step === "microphone" || (isMac && step === "permissions");
-  const mic = useMicLevel(micActive, settings.micDevice);
+  const mic = useMicLevel(micActive, settings.micDevice, micProbeTick);
   const isReady = speechReady(setup, engine);
   const plan = setupPlanOf(setup);
   const where = isMac ? "Mac" : "PC";
@@ -462,36 +470,41 @@ export default function WelcomeGuide({
                         <strong>Automatic speech setup isn't available on this computer.</strong> Wren's local speech engine needs Windows on an x64 PC or a Mac with Apple Silicon.
                       </div>
                     </div>
-                  ) : plan && plan.runtimeTier === "windowsCpu" ? (
-                    <div className="welcome-notice welcome-notice--info" role="status">
-                      <Cpu size={16} strokeWidth={1.8} aria-hidden="true" />
-                      <div>
-                        <strong>Lighter processor mode{downloadSizeText ? ` (${downloadSizeText})` : ""}.</strong>{" "}
-                        {plan.runtimeTierNote || "No NVIDIA graphics card detected. Wren will install a lighter model that runs on your processor. Dictation stays local, though slower than on a graphics card."}
-                      </div>
-                    </div>
-                  ) : diskShort && plan ? (
-                    <div className="welcome-notice welcome-notice--danger" role="alert">
-                      <TriangleAlert size={16} strokeWidth={1.9} aria-hidden="true" />
-                      <div>
-                        <strong>Low disk space.</strong> Local speech setup needs {sizeLabel(plan.neededBytes)} free while installing
-                        {plan.freeBytes != null ? ` (${sizeLabel(plan.freeBytes)} free now)` : ""}. Free up some space before downloading.
-                      </div>
-                    </div>
-                  ) : !isReady && downloadSizeText ? (
-                    <div className="welcome-notice welcome-notice--soft" role="status">
-                      <Download size={16} strokeWidth={1.8} aria-hidden="true" />
-                      <div>
-                        <strong>One-time local speech download ({downloadSizeText}).</strong> It runs in the background while you finish these quick steps.
-                      </div>
-                    </div>
                   ) : (
-                    <div className="welcome-notice welcome-notice--ok" role="status">
-                      <Check size={16} strokeWidth={2.2} aria-hidden="true" />
-                      <div>
-                        <strong>Local speech is already installed on this {where}.</strong> Let's check your name, shortcut, and microphone.
-                      </div>
-                    </div>
+                    <>
+                      {plan && plan.runtimeTier === "windowsCpu" && (
+                        <div className="welcome-notice welcome-notice--info" role="status">
+                          <Cpu size={16} strokeWidth={1.8} aria-hidden="true" />
+                          <div>
+                            <strong>Lighter processor mode{downloadSizeText ? ` (${downloadSizeText})` : ""}.</strong>{" "}
+                            {plan.runtimeTierNote || "No NVIDIA graphics card detected. Wren will install a lighter model that runs on your processor. Dictation stays local, though slower than on a graphics card."}
+                          </div>
+                        </div>
+                      )}
+                      {diskShort && plan ? (
+                        <div className="welcome-notice welcome-notice--danger" role="alert">
+                          <TriangleAlert size={16} strokeWidth={1.9} aria-hidden="true" />
+                          <div>
+                            <strong>Low disk space.</strong> Local speech setup needs {sizeLabel(plan.neededBytes)} free while installing
+                            {plan.freeBytes != null ? ` (${sizeLabel(plan.freeBytes)} free now)` : ""}. Free up some space before downloading.
+                          </div>
+                        </div>
+                      ) : plan && plan.runtimeTier === "windowsCpu" ? null : !isReady && downloadSizeText ? (
+                        <div className="welcome-notice welcome-notice--soft" role="status">
+                          <Download size={16} strokeWidth={1.8} aria-hidden="true" />
+                          <div>
+                            <strong>One-time local speech download ({downloadSizeText}).</strong> It runs in the background while you finish these quick steps.
+                          </div>
+                        </div>
+                      ) : (
+                        <div className="welcome-notice welcome-notice--ok" role="status">
+                          <Check size={16} strokeWidth={2.2} aria-hidden="true" />
+                          <div>
+                            <strong>Local speech is already installed on this {where}.</strong> Let's check your name, shortcut, and microphone.
+                          </div>
+                        </div>
+                      )}
+                    </>
                   )}
                 </div>
 
@@ -547,7 +560,7 @@ export default function WelcomeGuide({
                       isMac={isMac}
                       value={activeShortcut}
                       compact
-                      onChange={(next) => void onSaveSettings({ dictationShortcut: next })}
+                      onChange={onShortcutChange}
                     />
                   </div>
 
@@ -642,7 +655,13 @@ export default function WelcomeGuide({
                           >
                             Allow in Settings
                           </Button>
-                          <FixPermissionsButton variant="ghost" onDone={() => void accessibilityStatus().then(setAxOk).catch(() => {})} />
+                          <FixPermissionsButton
+                            variant="ghost"
+                            onDone={() => {
+                              void accessibilityStatus().then(setAxOk).catch(() => {});
+                              setMicProbeTick((n) => n + 1);
+                            }}
+                          />
                         </div>
                       )}
                     </div>

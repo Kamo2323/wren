@@ -825,21 +825,7 @@ let mockSetupCancelled = false;
 export const runtimeSetupStatus = (): Promise<SetupStatus> =>
   inTauri ? call<SetupStatus>("runtime_setup_status") : later(structuredClone(mockSetupState));
 
-/** Start, resume, or (`repair`) re-check and repair the speech runtime. Progress arrives as events.
- * `modelId` is the Model picker model that needs the runtime update: Setup fetches it too. */
-export const runtimeSetupStart = async (
-  repair = false,
-  modelId?: string,
-  opts?: { upgradeToGpu?: boolean; backupModel?: boolean },
-): Promise<void> => {
-  if (inTauri) {
-    return call("runtime_setup_start", {
-      repair,
-      modelId: modelId ?? null,
-      upgradeToGpu: opts?.upgradeToGpu ?? null,
-      backupModel: opts?.backupModel ?? null,
-    });
-  }
+async function runMockSetup(modelId?: string, opts?: { upgradeToGpu?: boolean; backupModel?: boolean }): Promise<void> {
   mockSetupCancelled = false;
   const plan = mockPlan();
   const steps: Array<[string, string, number]> = [
@@ -872,15 +858,27 @@ export const runtimeSetupStart = async (
     if ((m.active || m.id === modelId) && !m.installed) Object.assign(m, { installed: true, diskBytes: m.downloadBytes, downloadable: false, removable: !m.active });
   }
   emitMockSetup({ state: "done", model: mock.settings.engine.model, device: plan.runtimeTier === "windowsCpu" ? "cpu" : "cuda" });
+}
+
+/** Start, resume, or (`repair`) re-check and repair the speech runtime. Progress arrives as events.
+ * `modelId` is the Model picker model that needs the runtime update: Setup fetches it too. */
+export const runtimeSetupStart = async (repair = false, modelId?: string): Promise<void> => {
+  if (inTauri) {
+    return call("runtime_setup_start", {
+      repair,
+      modelId: modelId ?? null,
+    });
+  }
+  return runMockSetup(modelId);
 };
 
 /** Download the `small.en` backup model on demand (after a CUDA failure on Windows GPU). */
 export const runtimeSetupInstallBackupModel = (): Promise<void> =>
-  inTauri ? call("runtime_setup_install_backup_model") : runtimeSetupStart(false, undefined, { backupModel: true });
+  inTauri ? call("runtime_setup_install_backup_model") : runMockSetup(undefined, { backupModel: true });
 
 /** Upgrade a `WindowsCpu` install to the `WindowsGpu` runtime + Cohere Transcribe 2 Nano. */
 export const runtimeSetupUpgradeToGpu = (): Promise<void> =>
-  inTauri ? call("runtime_setup_upgrade_to_gpu") : runtimeSetupStart(false, undefined, { upgradeToGpu: true });
+  inTauri ? call("runtime_setup_upgrade_to_gpu") : runMockSetup(undefined, { upgradeToGpu: true });
 
 export const runtimeSetupCancel = (): Promise<void> => {
   if (inTauri) return call("runtime_setup_cancel");
@@ -909,8 +907,8 @@ export const watcherStatus = (): Promise<WatcherStatus> => {
   const off = mockParams.get("watcher") === "off";
   return later(
     off
-      ? { enabled: false, verdict: "slow", reason: "The Claude app's text box took 180 ms to read, so watching it could slow typing." }
-      : { enabled: true, verdict: "readable", reason: "The Claude app's text box can be read in 12 ms." },
+      ? { enabled: false, verdict: "slow", reason: "The active text box took 180 ms to read, so watching it could slow typing." }
+      : { enabled: true, verdict: "readable", reason: "The active text box can be read in 12 ms." },
   );
 };
 

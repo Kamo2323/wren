@@ -8,6 +8,7 @@ import { defaultDictationShortcut } from "./shortcut";
 let cached: DictationShortcut | null = null;
 let loaded = false;
 let loading: Promise<DictationShortcut> | null = null;
+let generation = 0;
 const listeners = new Set<(s: DictationShortcut) => void>();
 let subscribed = false;
 
@@ -22,6 +23,8 @@ function ensureSubscribed() {
   subscribe(
     onShortcutChanged((next) => {
       if (next && Array.isArray(next.keys) && next.keys.length > 0) {
+        generation += 1;
+        loaded = true;
         broadcast(next);
       }
     }),
@@ -32,8 +35,12 @@ function ensureLoaded(): Promise<DictationShortcut> {
   ensureSubscribed();
   if (loaded && cached) return Promise.resolve(cached);
   if (!loading) {
-    loading = getSettings()
+    const startGen = generation;
+    const req = getSettings()
       .then((s) => {
+        if (generation !== startGen && cached) {
+          return cached;
+        }
         loaded = true;
         const next = s.dictationShortcut && s.dictationShortcut.keys.length > 0
           ? s.dictationShortcut
@@ -41,7 +48,11 @@ function ensureLoaded(): Promise<DictationShortcut> {
         broadcast(next);
         return next;
       })
-      .catch(() => defaultDictationShortcut(DEFAULT_CONSTANTS.platform === "macos"));
+      .catch(() => cached ?? defaultDictationShortcut(DEFAULT_CONSTANTS.platform === "macos"))
+      .finally(() => {
+        if (loading === req) loading = null;
+      });
+    loading = req;
   }
   return loading;
 }
@@ -49,6 +60,7 @@ function ensureLoaded(): Promise<DictationShortcut> {
 /** Updates the client-side cache immediately after an optimistic or completed settings save. */
 export function updateCachedShortcut(shortcut: DictationShortcut | undefined | null): void {
   if (shortcut && shortcut.keys.length > 0) {
+    generation += 1;
     loaded = true;
     broadcast(shortcut);
   }

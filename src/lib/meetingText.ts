@@ -98,7 +98,7 @@ export function formatElapsed(ms: number): string {
 /** Wall-clock time of a line: the meeting start plus its offset, as "10:02". */
 export function clockAt(startedAtUtc: string, offsetMs: number): string {
   const t = new Date(new Date(startedAtUtc).getTime() + offsetMs);
-  return t.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
+  return t.toLocaleTimeString(displayLocale(), { hour: "2-digit", minute: "2-digit" });
 }
 
 export function captureNote(mode: CaptureMode): string {

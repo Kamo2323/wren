@@ -2170,7 +2170,7 @@ button.row:disabled {
   flex-wrap: wrap;
   padding: 10px 12px;
   border-radius: 10px;
-  background: var(--bg-soft, var(--hover));
+  background: var(--hover);
   border: 1px solid var(--line);
 }
 .shortcut-picker__current {

@@ -20,7 +20,7 @@ export function perceptual(rms: number): number {
 
 const MOCK_DEFAULT_MIC = "Microphone (Shure MV7)";
 
-export function useMicLevel(active: boolean, deviceName: string | null): MicTest {
+export function useMicLevel(active: boolean, deviceName: string | null, retryKey = 0): MicTest {
   const [test, setTest] = useState<MicTest>({ state: "off" });
 
   useEffect(() => {
@@ -102,7 +102,7 @@ export function useMicLevel(active: boolean, deviceName: string | null): MicTest
       stream?.getTracks().forEach((t) => t.stop());
       void ctx?.close();
     };
-  }, [active, deviceName]);
+  }, [active, deviceName, retryKey]);
 
   return test;
 }

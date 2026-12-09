@@ -1377,3 +1377,33 @@ fn cpu_sidecar_project_and_lock_have_no_cuda_wheels_and_are_bundled() {
     assert!(resources.contains(&"../sidecar/cpu/pyproject.toml"), "{resources:?}");
     assert!(resources.contains(&"../sidecar/cpu/uv.lock"), "{resources:?}");
 }
+
+#[test]
+fn has_completed_install_requires_runtime_model_and_no_interrupted_setup() {
+    let root = temp("completed-install");
+    let paths = crate::paths::Paths { roaming: root.join("roaming"), local: root.join("local") };
+    let l = Layout::from_paths(&paths);
+    assert!(!has_completed_install(&paths), "empty install is not completed");
+
+    // Only .venv swapped in (user quit mid-model download before models finished): must NOT count as completed.
+    touch(&paths.runtime_python());
+    assert!(!has_completed_install(&paths), ".venv alone without a model is not completed");
+
+    // Add a real manifest model (small.en) plus setup-cache (interrupted mid-setup): still NOT completed.
+    let small = &manifest::manifest().models[BACKUP_MODEL];
+    for f in &small.files {
+        touch(&l.models.join(BACKUP_MODEL).join(&f.name));
+    }
+    std::fs::create_dir_all(&l.cache).unwrap();
+    assert!(!has_completed_install(&paths), "setup-cache means setup was interrupted");
+
+    // Once setup-cache is cleared, a prior install with .venv + model counts as completed.
+    std::fs::remove_dir_all(&l.cache).unwrap();
+    assert!(has_completed_install(&paths), "completed install without settings.json skips onboarding");
+
+    // Pending repair marker also prevents skipping setup.
+    set_repair_pending(&l).unwrap();
+    assert!(!has_completed_install(&paths));
+
+    let _ = std::fs::remove_dir_all(&root);
+}

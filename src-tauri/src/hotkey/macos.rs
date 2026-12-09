@@ -758,6 +758,10 @@ fn run_machine(shared: Arc<Shared>, ctrl_rx: crossbeam_channel::Receiver<Control
             }
             Control::RecordStart(sink) => {
                 machine.force_idle();
+                // Re-assert recording on the worker thread so a queued cancel or terminal event
+                // processed just before this RecordStart cannot leave shared.recording false while
+                // recorder.is_active() is true.
+                shared.recording.store(true, Ordering::Release);
                 record_tx = Some(sink);
                 let ev = recorder.start();
                 emit_record(&mut record_tx, &shared, ev);

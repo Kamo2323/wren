@@ -425,7 +425,8 @@ def test_engine_load_transcriber_dispatches_cohere_on_apple_silicon(tmp_path, mo
     assert loaded.vram_mb == 500
     assert any("cohere-transcribe-2.0-nano-8bit" in m and "mlx" in m for _, m in logs)
 
-    # When Cohere MLX cannot run, the engine falls back to the CPU model with the reason logged.
+    # When Cohere MLX cannot run and small.en is not installed, BackupModelMissing is raised so
+    # Wren can offer an on-demand download; once small.en is present, it falls back cleanly to CPU.
     monkeypatch.setattr(cmb, "cohere_mlx_problem", lambda: "MLX is not installed (ImportError)")
     fallback_calls: list[tuple[str, str, str]] = []
 
@@ -436,6 +437,13 @@ def test_engine_load_transcriber_dispatches_cohere_on_apple_silicon(tmp_path, mo
         return d
 
     monkeypatch.setattr(engine, "_load", fake_load)
+    logs.clear()
+    with pytest.raises(engine.BackupModelMissing):
+        engine.load_transcriber(cfg, lambda lvl, msg: logs.append((lvl, msg)))
+
+    backup_dir = tmp_path / "small.en"
+    backup_dir.mkdir(exist_ok=True)
+    (backup_dir / "model.bin").write_bytes(b"stub")
     logs.clear()
     fb = engine.load_transcriber(cfg, lambda lvl, msg: logs.append((lvl, msg)))
     assert fb.device == "cpu"

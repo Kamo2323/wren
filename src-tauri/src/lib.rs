@@ -218,7 +218,7 @@ pub fn run() {
         if let Err(err) = settings.save(&paths.settings_file()) {
             tracing::warn!(%err, "could not save the kept speech model");
         }
-    } else if !settings_existed && paths.runtime_python().is_file() {
+    } else if !settings_existed && runtime_setup::has_completed_install(&paths) {
         settings.onboarding_completed = true;
     } else if runtime_setup::configure_fresh_profile_for_tier(
         &mut settings,

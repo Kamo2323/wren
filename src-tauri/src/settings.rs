@@ -1037,8 +1037,7 @@ mod tests {
         std::fs::write(&path, r#"{"version":1,"typingWpm":60}"#).unwrap();
         assert!(Settings::load(&path).onboarding_completed);
         // Explicit false and true both round-trip cleanly.
-        let mut s = Settings::default();
-        s.onboarding_completed = false;
+        let mut s = Settings { onboarding_completed: false, ..Settings::default() };
         s.save(&path).unwrap();
         assert!(!Settings::load(&path).onboarding_completed);
         s.onboarding_completed = true;

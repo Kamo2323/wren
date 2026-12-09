@@ -96,7 +96,7 @@
 }
 .welcome-step.is-active .welcome-step__dot {
   background: var(--accent);
-  color: #fff;
+  color: var(--accent-ink);
 }
 .welcome-step.is-done .welcome-step__dot {
   background: var(--accent-soft);
@@ -272,7 +272,7 @@
   gap: 8px;
   padding: 14px;
   border-radius: 12px;
-  background: var(--bg-soft, var(--hover));
+  background: var(--hover);
   border: 1px solid var(--line);
 }
 .welcome-pillar svg {
@@ -302,7 +302,7 @@
   line-height: 1.5;
   color: var(--text-2);
   border: 1px solid var(--line);
-  background: var(--bg-soft, var(--hover));
+  background: var(--hover);
 }
 .welcome-notice svg {
   flex: none;
@@ -383,7 +383,7 @@
   padding: 14px 16px;
   border-radius: 12px;
   border: 1px solid var(--line);
-  background: var(--bg-soft, var(--hover));
+  background: var(--hover);
 }
 .welcome-perm__icon {
   flex: none;
@@ -429,7 +429,7 @@
   padding: 16px 18px;
   border-radius: 12px;
   border: 1px solid var(--line);
-  background: var(--bg-soft, var(--hover));
+  background: var(--hover);
 }
 .welcome-meter-row {
   display: flex;
@@ -458,7 +458,7 @@
   padding: 16px 18px;
   border-radius: 12px;
   border: 1px solid var(--line);
-  background: var(--bg-soft, var(--hover));
+  background: var(--hover);
 }
 .welcome-progress-top {
   display: flex;
@@ -563,7 +563,7 @@
   padding: 14px 16px;
   border-radius: 12px;
   border: 1px solid var(--line);
-  background: var(--bg-soft, var(--hover));
+  background: var(--hover);
 }
 
 /* ---------- footer ---------- */

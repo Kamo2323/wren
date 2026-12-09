@@ -535,11 +535,17 @@ fn runtime_setup_hooks(app: &AppHandle, services: &State<'_, Services>) -> crate
     }
 }
 
+fn ensure_not_downloading(downloads: &picker::Downloads) -> Result<(), String> {
+    if downloads.is_running() {
+        return Err("A speech model is downloading. Wait for it to finish or cancel it, then try again.".into());
+    }
+    Ok(())
+}
+
 /// Starts, resumes or (with `repair`) re-checks and repairs the speech runtime and models. Returns
 /// at once; progress arrives as `app://runtime-setup` events. `model_id` is the Model picker model
 /// that needs the runtime update: setup fetches it too.
 #[tauri::command(async)]
-#[allow(clippy::too_many_arguments)]
 pub fn runtime_setup_start(
     app: AppHandle,
     setup: State<'_, crate::runtime_setup::Service>,
@@ -547,21 +553,10 @@ pub fn runtime_setup_start(
     downloads: State<'_, picker::Downloads>,
     repair: Option<bool>,
     model_id: Option<String>,
-    upgrade_to_gpu: Option<bool>,
-    backup_model: Option<bool>,
 ) -> Result<(), String> {
-    if downloads.is_running() {
-        return Err("A speech model is downloading. Wait for it to finish or cancel it, then try again.".into());
-    }
-    let mode = if backup_model.unwrap_or(false) {
-        crate::runtime_setup::SetupMode::BackupModel
-    } else if upgrade_to_gpu.unwrap_or(false) {
-        crate::runtime_setup::SetupMode::UpgradeToGpu
-    } else {
-        crate::runtime_setup::SetupMode::Normal
-    };
+    ensure_not_downloading(&downloads)?;
     let hooks = runtime_setup_hooks(&app, &services);
-    setup.start_with_mode(repair.unwrap_or(false), model_id.as_deref(), mode, hooks)
+    setup.start(repair.unwrap_or(false), model_id.as_deref(), hooks)
 }
 
 /// Download the `small.en` **Backup model** on demand (for when CUDA initialization fails at runtime
@@ -573,9 +568,7 @@ pub fn runtime_setup_install_backup_model(
     services: State<'_, Services>,
     downloads: State<'_, picker::Downloads>,
 ) -> Result<(), String> {
-    if downloads.is_running() {
-        return Err("A speech model is downloading. Wait for it to finish or cancel it, then try again.".into());
-    }
+    ensure_not_downloading(&downloads)?;
     let hooks = runtime_setup_hooks(&app, &services);
     setup.start_backup_model(hooks)
 }
@@ -589,9 +582,7 @@ pub fn runtime_setup_upgrade_to_gpu(
     services: State<'_, Services>,
     downloads: State<'_, picker::Downloads>,
 ) -> Result<(), String> {
-    if downloads.is_running() {
-        return Err("A speech model is downloading. Wait for it to finish or cancel it, then try again.".into());
-    }
+    ensure_not_downloading(&downloads)?;
     let hooks = runtime_setup_hooks(&app, &services);
     setup.start_gpu_upgrade(hooks)
 }
