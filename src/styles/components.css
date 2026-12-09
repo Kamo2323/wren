@@ -2150,3 +2150,106 @@ button.row:disabled {
     opacity: 0.5;
   }
 }
+
+/* ---------- Dictation shortcut picker (Settings -> Dictation & Welcome guide) ---------- */
+.shortcut-picker {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 12px;
+}
+.shortcut-picker--compact {
+  margin-top: 8px;
+  gap: 8px;
+}
+.shortcut-picker__top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--hover);
+  border: 1px solid var(--line);
+}
+.shortcut-picker__current {
+  display: flex;
+  align-items: center;
+  min-height: 28px;
+}
+.shortcut-picker__listening {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--accent);
+}
+.shortcut-picker__actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.shortcut-picker__presets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.shortcut-preset {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 30px;
+  padding: 0 11px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: transparent;
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--text-2);
+  transition:
+    background-color 140ms ease,
+    border-color 140ms ease,
+    color 140ms ease;
+}
+.shortcut-preset:hover:not(:disabled) {
+  background: var(--hover);
+  color: var(--text-1);
+  border-color: var(--line-strong);
+}
+.shortcut-preset.is-active {
+  background: var(--accent-soft);
+  border-color: color-mix(in srgb, var(--accent) 45%, transparent);
+  color: var(--text-1);
+}
+.shortcut-preset:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.shortcut-preset__tag {
+  font-size: 11px;
+  color: var(--text-3);
+}
+.shortcut-preset.is-active .shortcut-preset__tag {
+  color: var(--accent);
+}
+.shortcut-picker__hint {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: var(--text-2);
+}
+.shortcut-picker__error {
+  display: flex;
+  align-items: flex-start;
+  gap: 7px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: var(--danger-soft);
+  border: 1px solid color-mix(in srgb, var(--danger) 30%, transparent);
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: var(--danger);
+}
+.shortcut-picker__error svg {
+  flex: none;
+  margin-top: 2px;
+}

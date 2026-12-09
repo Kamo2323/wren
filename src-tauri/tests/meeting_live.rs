@@ -119,7 +119,7 @@ fn meeting_round_trip_on_the_real_engine() {
                 eprintln!("engine ready: {model} on {device}");
                 break;
             }
-            Ok(EngineStatus::Failed { reason }) => panic!("engine failed: {reason}"),
+            Ok(EngineStatus::Failed { reason, .. }) => panic!("engine failed: {reason}"),
             _ => assert!(Instant::now() < deadline, "engine not ready in 90 s"),
         }
     }
@@ -150,7 +150,7 @@ fn meeting_round_trip_on_the_real_engine() {
         store: store.clone(),
         transcriber: Arc::new(EngineT(engine.clone())),
         meetings_dir: tmp.join("meetings"),
-        make_sources: Arc::new(|| {
+        make_sources: Arc::new(|_| {
             #[cfg(windows)]
             let them: Box<dyn AudioSource> = Box::new(wren_lib::meetings::capture::win_loopback::TeamsLoopback::new(
                 wren_lib::meetings::capture::win_loopback::Target::AllSound,
@@ -161,6 +161,7 @@ fn meeting_round_trip_on_the_real_engine() {
             ));
             (Box::new(MicSource::new(None)) as Box<dyn AudioSource>, them)
         }),
+        audio_source: Arc::new(|| wren_lib::settings::MeetingAudioSource::AllSound),
         make_teams_reader: None,
         bias_terms: Arc::new(Vec::new),
         me_name: Arc::new(|| "Maximilian".into()),

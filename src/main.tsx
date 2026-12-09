@@ -15,6 +15,7 @@ import "./styles/pages/dictionary.css";
 import "./styles/pages/stats.css";
 import "./styles/pages/settings.css";
 import "./styles/pages/setup.css";
+import "./styles/pages/welcome.css";
 import "./styles/pages/meetings.css";
 import App from "./App";
 import { inTauri, onMainShown } from "./lib/api";

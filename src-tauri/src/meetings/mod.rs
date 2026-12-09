@@ -1,6 +1,6 @@
-//! Meetings (spec `docs/superpowers/specs/2026-11-24-meetings-design.md`): record a Teams meeting as two
-//! streams (Me = microphone, Them = Teams' audio), transcribe it live with the dictation engine, name the
-//! speakers from Teams, and write enhanced notes with Claude.
+//! Meetings (spec `docs/superpowers/specs/2026-11-24-meetings-design.md`): record a call or meeting as
+//! two streams (Me = microphone, Them = Teams audio or all system audio), transcribe it live with the
+//! dictation engine, name the speakers from Teams when active, and write enhanced notes with Claude.
 //!
 //! Text from meetings is never logged; logs carry counts and ids only.
 
@@ -38,9 +38,9 @@ pub enum Length {
 pub enum CaptureMode {
     /// Teams' own audio only (process loopback / process tap).
     TeamsOnly,
-    /// Fallback: everything the computer plays.
+    /// Everything the computer plays (excluding Wren's own process tree).
     AllSound,
-    /// Teams isn't running: microphone only.
+    /// System audio capture unavailable: microphone only.
     MicOnly,
 }
 

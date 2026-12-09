@@ -62,6 +62,20 @@ pub enum CodingStyle {
     Rewrite,
 }
 
+/// Default Meeting audio source: where Wren captures the other side of a call.
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Default)]
+#[serde(rename_all = "camelCase")]
+pub enum MeetingAudioSource {
+    /// Always capture all system audio (excluding Wren's own process tree).
+    #[serde(alias = "all_sound")]
+    AllSound,
+    /// Isolate Microsoft Teams when active, or capture all system audio otherwise.
+    /// An unknown value in the file reads as this.
+    #[default]
+    #[serde(other)]
+    Smart,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(default, rename_all = "camelCase")]
 pub struct AiCleanupSettings {
@@ -87,6 +101,350 @@ impl AiCleanupSettings {
             self.enabled = false;
         }
     }
+}
+
+/// A modifier key that can be part of a user's **Dictation shortcut** (ADR-0003).
+/// Serialized with platform-neutral camelCase IDs in `settings.json`.
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Hash)]
+#[serde(rename_all = "camelCase")]
+pub enum ModifierKey {
+    LeftCtrl,
+    RightCtrl,
+    LeftAlt,
+    RightAlt,
+    LeftShift,
+    RightShift,
+    LeftMeta,
+    RightMeta,
+    Fn,
+}
+
+impl ModifierKey {
+    /// All canonical modifier keys in canonical display/storage order.
+    pub const ALL: [ModifierKey; 9] = [
+        ModifierKey::Fn,
+        ModifierKey::LeftCtrl,
+        ModifierKey::RightCtrl,
+        ModifierKey::LeftAlt,
+        ModifierKey::RightAlt,
+        ModifierKey::LeftShift,
+        ModifierKey::RightShift,
+        ModifierKey::LeftMeta,
+        ModifierKey::RightMeta,
+    ];
+
+    /// Sort rank so 2-key shortcuts store in a deterministic canonical order matching presets
+    /// (e.g. `Left Ctrl + Left Win`, `fn + Left Control`, `Left Ctrl + Left Alt`).
+    pub const fn sort_rank(self) -> u8 {
+        match self {
+            Self::Fn => 0,
+            Self::LeftCtrl => 1,
+            Self::RightCtrl => 2,
+            Self::LeftAlt => 3,
+            Self::RightAlt => 4,
+            Self::LeftShift => 5,
+            Self::RightShift => 6,
+            Self::LeftMeta => 7,
+            Self::RightMeta => 8,
+        }
+    }
+
+    /// True if this modifier key is supported on the target OS (`fn` is macOS-only).
+    pub const fn is_supported(self, is_macos: bool) -> bool {
+        match self {
+            Self::Fn => is_macos,
+            _ => true,
+        }
+    }
+
+    /// True if this modifier key is safe to bind on its own (without a second modifier).
+    pub const fn is_safe_single(self, is_macos: bool) -> bool {
+        if !self.is_supported(is_macos) {
+            return false;
+        }
+        if is_macos {
+            matches!(self, Self::RightAlt | Self::RightMeta | Self::RightCtrl | Self::Fn)
+        } else {
+            matches!(self, Self::RightAlt | Self::RightCtrl | Self::RightMeta)
+        }
+    }
+
+    /// Windows virtual-key code (`VK_*`) for this modifier, or `None` for macOS-only `Fn`.
+    pub const fn to_win_vk(self) -> Option<u16> {
+        match self {
+            Self::LeftShift => Some(0xA0),
+            Self::RightShift => Some(0xA1),
+            Self::LeftCtrl => Some(0xA2),
+            Self::RightCtrl => Some(0xA3),
+            Self::LeftAlt => Some(0xA4),
+            Self::RightAlt => Some(0xA5),
+            Self::LeftMeta => Some(0x5B),
+            Self::RightMeta => Some(0x5C),
+            Self::Fn => None,
+        }
+    }
+
+    /// Maps a Windows virtual-key code back to a `ModifierKey`, if it is one of our 8 modifiers.
+    pub const fn from_win_vk(vk: u16) -> Option<Self> {
+        match vk {
+            0xA0 => Some(Self::LeftShift),
+            0xA1 => Some(Self::RightShift),
+            0xA2 => Some(Self::LeftCtrl),
+            0xA3 => Some(Self::RightCtrl),
+            0xA4 => Some(Self::LeftAlt),
+            0xA5 => Some(Self::RightAlt),
+            0x5B => Some(Self::LeftMeta),
+            0x5C => Some(Self::RightMeta),
+            _ => None,
+        }
+    }
+
+    /// Non-colliding `u16` code used inside [`crate::hotkey::chord::ChordMachine`].
+    /// Matches Windows `VK_*` codes for the 8 standard modifiers and `0x00FF` for macOS `Fn`.
+    pub const fn to_chord_vk(self) -> u16 {
+        match self.to_win_vk() {
+            Some(vk) => vk,
+            None => 0x00FF,
+        }
+    }
+
+    /// Inverse of [`Self::to_chord_vk`].
+    pub const fn from_chord_vk(vk: u16) -> Option<Self> {
+        match vk {
+            0x00FF => Some(Self::Fn),
+            other => Self::from_win_vk(other),
+        }
+    }
+
+    /// Human-readable key label for the given OS.
+    pub const fn label(self, is_macos: bool) -> &'static str {
+        if is_macos {
+            match self {
+                Self::LeftCtrl => "Left Control",
+                Self::RightCtrl => "Right Control",
+                Self::LeftAlt => "Left Option",
+                Self::RightAlt => "Right Option",
+                Self::LeftShift => "Left Shift",
+                Self::RightShift => "Right Shift",
+                Self::LeftMeta => "Left Command",
+                Self::RightMeta => "Right Command",
+                Self::Fn => "fn",
+            }
+        } else {
+            match self {
+                Self::LeftCtrl => "Left Ctrl",
+                Self::RightCtrl => "Right Ctrl",
+                Self::LeftAlt => "Left Alt",
+                Self::RightAlt => "Right Alt",
+                Self::LeftShift => "Left Shift",
+                Self::RightShift => "Right Shift",
+                Self::LeftMeta => "Left Win",
+                Self::RightMeta => "Right Win",
+                Self::Fn => "fn",
+            }
+        }
+    }
+}
+
+/// User-configurable **Dictation shortcut**: 1 or 2 modifier keys (ADR-0003).
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct DictationShortcut {
+    pub keys: Vec<ModifierKey>,
+}
+
+impl DictationShortcut {
+    pub fn default_for_platform(is_macos: bool) -> Self {
+        if is_macos {
+            Self { keys: vec![ModifierKey::Fn, ModifierKey::LeftCtrl] }
+        } else {
+            Self { keys: vec![ModifierKey::LeftCtrl, ModifierKey::LeftMeta] }
+        }
+    }
+
+    /// Returns a copy with keys sorted into canonical order (preserving any duplicates so
+    /// validation still catches them).
+    pub fn canonicalized(&self) -> Self {
+        let mut keys = self.keys.clone();
+        keys.sort_by_key(|k| k.sort_rank());
+        Self { keys }
+    }
+
+    /// Validates this shortcut for the current OS.
+    pub fn validate(&self) -> Result<(), String> {
+        self.validate_for_platform(cfg!(target_os = "macos"))
+    }
+
+    /// Validates this shortcut for the specified OS (`is_macos`), returning a plain-English
+    /// message explaining why an invalid choice is rejected.
+    pub fn validate_for_platform(&self, is_macos: bool) -> Result<(), String> {
+        if self.keys.is_empty() {
+            return Err("Choose 1 or 2 modifier keys for your dictation shortcut.".into());
+        }
+        if self.keys.len() > 2 {
+            return Err("Use at most 2 modifier keys for your dictation shortcut.".into());
+        }
+        if self.keys.len() == 2 && self.keys[0] == self.keys[1] {
+            return Err("Choose two different modifier keys.".into());
+        }
+        for &key in &self.keys {
+            if !key.is_supported(is_macos) {
+                return Err("The fn key is only supported as a dictation shortcut on macOS.".into());
+            }
+        }
+        if self.keys.len() == 1 {
+            let key = self.keys[0];
+            if !key.is_safe_single(is_macos) {
+                let msg = match (key, is_macos) {
+                    (ModifierKey::LeftShift | ModifierKey::RightShift, _) => {
+                        "Shift on its own interferes with typing capital letters. Pair it with another modifier or pick a right-hand key."
+                    }
+                    (ModifierKey::LeftCtrl, true) => {
+                        "Left Control on its own is used by system shortcuts. Pair it with another modifier or try Right Option."
+                    }
+                    (ModifierKey::LeftCtrl, false) => {
+                        "Left Ctrl on its own is used by everyday shortcuts. Pair it with another modifier or try Right Ctrl."
+                    }
+                    (ModifierKey::LeftAlt, true) => {
+                        "Left Option on its own is used for typing special characters. Pair it with another modifier or try Right Option."
+                    }
+                    (ModifierKey::LeftAlt, false) => {
+                        "Left Alt on its own opens app menus. Pair it with another modifier or try Right Alt."
+                    }
+                    (ModifierKey::LeftMeta, true) => {
+                        "Left Command on its own triggers everyday shortcuts. Pair it with another modifier or try Right Command."
+                    }
+                    (ModifierKey::LeftMeta, false) => {
+                        "Left Win on its own opens the Start menu. Pair it with another modifier or try Right Alt."
+                    }
+                    _ => "That key can't be used on its own. Pair it with another modifier.",
+                };
+                return Err(msg.into());
+            }
+        }
+        Ok(())
+    }
+
+    /// Replaces an invalid shortcut with the platform default (used when loading `settings.json`).
+    pub fn normalise_for_platform(&mut self, is_macos: bool) {
+        if self.validate_for_platform(is_macos).is_err() {
+            *self = Self::default_for_platform(is_macos);
+        } else {
+            self.keys.sort_by_key(|k| k.sort_rank());
+        }
+    }
+
+    pub fn normalise(&mut self) {
+        self.normalise_for_platform(cfg!(target_os = "macos"));
+    }
+
+    /// Human-readable label joined with ` + ` (e.g. `"Left Ctrl + Left Win"` or `"Right Option"`).
+    pub fn display_label(&self, is_macos: bool) -> String {
+        self.keys.iter().map(|k| k.label(is_macos)).collect::<Vec<_>>().join(" + ")
+    }
+}
+
+impl Default for DictationShortcut {
+    fn default() -> Self {
+        Self::default_for_platform(cfg!(target_os = "macos"))
+    }
+}
+
+/// Curated **Dictation shortcut** preset offered in Settings and the **Welcome guide**.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct DictationShortcutPreset {
+    pub id: String,
+    pub label: String,
+    pub shortcut: DictationShortcut,
+    pub is_default: bool,
+}
+
+/// Curated presets for the specified OS (`is_macos`).
+pub fn dictation_shortcut_presets_for(is_macos: bool) -> Vec<DictationShortcutPreset> {
+    if is_macos {
+        vec![
+            DictationShortcutPreset {
+                id: "fn-left-ctrl".into(),
+                label: "fn + Left Control".into(),
+                shortcut: DictationShortcut { keys: vec![ModifierKey::Fn, ModifierKey::LeftCtrl] },
+                is_default: true,
+            },
+            DictationShortcutPreset {
+                id: "right-alt".into(),
+                label: "Right Option".into(),
+                shortcut: DictationShortcut { keys: vec![ModifierKey::RightAlt] },
+                is_default: false,
+            },
+            DictationShortcutPreset {
+                id: "right-meta".into(),
+                label: "Right Command".into(),
+                shortcut: DictationShortcut { keys: vec![ModifierKey::RightMeta] },
+                is_default: false,
+            },
+            DictationShortcutPreset {
+                id: "fn".into(),
+                label: "fn".into(),
+                shortcut: DictationShortcut { keys: vec![ModifierKey::Fn] },
+                is_default: false,
+            },
+        ]
+    } else {
+        vec![
+            DictationShortcutPreset {
+                id: "left-ctrl-left-meta".into(),
+                label: "Left Ctrl + Left Win".into(),
+                shortcut: DictationShortcut { keys: vec![ModifierKey::LeftCtrl, ModifierKey::LeftMeta] },
+                is_default: true,
+            },
+            DictationShortcutPreset {
+                id: "right-alt".into(),
+                label: "Right Alt".into(),
+                shortcut: DictationShortcut { keys: vec![ModifierKey::RightAlt] },
+                is_default: false,
+            },
+            DictationShortcutPreset {
+                id: "right-ctrl".into(),
+                label: "Right Ctrl".into(),
+                shortcut: DictationShortcut { keys: vec![ModifierKey::RightCtrl] },
+                is_default: false,
+            },
+            DictationShortcutPreset {
+                id: "left-ctrl-left-alt".into(),
+                label: "Left Ctrl + Left Alt".into(),
+                shortcut: DictationShortcut { keys: vec![ModifierKey::LeftCtrl, ModifierKey::LeftAlt] },
+                is_default: false,
+            },
+        ]
+    }
+}
+
+/// Curated presets for the current OS.
+pub fn dictation_shortcut_presets() -> Vec<DictationShortcutPreset> {
+    dictation_shortcut_presets_for(cfg!(target_os = "macos"))
+}
+
+/// Deserialises `dictationShortcut` leniently so unknown key names or malformed values in an older
+/// or hand-edited `settings.json` fall back to the platform default without discarding the file.
+fn deserialize_dictation_shortcut<'de, D>(deserializer: D) -> Result<DictationShortcut, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    let raw = Option::<serde_json::Value>::deserialize(deserializer)?;
+    let Some(val) = raw else {
+        return Ok(DictationShortcut::default());
+    };
+    if let Ok(shortcut) = serde_json::from_value::<DictationShortcut>(val.clone()) {
+        return Ok(shortcut);
+    }
+    if let Ok(keys) = serde_json::from_value::<Vec<ModifierKey>>(val) {
+        return Ok(DictationShortcut { keys });
+    }
+    Ok(DictationShortcut::default())
+}
+
+fn default_onboarding_completed() -> bool {
+    true
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -118,6 +476,9 @@ pub struct Settings {
     /// The user's name: on their own meeting lines (meetings spec §5.3) and the Home greeting.
     /// Empty on a fresh profile (meeting lines then say "Me"); a name the user saved is kept.
     pub meeting_name: String,
+    /// Default Meeting audio source: `Smart` (Teams isolated when active, else all system audio) or
+    /// `AllSound` (always all system audio, excluding Wren).
+    pub meeting_audio_source: MeetingAudioSource,
     /// Claude model for enhanced meeting notes (meetings spec §5.4).
     pub claude_model: String,
     /// Save each meeting's Teams readings and lines to `call-diagnostics.jsonl` (off; deleted with the audio).
@@ -127,6 +488,15 @@ pub struct Settings {
     /// the flag existed reads `false`, so an updater on Parakeet or Whisper sees the offer once.
     #[serde(default)]
     pub cohere_offer_resolved: bool,
+    /// User-configurable **Dictation shortcut** (1 or 2 modifier keys). Missing or unrecognised
+    /// values in existing `settings.json` files fall back cleanly to the platform default.
+    #[serde(default, deserialize_with = "deserialize_dictation_shortcut")]
+    pub dictation_shortcut: DictationShortcut,
+    /// Whether the **Welcome guide** has been finished or skipped. A brand-new install starts
+    /// `false`; a `settings.json` saved before this field existed deserialises as `true` so
+    /// existing updaters go straight to Home.
+    #[serde(default = "default_onboarding_completed")]
+    pub onboarding_completed: bool,
 }
 
 impl Default for Settings {
@@ -145,9 +515,12 @@ impl Default for Settings {
             theme: Some("dark".into()),
             starfield: false,
             meeting_name: String::new(),
+            meeting_audio_source: MeetingAudioSource::Smart,
             claude_model: "claude-opus-5-5".into(),
             save_call_diagnostics: false,
             cohere_offer_resolved: true,
+            dictation_shortcut: DictationShortcut::default(),
+            onboarding_completed: false,
         }
     }
 }
@@ -184,6 +557,7 @@ impl Settings {
                 Ok(mut s) => {
                     s.version = SETTINGS_VERSION;
                     s.ai_cleanup.normalise();
+                    s.dictation_shortcut.normalise();
                     s
                 }
                 Err(err) => {
@@ -461,5 +835,213 @@ mod tests {
         std::fs::write(&path, "{not json").unwrap();
         assert_eq!(Settings::load(&path), Settings::default());
         assert!(dir.join("settings.json.bad").exists());
+    }
+
+    #[test]
+    fn dictation_shortcut_defaults_and_presets_match_platform_spec() {
+        let win_default = DictationShortcut::default_for_platform(false);
+        assert_eq!(win_default.keys, vec![ModifierKey::LeftCtrl, ModifierKey::LeftMeta]);
+        assert!(win_default.validate_for_platform(false).is_ok());
+
+        let mac_default = DictationShortcut::default_for_platform(true);
+        assert_eq!(mac_default.keys, vec![ModifierKey::Fn, ModifierKey::LeftCtrl]);
+        assert!(mac_default.validate_for_platform(true).is_ok());
+
+        let win_presets = dictation_shortcut_presets_for(false);
+        assert_eq!(
+            win_presets.iter().map(|p| p.label.as_str()).collect::<Vec<_>>(),
+            vec!["Left Ctrl + Left Win", "Right Alt", "Right Ctrl", "Left Ctrl + Left Alt"]
+        );
+        assert!(win_presets[0].is_default);
+        assert_eq!(win_presets[0].shortcut, win_default);
+        for p in &win_presets {
+            assert!(p.shortcut.validate_for_platform(false).is_ok(), "win preset {}", p.label);
+        }
+
+        let mac_presets = dictation_shortcut_presets_for(true);
+        assert_eq!(
+            mac_presets.iter().map(|p| p.label.as_str()).collect::<Vec<_>>(),
+            vec!["fn + Left Control", "Right Option", "Right Command", "fn"]
+        );
+        assert!(mac_presets[0].is_default);
+        assert_eq!(mac_presets[0].shortcut, mac_default);
+        for p in &mac_presets {
+            assert!(p.shortcut.validate_for_platform(true).is_ok(), "mac preset {}", p.label);
+        }
+    }
+
+    #[test]
+    fn dictation_shortcut_validation_rules_windows_and_macos() {
+        // Empty, >2 keys, duplicate keys rejected on both OSes.
+        for is_macos in [false, true] {
+            assert!(DictationShortcut { keys: vec![] }.validate_for_platform(is_macos).is_err());
+            assert!(
+                DictationShortcut {
+                    keys: vec![ModifierKey::LeftCtrl, ModifierKey::LeftAlt, ModifierKey::LeftShift],
+                }
+                .validate_for_platform(is_macos)
+                .is_err()
+            );
+            assert!(
+                DictationShortcut { keys: vec![ModifierKey::RightAlt, ModifierKey::RightAlt] }
+                    .validate_for_platform(is_macos)
+                    .is_err()
+            );
+        }
+
+        // Unsafe single keys rejected on both OSes.
+        for unsafe_single in [
+            ModifierKey::LeftShift,
+            ModifierKey::RightShift,
+            ModifierKey::LeftCtrl,
+            ModifierKey::LeftAlt,
+            ModifierKey::LeftMeta,
+        ] {
+            let s = DictationShortcut { keys: vec![unsafe_single] };
+            assert!(s.validate_for_platform(false).is_err(), "win should reject {unsafe_single:?}");
+            assert!(s.validate_for_platform(true).is_err(), "mac should reject {unsafe_single:?}");
+        }
+
+        // Safe single keys on Windows.
+        for safe_win in [ModifierKey::RightAlt, ModifierKey::RightCtrl, ModifierKey::RightMeta] {
+            assert!(
+                DictationShortcut { keys: vec![safe_win] }.validate_for_platform(false).is_ok(),
+                "win should allow {safe_win:?}"
+            );
+        }
+        // `fn` is rejected on Windows (alone or in a pair), allowed on macOS.
+        assert!(DictationShortcut { keys: vec![ModifierKey::Fn] }.validate_for_platform(false).is_err());
+        assert!(
+            DictationShortcut { keys: vec![ModifierKey::Fn, ModifierKey::LeftCtrl] }
+                .validate_for_platform(false)
+                .is_err()
+        );
+        for safe_mac in [
+            ModifierKey::RightAlt,
+            ModifierKey::RightMeta,
+            ModifierKey::RightCtrl,
+            ModifierKey::Fn,
+        ] {
+            assert!(
+                DictationShortcut { keys: vec![safe_mac] }.validate_for_platform(true).is_ok(),
+                "mac should allow {safe_mac:?}"
+            );
+        }
+
+        // Any valid 2-modifier pair is accepted on both OSes.
+        for pair in [
+            vec![ModifierKey::LeftShift, ModifierKey::LeftAlt],
+            vec![ModifierKey::LeftCtrl, ModifierKey::LeftAlt],
+            vec![ModifierKey::LeftCtrl, ModifierKey::RightShift],
+            vec![ModifierKey::RightCtrl, ModifierKey::RightMeta],
+        ] {
+            let s = DictationShortcut { keys: pair };
+            assert!(s.validate_for_platform(false).is_ok(), "win pair {s:?}");
+            assert!(s.validate_for_platform(true).is_ok(), "mac pair {s:?}");
+        }
+    }
+
+    #[test]
+    fn dictation_shortcut_round_trips_and_migrates_missing_or_invalid() {
+        let dir = temp_dir("shortcut-rt");
+        let _cleanup = Cleanup(dir.clone());
+        let path = dir.join("settings.json");
+
+        // Missing field in existing settings.json -> falls back to platform default, keeps other fields.
+        std::fs::write(&path, r#"{"version":1,"typingWpm":64}"#).unwrap();
+        let loaded = Settings::load(&path);
+        assert_eq!(loaded.typing_wpm, 64);
+        assert_eq!(loaded.dictation_shortcut, DictationShortcut::default());
+        assert!(!dir.join("settings.json.bad").exists());
+
+        // Valid custom shortcut round-trips cleanly and serializes as camelCase `dictationShortcut`.
+        let mut s = loaded;
+        s.dictation_shortcut = DictationShortcut { keys: vec![ModifierKey::RightAlt] };
+        s.save(&path).unwrap();
+        let raw = std::fs::read_to_string(&path).unwrap();
+        assert!(raw.contains(r#""dictationShortcut""#));
+        assert!(raw.contains(r#""rightAlt""#));
+        assert_eq!(Settings::load(&path).dictation_shortcut.keys, vec![ModifierKey::RightAlt]);
+
+        // Invalid single key in file -> falls back to platform default without discarding file.
+        std::fs::write(&path, r#"{"version":1,"typingWpm":71,"dictationShortcut":{"keys":["leftShift"]}}"#).unwrap();
+        let loaded = Settings::load(&path);
+        assert_eq!(loaded.typing_wpm, 71);
+        assert_eq!(loaded.dictation_shortcut, DictationShortcut::default());
+        assert!(!dir.join("settings.json.bad").exists());
+
+        // Unknown key name or wrong JSON type -> falls back to platform default without discarding file.
+        for bad in [
+            r#"{"version":1,"typingWpm":72,"dictationShortcut":{"keys":["hyperKey"]}}"#,
+            r#"{"version":1,"typingWpm":72,"dictationShortcut":"Ctrl+Space"}"#,
+            r#"{"version":1,"typingWpm":72,"dictationShortcut":null}"#,
+            r#"{"version":1,"typingWpm":72,"dictationShortcut":{"keys":[]}}"#,
+        ] {
+            std::fs::write(&path, bad).unwrap();
+            let loaded = Settings::load(&path);
+            assert_eq!(loaded.typing_wpm, 72, "bad json: {bad}");
+            assert_eq!(loaded.dictation_shortcut, DictationShortcut::default(), "bad json: {bad}");
+            assert!(!dir.join("settings.json.bad").exists(), "must not discard file for {bad}");
+        }
+
+        // Unordered pair normalises to canonical order on load.
+        std::fs::write(&path, r#"{"version":1,"dictationShortcut":{"keys":["leftMeta","leftCtrl"]}}"#).unwrap();
+        assert_eq!(
+            Settings::load(&path).dictation_shortcut.keys,
+            vec![ModifierKey::LeftCtrl, ModifierKey::LeftMeta]
+        );
+    }
+
+    #[test]
+    fn meeting_audio_source_defaults_migrates_and_round_trips() {
+        assert_eq!(Settings::default().meeting_audio_source, MeetingAudioSource::Smart);
+        assert_eq!(serde_json::to_value(MeetingAudioSource::Smart).unwrap(), "smart");
+        assert_eq!(serde_json::to_value(MeetingAudioSource::AllSound).unwrap(), "allSound");
+
+        let dir = temp_dir("meeting-audio-source");
+        let _cleanup = Cleanup(dir.clone());
+        let path = dir.join("settings.json");
+
+        // Pre-existing settings.json missing meetingAudioSource migrates cleanly to Smart.
+        std::fs::write(&path, r#"{"version":1,"typingWpm":60,"meetingName":"Max"}"#).unwrap();
+        let migrated = Settings::load(&path);
+        assert_eq!(migrated.meeting_audio_source, MeetingAudioSource::Smart);
+        assert_eq!(migrated.meeting_name, "Max");
+        assert!(!dir.join("settings.json.bad").exists());
+
+        // Round-trip AllSound in camelCase.
+        let mut s = migrated;
+        s.meeting_audio_source = MeetingAudioSource::AllSound;
+        s.save(&path).unwrap();
+        let raw = std::fs::read_to_string(&path).unwrap();
+        assert!(raw.contains(r#""meetingAudioSource": "allSound""#), "{raw}");
+        assert_eq!(Settings::load(&path).meeting_audio_source, MeetingAudioSource::AllSound);
+
+        // Snake-case alias and unknown values don't throw the file away.
+        std::fs::write(&path, r#"{"version":1,"meetingAudioSource":"all_sound"}"#).unwrap();
+        assert_eq!(Settings::load(&path).meeting_audio_source, MeetingAudioSource::AllSound);
+        std::fs::write(&path, r#"{"version":1,"typingWpm":64,"meetingAudioSource":"futureMode"}"#).unwrap();
+        let unknown = Settings::load(&path);
+        assert_eq!((unknown.typing_wpm, unknown.meeting_audio_source), (64, MeetingAudioSource::Smart));
+    }
+
+    #[test]
+    fn onboarding_completed_is_false_on_new_install_and_true_for_existing_updaters() {
+        let dir = temp_dir("onboarding");
+        let _cleanup = Cleanup(dir.clone());
+        let path = dir.join("settings.json");
+        // Brand-new install (no settings.json): Welcome guide runs.
+        assert!(!Settings::default().onboarding_completed);
+        assert!(!Settings::load(&path).onboarding_completed);
+        // Existing settings.json from v0.1.x without onboardingCompleted: updater skips Welcome guide.
+        std::fs::write(&path, r#"{"version":1,"typingWpm":60}"#).unwrap();
+        assert!(Settings::load(&path).onboarding_completed);
+        // Explicit false and true both round-trip cleanly.
+        let mut s = Settings { onboarding_completed: false, ..Settings::default() };
+        s.save(&path).unwrap();
+        assert!(!Settings::load(&path).onboarding_completed);
+        s.onboarding_completed = true;
+        s.save(&path).unwrap();
+        assert!(Settings::load(&path).onboarding_completed);
     }
 }

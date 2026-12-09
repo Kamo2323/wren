@@ -42,3 +42,14 @@ Shared words for Wren's design. One name per thing.
   partial split, phrase cut.
 - **Dictionary biasing**: nudging the **Speech model** toward words in the user's Dictionary during
   decoding and post-correction. _Avoid_: hotwords, prompt stuffing.
+
+## Public release and setup
+
+- **Welcome guide**: the full-window first-run flow that sets up name, **Dictation shortcut**,
+  permissions, microphone, and local speech before opening Home. _Avoid_: wizard, first-run modal.
+- **Dictation shortcut**: the user-configurable single modifier or two-modifier trigger that starts
+  hold-to-dictate and double-tap hands-free recording. _Avoid_: hotkey, keybind, chord.
+- **Runtime tier**: which speech runtime Wren downloads for the machine (`Apple Silicon`,
+  `Windows GPU`, or `Windows CPU`). _Avoid_: install flavour, fallback bundle.
+- **Meeting audio source**: where Wren captures the other side of a call (`Teams` isolated when
+  Teams is active, or `All system audio` otherwise). _Avoid_: loopback target, tap mode.

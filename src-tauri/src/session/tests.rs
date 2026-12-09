@@ -794,7 +794,7 @@ fn an_engine_failing_twice_keeps_the_audio_and_saves_without_text() {
 #[test]
 fn a_failed_engine_saves_the_dictation_without_text() {
     let r = rig();
-    *r.env.status.lock() = EngineStatus::Failed { reason: "The speech engine could not start.".into() };
+    *r.env.status.lock() = EngineStatus::failed("The speech engine could not start.");
     r.hk.send(HotkeyEvent::HoldStart).unwrap();
     r.hk.send(HotkeyEvent::HoldEnd { held_ms: 2_000 }).unwrap();
     wait_until("error popup", 2_000, || {
@@ -809,7 +809,7 @@ fn a_failed_engine_saves_the_dictation_without_text() {
 #[test]
 fn a_failed_engine_never_shows_warming_up() {
     let r = rig();
-    *r.env.status.lock() = EngineStatus::Failed { reason: "The speech engine could not start.".into() };
+    *r.env.status.lock() = EngineStatus::failed("The speech engine could not start.");
     r.hk.send(HotkeyEvent::HoldStart).unwrap();
     let stopped = PopupState::Error { message: ENGINE_STOPPED_MESSAGE.into() };
     wait_until("engine-stopped popup while recording", POPUP_DELAY_MS + 1_000, || r.env.popups().contains(&stopped));

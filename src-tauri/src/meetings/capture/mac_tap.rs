@@ -1,10 +1,15 @@
-//! macOS "Them" capture (meetings spec §5.1, plan Task 6): a Core Audio process tap (`CATapDescription`
-//! plus a private aggregate device, macOS 14.2+) on the Teams process and its helpers, so only Teams'
-//! sound is recorded, whichever output device Teams plays to. Fallbacks mirror `win_loopback.rs`:
-//! - Teams not running → `MicOnly` (silence is still emitted so both streams stay aligned), and Wren
-//!   attaches when Teams appears.
-//! - Teams running but its tap can't be created → `AllSound`: a global tap of every process except
-//!   Wren's own, i.e. everything the computer plays except Wren's sounds.
+//! macOS "Them" capture (meetings spec §5.1, plan Task 6, v0.2.0 Ticket 03): a Core Audio process tap
+//! (`CATapDescription` plus a private aggregate device, macOS 14.2+). Mirrors `win_loopback.rs`:
+//! - `Smart` mode (default):
+//!   - When Microsoft Teams is running and has audio process objects, taps only Teams and its helpers
+//!     (`CaptureMode::TeamsOnly`).
+//!   - When Teams is not running (or has no audio objects yet), captures `AllSound` (global tap
+//!     excluding Wren's own process) so Zoom, Google Meet, Slack, Discord and browser calls work out
+//!     of the box; only falls back to `MicOnly` if `AllSound` itself fails to open.
+//!   - If Teams opens audio later while already capturing `AllSound`, opens a Teams-only candidate in
+//!     the background and upgrades cleanly only once Teams actually delivers audio.
+//! - `AllSound` mode: always captures everything except Wren and never narrows to Teams.
+//! - Live switching via [`AudioSource::set_audio_source`] switches immediately mid-meeting.
 //!
 //! Needs `NSAudioCaptureUsageDescription` in Info.plist and the "System Audio Recording" permission
 //! (System Settings › Privacy & Security › Screen & System Audio Recording). Without it the tap is
@@ -30,6 +35,7 @@
 use super::{AudioBlock, AudioSource};
 use crate::audio::Resampler16k;
 use crate::meetings::CaptureMode;
+use crate::settings::MeetingAudioSource;
 use crossbeam_channel::Sender;
 use objc2::AnyThread;
 use objc2::rc::Retained;
@@ -74,6 +80,8 @@ const HEALTH_CHECK: Duration = Duration::from_secs(1);
 const UPGRADE_RETRY: Duration = Duration::from_secs(30);
 /// How long `stop` waits for the worker before leaving it to finish on its own (as `mic.rs`).
 const STOP_JOIN: Duration = Duration::from_secs(2);
+/// Longest a live source switch waits for the capture thread to apply the change.
+const SWITCH_WAIT: Duration = Duration::from_secs(3);
 /// `open_tap`'s error when Stop came in while it was opening.
 const STOPPED: &str = "capture stopped while the tap was opening";
 /// Retries that keep failing log a warning at most this often.
@@ -103,10 +111,19 @@ pub const SYSTEM_AUDIO_SETTINGS_URI: &str =
 /// Which target to capture.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Target {
-    /// Teams and its helper processes, falling back as described above.
-    Teams,
-    /// Everything except Wren (used by tests and as the fallback).
+    /// Smart mode: Teams and its helper processes when active, or all system audio otherwise.
+    Smart,
+    /// Always capture everything except Wren.
     AllSound,
+}
+
+impl From<MeetingAudioSource> for Target {
+    fn from(source: MeetingAudioSource) -> Self {
+        match source {
+            MeetingAudioSource::Smart => Self::Smart,
+            MeetingAudioSource::AllSound => Self::AllSound,
+        }
+    }
 }
 
 // ---- pure helpers ----
@@ -898,14 +915,19 @@ fn look() -> Seen {
 }
 
 impl Seen {
-    /// Whether what matters for `target` in `mode` differs from `before`.
+    /// Whether what matters for `target` in `mode` differs from `before` in a way that needs a full
+    /// reconnect (as opposed to a seamless background upgrade to Teams).
     fn changed_from(&self, before: &Seen, target: Target, mode: CaptureMode) -> bool {
         match target {
-            Target::Teams => {
-                self.teams_running != before.teams_running
-                    || self.teams != before.teams
-                    || (mode == CaptureMode::AllSound && self.own != before.own)
-            }
+            Target::Smart => match mode {
+                CaptureMode::TeamsOnly => self.teams_running != before.teams_running || self.teams != before.teams,
+                // In AllSound, never tear down the working tap just because Teams appeared or changed:
+                // background Upgrade handles Teams cleanly once Teams actually delivers audio.
+                CaptureMode::AllSound => self.own != before.own,
+                CaptureMode::MicOnly => {
+                    self.teams_running != before.teams_running || self.teams != before.teams || self.own != before.own
+                }
+            },
             Target::AllSound => self.own != before.own,
         }
     }
@@ -933,10 +955,10 @@ fn connect(target: Target, seen: &Seen, loud: bool, stop: &AtomicBool) -> (Optio
     match target {
         _ if stop.load(Ordering::SeqCst) => (None, CaptureMode::MicOnly),
         Target::AllSound => all_sound(seen, loud, stop),
-        Target::Teams if !seen.teams_running => (None, CaptureMode::MicOnly),
-        // Teams is running but hasn't opened audio yet: nothing to tap until it does (rechecked).
-        Target::Teams if seen.teams.is_empty() => (None, CaptureMode::TeamsOnly),
-        Target::Teams => match open_tap(&seen.teams, false, stop) {
+        // Teams not running or has no audio objects yet: capture all system audio (excluding Wren)
+        // instead of dropping to MicOnly.
+        Target::Smart if !seen.teams_running || seen.teams.is_empty() => all_sound(seen, loud, stop),
+        Target::Smart => match open_tap(&seen.teams, false, stop) {
             Ok(t) => (Some(t), CaptureMode::TeamsOnly),
             Err(_) if stop.load(Ordering::SeqCst) => (None, CaptureMode::MicOnly),
             Err(e) => {
@@ -968,6 +990,8 @@ struct Check {
     teams_running: bool,
     /// Teams has audio process objects to tap.
     teams_has_audio: bool,
+    /// Teams audio process objects just appeared or changed while on `AllSound`.
+    teams_changed: bool,
     /// [`UPGRADE_RETRY`] passed since the last Teams-only attempt.
     upgrade_due: bool,
     /// A Teams-only tap is already being opened, or is open and waiting to deliver.
@@ -991,14 +1015,19 @@ fn decide(c: &Check) -> Action {
     match c.target {
         Target::AllSound if !c.has_tap => Action::Reconnect,
         Target::AllSound => Action::Keep,
-        // Both taps failed (or the tap was lost) while Teams has audio: try again.
-        Target::Teams if !c.has_tap && c.teams_running && c.teams_has_audio => Action::Reconnect,
-        Target::Teams
-            if c.mode == CaptureMode::AllSound && c.has_tap && c.teams_has_audio && c.upgrade_due && !c.upgrade_busy =>
+        // No tap open (e.g. all-sound failed earlier): keep retrying.
+        Target::Smart if !c.has_tap => Action::Reconnect,
+        Target::Smart
+            if c.mode == CaptureMode::AllSound
+                && c.has_tap
+                && c.teams_running
+                && c.teams_has_audio
+                && (c.upgrade_due || c.teams_changed)
+                && !c.upgrade_busy =>
         {
             Action::TryTeams
         }
-        Target::Teams => Action::Keep,
+        Target::Smart => Action::Keep,
     }
 }
 
@@ -1220,24 +1249,26 @@ impl Conn {
 pub struct TeamsTap {
     target: Target,
     stop: Arc<AtomicBool>,
+    ctl: Option<Sender<(Target, Sender<CaptureMode>)>>,
     thread: Option<JoinHandle<()>>,
 }
 
 impl TeamsTap {
     pub fn new(target: Target) -> Self {
-        Self { target, stop: Arc::new(AtomicBool::new(false)), thread: None }
+        Self { target, stop: Arc::new(AtomicBool::new(false)), ctl: None, thread: None }
     }
 }
 
 impl AudioSource for TeamsTap {
     fn start(&mut self, tx: Sender<AudioBlock>, mode_tx: Sender<CaptureMode>) -> anyhow::Result<CaptureMode> {
         let (first_tx, first_rx) = crossbeam_channel::bounded(1);
+        let (ctl_tx, ctl_rx) = crossbeam_channel::unbounded::<(Target, Sender<CaptureMode>)>();
         // Set when `start` gave up waiting (e.g. the first tap waits on the permission prompt): the
         // thread then reports its first mode as a change instead.
         let late = Arc::new(parking_lot::Mutex::new(false));
         let late_thread = late.clone();
         let stop = self.stop.clone();
-        let target = self.target;
+        let mut target = self.target;
         let thread = std::thread::Builder::new().name("wren-teams-audio".into()).spawn(move || {
             let started = Instant::now();
             let mut seen = look();
@@ -1280,6 +1311,35 @@ impl AudioSource for TeamsTap {
                 if !out.is_empty() && !emit(std::mem::take(&mut out), &mut emitted, conn.holding()) {
                     break 'run;
                 }
+                // Live target switch (e.g. user clicked "All system audio" or "Use Smart" in the header).
+                while let Ok((new_target, ack)) = ctl_rx.try_recv() {
+                    target = new_target;
+                    upgrade = Upgrade::Idle;
+                    let now = look();
+                    let keep_all_sound = conn.tap.is_some()
+                        && conn.mode == CaptureMode::AllSound
+                        && (target == Target::AllSound
+                            || (target == Target::Smart && (!now.teams_running || now.teams.is_empty())));
+                    if !keep_all_sound {
+                        let prev_mode = conn.mode;
+                        conn.finish(&mut raw, &mut out);
+                        if !out.is_empty() && !emit(std::mem::take(&mut out), &mut emitted, false) {
+                            let _ = ack.send(conn.mode);
+                            break 'run;
+                        }
+                        drop(conn.tap.take());
+                        let (t, m) = connect(target, &now, true, &stop);
+                        let previous = std::mem::replace(&mut conn, Conn::new(t, m));
+                        drop(previous);
+                        if conn.mode != prev_mode {
+                            let _ = mode_tx.send(conn.mode);
+                        }
+                    }
+                    seen = now;
+                    last_check = Instant::now();
+                    last_upgrade = Instant::now();
+                    let _ = ack.send(conn.mode);
+                }
                 // Keep up with real time when nothing (or too little) arrives.
                 let real = started.elapsed().as_millis() as u64 * RATE / 1000;
                 let gap = silence_before(real, emitted, 0, conn.holding());
@@ -1298,7 +1358,7 @@ impl AudioSource for TeamsTap {
                             tracing::debug!(error = %e, "Teams tap still failing; staying on all sound");
                         }
                     }
-                    Polled::Ready(t) if target == Target::Teams && conn.mode == CaptureMode::AllSound => {
+                    Polled::Ready(t) if target == Target::Smart && conn.mode == CaptureMode::AllSound => {
                         if !conn.try_upgrade(t, &mut raw, &mut out) {
                             last_upgrade = Instant::now();
                             tracing::debug!("Teams tap rate is unsettled; staying on all sound");
@@ -1325,6 +1385,11 @@ impl AudioSource for TeamsTap {
                 }
                 last_check = Instant::now();
                 let now = look();
+                let teams_list_changed =
+                    target == Target::Smart && conn.mode == CaptureMode::AllSound && now.teams != seen.teams;
+                if teams_list_changed {
+                    upgrade = Upgrade::Idle;
+                }
                 let check = Check {
                     target,
                     mode: conn.mode,
@@ -1335,6 +1400,7 @@ impl AudioSource for TeamsTap {
                     seen_changed: now.changed_from(&seen, target, conn.mode),
                     teams_running: now.teams_running,
                     teams_has_audio: !now.teams.is_empty(),
+                    teams_changed: teams_list_changed && !now.teams.is_empty(),
                     upgrade_due: last_upgrade.elapsed() >= UPGRADE_RETRY,
                     upgrade_busy: upgrade.busy(),
                 };
@@ -1359,7 +1425,7 @@ impl AudioSource for TeamsTap {
                                 format_changed,
                                 seen_changed = check.seen_changed,
                                 had_tap = check.has_tap,
-                                "reconnecting Teams audio"
+                                "reconnecting meeting audio"
                             );
                         }
                         conn.finish(&mut raw, &mut out);
@@ -1399,6 +1465,7 @@ impl AudioSource for TeamsTap {
                 }
             }
         })?;
+        self.ctl = Some(ctl_tx);
         self.thread = Some(thread);
         let mode = match first_rx.recv_timeout(Duration::from_secs(5)) {
             Ok(m) => m,
@@ -1413,8 +1480,18 @@ impl AudioSource for TeamsTap {
         Ok(mode)
     }
 
+    fn set_audio_source(&mut self, source: MeetingAudioSource) -> Option<CaptureMode> {
+        let target = Target::from(source);
+        self.target = target;
+        let tx = self.ctl.as_ref()?;
+        let (ack_tx, ack_rx) = crossbeam_channel::bounded(1);
+        tx.send((target, ack_tx)).ok()?;
+        ack_rx.recv_timeout(SWITCH_WAIT).ok()
+    }
+
     fn stop(&mut self) {
         self.stop.store(true, Ordering::SeqCst);
+        self.ctl = None;
         if let Some(t) = self.thread.take() {
             // Creating a tap can block inside Core Audio (the permission prompt, a wedged coreaudiod):
             // never let that hang Stop or quitting. Wait briefly, then leave the thread to finish on
@@ -1576,7 +1653,7 @@ mod tests {
         assert_eq!(fallback_rate(48_000, Some(24_000)), AtBoundary::Retune(24_000));
         assert_eq!(fallback_rate(48_000, None), AtBoundary::Same);
         // An unsettled rate reconnects (that is the reopen).
-        let healthy = check(Target::Teams, CaptureMode::TeamsOnly, true);
+        let healthy = check(Target::Smart, CaptureMode::TeamsOnly, true);
         assert_eq!(decide(&Check { rate_unknown: true, ..healthy }), Action::Reconnect);
     }
 
@@ -1813,14 +1890,14 @@ mod tests {
         let stop = Arc::new(AtomicBool::new(false));
         // A worker stuck in Core Audio (e.g. tap creation waiting on the permission prompt).
         let stuck = std::thread::spawn(|| std::thread::sleep(Duration::from_secs(6)));
-        let mut tap = TeamsTap { target: Target::Teams, stop: stop.clone(), thread: Some(stuck) };
+        let mut tap = TeamsTap { target: Target::Smart, stop: stop.clone(), ctl: None, thread: Some(stuck) };
         let t0 = Instant::now();
         tap.stop();
         assert!(t0.elapsed() < STOP_JOIN + Duration::from_millis(500), "stop took {:?}", t0.elapsed());
         assert!(stop.load(Ordering::SeqCst));
         // A worker that ends promptly is joined.
         let quick = std::thread::spawn(|| ());
-        let mut tap = TeamsTap { target: Target::Teams, stop: Arc::new(AtomicBool::new(false)), thread: Some(quick) };
+        let mut tap = TeamsTap { target: Target::Smart, stop: Arc::new(AtomicBool::new(false)), ctl: None, thread: Some(quick) };
         let t0 = Instant::now();
         tap.stop();
         assert!(t0.elapsed() < Duration::from_millis(500));
@@ -1831,7 +1908,7 @@ mod tests {
     fn nothing_connects_once_stopped() {
         let stopped = AtomicBool::new(true);
         let seen = Seen { teams_running: true, teams: vec![1], own: None };
-        let (tap, mode) = connect(Target::Teams, &seen, true, &stopped);
+        let (tap, mode) = connect(Target::Smart, &seen, true, &stopped);
         assert!(tap.is_none());
         assert_eq!(mode, CaptureMode::MicOnly);
         assert!(connect(Target::AllSound, &seen, true, &stopped).0.is_none());
@@ -2082,27 +2159,27 @@ mod tests {
             seen_changed: false,
             teams_running: true,
             teams_has_audio: true,
+            teams_changed: false,
             upgrade_due: false,
             upgrade_busy: false,
         }
     }
 
     #[test]
-    fn both_taps_failed_while_teams_runs_retries() {
-        // Teams and all-sound taps both failed: MicOnly with no tap, nothing in `Seen` changes.
-        assert_eq!(decide(&check(Target::Teams, CaptureMode::MicOnly, false)), Action::Reconnect);
-        // Teams closed: stay mic-only until it appears (a `Seen` change).
-        let closed = Check { teams_running: false, teams_has_audio: false, ..check(Target::Teams, CaptureMode::MicOnly, false) };
-        assert_eq!(decide(&closed), Action::Keep);
-        // Teams open but not using audio yet: nothing to tap; its audio appearing is a `Seen` change.
-        let idle = Check { teams_has_audio: false, ..check(Target::Teams, CaptureMode::TeamsOnly, false) };
-        assert_eq!(decide(&idle), Action::Keep);
-        assert_eq!(decide(&Check { seen_changed: true, ..idle }), Action::Reconnect);
+    fn failed_taps_retry_in_smart_and_all_sound_modes() {
+        // Teams and all-sound taps both failed: MicOnly with no tap retries.
+        assert_eq!(decide(&check(Target::Smart, CaptureMode::MicOnly, false)), Action::Reconnect);
+        // Teams closed and all-sound failed earlier: still retries so Zoom/Meet calls self-heal.
+        let closed = Check { teams_running: false, teams_has_audio: false, ..check(Target::Smart, CaptureMode::MicOnly, false) };
+        assert_eq!(decide(&closed), Action::Reconnect);
+        // Teams closed while already capturing AllSound: stay on AllSound.
+        let non_teams = Check { teams_running: false, teams_has_audio: false, ..check(Target::Smart, CaptureMode::AllSound, true) };
+        assert_eq!(decide(&non_teams), Action::Keep);
     }
 
     #[test]
     fn dead_or_reformatted_tap_reconnects() {
-        let healthy = check(Target::Teams, CaptureMode::TeamsOnly, true);
+        let healthy = check(Target::Smart, CaptureMode::TeamsOnly, true);
         assert_eq!(decide(&healthy), Action::Keep);
         assert_eq!(decide(&Check { stalled: true, ..healthy }), Action::Reconnect);
         assert_eq!(decide(&Check { format_changed: true, ..healthy }), Action::Reconnect);
@@ -2113,28 +2190,35 @@ mod tests {
     }
 
     #[test]
-    fn all_sound_fallback_retries_teams_every_30s() {
-        let fallback = check(Target::Teams, CaptureMode::AllSound, true);
+    fn smart_all_sound_upgrades_cleanly_when_teams_appears_and_all_sound_override_never_narrows() {
+        let fallback = check(Target::Smart, CaptureMode::AllSound, true);
         assert_eq!(decide(&fallback), Action::Keep);
         assert_eq!(decide(&Check { upgrade_due: true, ..fallback }), Action::TryTeams);
+        // Teams audio objects just appeared while on AllSound: open candidate in background without dropping AllSound.
+        assert_eq!(decide(&Check { teams_changed: true, ..fallback }), Action::TryTeams);
         // A retry already opening (or open and waiting to deliver): don't start another.
         assert_eq!(decide(&Check { upgrade_due: true, upgrade_busy: true, ..fallback }), Action::Keep);
         // Nothing of Teams' to tap: no point trying.
         assert_eq!(decide(&Check { upgrade_due: true, teams_has_audio: false, ..fallback }), Action::Keep);
         // A Teams-only capture never "upgrades".
-        let teams = check(Target::Teams, CaptureMode::TeamsOnly, true);
+        let teams = check(Target::Smart, CaptureMode::TeamsOnly, true);
         assert_eq!(decide(&Check { upgrade_due: true, ..teams }), Action::Keep);
+        // Explicit AllSound override never narrows to Teams even when Teams is running and due.
+        let override_all = check(Target::AllSound, CaptureMode::AllSound, true);
+        assert_eq!(decide(&Check { upgrade_due: true, teams_changed: true, ..override_all }), Action::Keep);
     }
 
     #[test]
     fn seen_changes_that_matter_per_mode() {
         let a = Seen { teams_running: true, teams: vec![80], own: Some(5) };
         let own_moved = Seen { own: Some(6), ..a.clone() };
-        assert!(!own_moved.changed_from(&a, Target::Teams, CaptureMode::TeamsOnly));
-        assert!(own_moved.changed_from(&a, Target::Teams, CaptureMode::AllSound));
+        assert!(!own_moved.changed_from(&a, Target::Smart, CaptureMode::TeamsOnly));
+        assert!(own_moved.changed_from(&a, Target::Smart, CaptureMode::AllSound));
         assert!(own_moved.changed_from(&a, Target::AllSound, CaptureMode::AllSound));
         let helper = Seen { teams: vec![80, 81], ..a.clone() };
-        assert!(helper.changed_from(&a, Target::Teams, CaptureMode::TeamsOnly));
+        assert!(helper.changed_from(&a, Target::Smart, CaptureMode::TeamsOnly));
+        // While already on AllSound in Smart mode, Teams changing uses background Upgrade, not Reconnect.
+        assert!(!helper.changed_from(&a, Target::Smart, CaptureMode::AllSound));
         assert!(!helper.changed_from(&a, Target::AllSound, CaptureMode::AllSound));
     }
 
@@ -2217,7 +2301,7 @@ mod tests {
         }
         let (tx, rx) = crossbeam_channel::unbounded();
         let (mtx, mrx) = crossbeam_channel::unbounded();
-        let mut src = TeamsTap::new(Target::Teams);
+        let mut src = TeamsTap::new(Target::Smart);
         let mode = src.start(tx, mtx).unwrap();
         // Long enough for a recheck and a stall window: a healthy tap must not be reconnected.
         let samples = collect(&rx, 7_000);
@@ -2382,21 +2466,20 @@ mod tests {
     }
 
     #[test]
-    #[ignore = "live: lists audio processes"]
-    fn live_no_teams_means_mic_only() {
+    #[ignore = "live: lists audio processes; needs System Audio Recording permission"]
+    fn live_no_teams_means_all_sound() {
         if !running_teams_pids().is_empty() {
             eprintln!("Teams is running; skipped");
             return;
         }
         let (tx, rx) = crossbeam_channel::unbounded();
         let (mtx, _mrx) = crossbeam_channel::unbounded();
-        let mut src = TeamsTap::new(Target::Teams);
+        let mut src = TeamsTap::new(Target::Smart);
         let mode = src.start(tx, mtx).unwrap();
         let samples = collect(&rx, 1_500);
         src.stop();
         eprintln!("mode {mode:?}, {} samples, {} audio processes", samples.len(), audio_processes().len());
-        assert_eq!(mode, CaptureMode::MicOnly);
-        assert!(samples.len() >= 16_000, "silence keeps the stream aligned");
-        assert!(samples.iter().all(|s| *s == 0.0));
+        assert_eq!(mode, CaptureMode::AllSound);
+        assert!(samples.len() >= 16_000, "stream stays wall-clock aligned");
     }
 }

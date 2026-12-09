@@ -3,10 +3,11 @@
 use crate::constants::{ui_constants, UiConstants};
 use crate::dictionary::{DictionaryEntry, Source, Status};
 use crate::engine::EngineStatus;
+use crate::hotkey::ShortcutRecordEvent;
 use crate::runtime_setup::models::{self as picker, ModelError, ModelErrorCode, SpeechModels};
-use crate::session::app::{Services, EVENT_HISTORY_CHANGED};
+use crate::session::app::{Services, EVENT_HISTORY_CHANGED, EVENT_SHORTCUT_CHANGED, EVENT_SHORTCUT_RECORD};
 use crate::session::Msg;
-use crate::settings::Settings;
+use crate::settings::{DictationShortcut, DictationShortcutPreset, Settings};
 use crate::store::{Stats, TranscriptionRow};
 use crate::AppState;
 use serde::Serialize;
@@ -66,6 +67,8 @@ pub fn save_settings(
     mut settings: Settings,
 ) -> Result<(), String> {
     settings.ai_cleanup.normalise();
+    settings.dictation_shortcut.validate()?;
+    settings.dictation_shortcut = settings.dictation_shortcut.canonicalized();
     let _one_writer = SETTINGS_WRITE.lock();
     let old = state.settings.read().clone();
     // The Model picker commands own the engine model and the Cohere offer flag (see keep_picker_state).
@@ -96,6 +99,10 @@ pub fn save_settings(
         return Err(err.to_string());
     }
     *state.settings.write() = settings.clone();
+    if old.dictation_shortcut != settings.dictation_shortcut {
+        services.env.set_dictation_shortcut(&settings.dictation_shortcut);
+        let _ = app.emit(EVENT_SHORTCUT_CHANGED, &settings.dictation_shortcut);
+    }
     if old.theme != settings.theme
         && let Some(main) = app.get_webview_window(crate::tray::MAIN_LABEL)
     {
@@ -104,6 +111,66 @@ pub fn save_settings(
     if old.engine != settings.engine {
         services.env.replace_engine();
     }
+    Ok(())
+}
+
+// ---- dictation shortcut ----
+
+/// Curated **Dictation shortcut** presets for the current operating system.
+#[tauri::command]
+pub fn shortcut_presets() -> Vec<DictationShortcutPreset> {
+    crate::settings::dictation_shortcut_presets()
+}
+
+/// Validates, persists, and hot-reloads the user's **Dictation shortcut** without restarting Wren.
+#[tauri::command(async)]
+pub fn set_dictation_shortcut(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    services: State<'_, Services>,
+    shortcut: DictationShortcut,
+) -> Result<DictationShortcut, String> {
+    shortcut.validate()?;
+    let shortcut = shortcut.canonicalized();
+    let _one_writer = SETTINGS_WRITE.lock();
+    let mut settings = state.settings.read().clone();
+    let changed = settings.dictation_shortcut != shortcut;
+    settings.dictation_shortcut = shortcut.clone();
+    settings.save(&state.paths.settings_file()).map_err(|e| e.to_string())?;
+    *state.settings.write() = settings;
+    if changed {
+        services.env.set_dictation_shortcut(&shortcut);
+        let _ = app.emit(EVENT_SHORTCUT_CHANGED, &shortcut);
+    }
+    Ok(shortcut)
+}
+
+/// Starts live press-to-record capture for choosing a **Dictation shortcut**. Dictation triggering
+/// is paused while recording and resumes automatically on capture, invalid input, or cancel.
+/// Capture state updates arrive on the `app://shortcut-record` event.
+#[tauri::command]
+pub fn shortcut_record_start(app: AppHandle, services: State<'_, Services>) -> Result<(), String> {
+    let (tx, rx) = crossbeam_channel::unbounded::<ShortcutRecordEvent>();
+    services.env.start_shortcut_recording(tx)?;
+    std::thread::Builder::new()
+        .name("wren-shortcut-record".into())
+        .spawn(move || {
+            for ev in rx {
+                let _ = app.emit(EVENT_SHORTCUT_RECORD, &ev);
+            }
+        })
+        .map_err(|err| {
+            services.env.cancel_shortcut_recording();
+            tracing::warn!(error = %err, "cannot spawn shortcut record forwarder");
+            "Couldn't start listening for keys.".to_string()
+        })?;
+    Ok(())
+}
+
+/// Cancels any active press-to-record capture and resumes normal dictation triggering.
+#[tauri::command]
+pub fn shortcut_record_cancel(services: State<'_, Services>) -> Result<(), String> {
+    services.env.cancel_shortcut_recording();
     Ok(())
 }
 
@@ -443,29 +510,81 @@ pub fn runtime_setup_status(setup: State<'_, crate::runtime_setup::Service>) -> 
     setup.status()
 }
 
+fn runtime_setup_hooks(app: &AppHandle, services: &State<'_, Services>) -> crate::runtime_setup::Hooks {
+    let quiet = services.env.clone();
+    let fresh = services.env.clone();
+    let cfg_app = app.clone();
+    crate::runtime_setup::Hooks {
+        // Before files the engine may hold open are replaced (Windows locks open DLLs and models).
+        quiesce: Box::new(move || quiet.engine().shutdown()),
+        // A brand-new engine with the current settings; its Ready is what completes setup.
+        installed: Box::new(move || fresh.replace_engine()),
+        // Persist tier-specific engine settings (WindowsCpu -> small.en/int8, GPU upgrade -> Cohere/fp16).
+        configure_engine: Some(Box::new(move |model: &str, compute_type: &str| {
+            let state = cfg_app.state::<AppState>();
+            let _one_writer = SETTINGS_WRITE.lock();
+            let mut settings = state.settings.read().clone();
+            settings.engine.model = model.to_string();
+            settings.engine.compute_type = compute_type.to_string();
+            settings.resolve_cohere_offer();
+            if let Err(err) = settings.save(&state.paths.settings_file()) {
+                tracing::warn!(%err, model, compute_type, "could not save runtime tier engine settings");
+            }
+            *state.settings.write() = settings;
+        })),
+    }
+}
+
+fn ensure_not_downloading(downloads: &picker::Downloads) -> Result<(), String> {
+    if downloads.is_running() {
+        return Err("A speech model is downloading. Wait for it to finish or cancel it, then try again.".into());
+    }
+    Ok(())
+}
+
 /// Starts, resumes or (with `repair`) re-checks and repairs the speech runtime and models. Returns
 /// at once; progress arrives as `app://runtime-setup` events. `model_id` is the Model picker model
 /// that needs the runtime update: setup fetches it too.
 #[tauri::command(async)]
 pub fn runtime_setup_start(
+    app: AppHandle,
     setup: State<'_, crate::runtime_setup::Service>,
     services: State<'_, Services>,
     downloads: State<'_, picker::Downloads>,
     repair: Option<bool>,
     model_id: Option<String>,
 ) -> Result<(), String> {
-    if downloads.is_running() {
-        return Err("A speech model is downloading. Wait for it to finish or cancel it, then try again.".into());
-    }
-    let quiet = services.env.clone();
-    let fresh = services.env.clone();
-    let hooks = crate::runtime_setup::Hooks {
-        // Before files the engine may hold open are replaced (Windows locks open DLLs and models).
-        quiesce: Box::new(move || quiet.engine().shutdown()),
-        // A brand-new engine with the current settings; its Ready is what completes setup.
-        installed: Box::new(move || fresh.replace_engine()),
-    };
+    ensure_not_downloading(&downloads)?;
+    let hooks = runtime_setup_hooks(&app, &services);
     setup.start(repair.unwrap_or(false), model_id.as_deref(), hooks)
+}
+
+/// Download the `small.en` **Backup model** on demand (for when CUDA initialization fails at runtime
+/// on a `WindowsGpu` install that skipped `small.en` at first run), then restart the engine.
+#[tauri::command(async)]
+pub fn runtime_setup_install_backup_model(
+    app: AppHandle,
+    setup: State<'_, crate::runtime_setup::Service>,
+    services: State<'_, Services>,
+    downloads: State<'_, picker::Downloads>,
+) -> Result<(), String> {
+    ensure_not_downloading(&downloads)?;
+    let hooks = runtime_setup_hooks(&app, &services);
+    setup.start_backup_model(hooks)
+}
+
+/// Upgrade a `WindowsCpu` install to the `WindowsGpu` runtime + Cohere Transcribe 2 Nano on a PC
+/// where an NVIDIA GPU is now detected.
+#[tauri::command(async)]
+pub fn runtime_setup_upgrade_to_gpu(
+    app: AppHandle,
+    setup: State<'_, crate::runtime_setup::Service>,
+    services: State<'_, Services>,
+    downloads: State<'_, picker::Downloads>,
+) -> Result<(), String> {
+    ensure_not_downloading(&downloads)?;
+    let hooks = runtime_setup_hooks(&app, &services);
+    setup.start_gpu_upgrade(hooks)
 }
 
 /// Pause: the current step stops; downloaded files are kept for the next try.

@@ -63,7 +63,7 @@ pub const PROBE_VERDICT: &str = "readable";
 #[cfg(target_os = "macos")]
 pub const PROBE_REASON: &str = "Wren watches pasted text via macOS Accessibility to learn words you fix.";
 #[cfg(not(target_os = "macos"))]
-pub const PROBE_REASON: &str = "The Claude app's text box can be read in under 1 ms, so Wren watches it after pasting.";
+pub const PROBE_REASON: &str = "Wren reads pasted text via Windows UI Automation to learn words you fix.";
 pub const PROBE_DEFAULT_ON: bool = true;
 
 /// `watcher_status` (contract with src/lib/types.ts `WatcherStatus`).

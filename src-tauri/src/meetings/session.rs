@@ -20,6 +20,7 @@ use crate::meetings::segmenter::{RawSegment, Segmenter, SegmenterConfig};
 use crate::meetings::speakers::{SpeakerTimeline, TeamsObservation, TEAMS_LAG_MS, UNKNOWN_BEFORE_FIRST_MUTE_READ_MS};
 use crate::meetings::teams::{spawn_watcher, ReaderFactory};
 use crate::meetings::{CaptureMode, MeetingRow, MeetingStatus, NewSegment, SegmentRow, Source};
+use crate::settings::MeetingAudioSource;
 use crate::store::Store;
 use crossbeam_channel::{select, Receiver, Sender};
 use parking_lot::{Condvar, Mutex, RwLock};
@@ -63,8 +64,10 @@ pub struct Deps {
     pub store: Arc<Store>,
     pub transcriber: Arc<dyn Transcriber>,
     pub meetings_dir: PathBuf,
-    /// `(mic, Teams)` sources for a new meeting.
-    pub make_sources: Arc<dyn Fn() -> SourcePair + Send + Sync>,
+    /// `(mic, other-side)` sources for a new meeting, built for the requested audio source.
+    pub make_sources: Arc<dyn Fn(MeetingAudioSource) -> SourcePair + Send + Sync>,
+    /// Default Meeting audio source (read when a meeting starts).
+    pub audio_source: Arc<dyn Fn() -> MeetingAudioSource + Send + Sync>,
     /// Builds the Teams window reader factory (None: no watcher, e.g. tests).
     pub make_teams_reader: Option<Arc<dyn Fn() -> ReaderFactory + Send + Sync>>,
     pub bias_terms: Arc<dyn Fn() -> Vec<String> + Send + Sync>,
@@ -88,6 +91,7 @@ pub struct ActiveMeeting {
     pub started_at_utc: String,
     pub elapsed_ms: u64,
     pub capture_mode: CaptureMode,
+    pub audio_source: MeetingAudioSource,
     pub catching_up: bool,
     pub speaking_me: bool,
     pub speaking_them: bool,
@@ -137,6 +141,7 @@ struct Shared {
     me_name: String,
     clock: Mutex<Clock>,
     capture_mode: Mutex<CaptureMode>,
+    audio_source: Mutex<MeetingAudioSource>,
     speaking: [AtomicBool; 2],
     queue: Mutex<Queue>,
     queue_cv: Condvar,
@@ -218,6 +223,7 @@ impl Shared {
             started_at_utc: self.started_at_utc.clone(),
             elapsed_ms: self.elapsed_ms(),
             capture_mode: *self.capture_mode.lock(),
+            audio_source: *self.audio_source.lock(),
             catching_up: self.backlog_ms() > CATCH_UP_MS,
             speaking_me: self.speaking[0].load(Ordering::Relaxed),
             speaking_them: self.speaking[1].load(Ordering::Relaxed),
@@ -228,6 +234,7 @@ impl Shared {
 enum Ctl {
     Pause(Sender<()>),
     Resume(Sender<()>),
+    SetAudioSource(MeetingAudioSource, Sender<CaptureMode>),
     Stop,
 }
 
@@ -365,7 +372,8 @@ impl MeetingService {
         // One clock for everything: both sources count their stream positions from (about) now, and
         // observations and dictation windows are measured from the same instant.
         let t0 = Instant::now();
-        let (mut mic, mut teams) = (self.deps.make_sources)();
+        let audio_source = (self.deps.audio_source)();
+        let (mut mic, mut teams) = (self.deps.make_sources)(audio_source);
         let (me_tx, me_rx) = crossbeam_channel::unbounded();
         let (them_tx, them_rx) = crossbeam_channel::unbounded();
         let (mode_tx, mode_rx) = crossbeam_channel::unbounded();
@@ -376,7 +384,7 @@ impl MeetingService {
         let mode = match teams.start(them_tx, mode_tx) {
             Ok(m) => m,
             Err(e) => {
-                tracing::warn!(error = %e, "Teams audio capture failed to start");
+                tracing::warn!(error = %e, "meeting system audio capture failed to start");
                 CaptureMode::MicOnly
             }
         };
@@ -402,6 +410,7 @@ impl MeetingService {
             me_name: (self.deps.me_name)(),
             clock: Mutex::new(Clock::default()),
             capture_mode: Mutex::new(mode),
+            audio_source: Mutex::new(audio_source),
             speaking: [AtomicBool::new(false), AtomicBool::new(false)],
             queue: Mutex::new(Queue::default()),
             queue_cv: Condvar::new(),
@@ -548,6 +557,22 @@ impl MeetingService {
 
     pub fn resume(&self) -> Result<(), String> {
         self.ctl_ack(Ctl::Resume)
+    }
+
+    /// Switch the active meeting's Meeting audio source live (`Smart` vs `AllSound`), returning
+    /// the resulting [`CaptureMode`].
+    pub fn set_audio_source(&self, source: MeetingAudioSource) -> Result<CaptureMode, String> {
+        let tx = {
+            let r = self.running.lock();
+            let r = r.as_ref().ok_or("No meeting is being recorded.")?;
+            r.ctl.clone()
+        };
+        let (ack_tx, ack_rx) = crossbeam_channel::bounded(1);
+        tx.send(Ctl::SetAudioSource(source, ack_tx))
+            .map_err(|_| "The meeting recorder stopped.".to_string())?;
+        ack_rx
+            .recv_timeout(Duration::from_secs(5))
+            .map_err(|_| "The meeting recorder didn't respond.".to_string())
     }
 
     /// Feed one Teams observation (the watcher thread and tests).
@@ -910,9 +935,19 @@ impl Pipeline {
                 },
                 recv(mode_rx) -> m => match m {
                     Ok(m) => {
-                        *self.shared.capture_mode.lock() = m;
-                        let _ = self.store.meeting_set_capture_mode(&self.shared.id, m);
-                        self.shared.emit(MeetingEvent::Status { active: Some(self.shared.snapshot()) });
+                        let changed = {
+                            let mut cur = self.shared.capture_mode.lock();
+                            if *cur == m {
+                                false
+                            } else {
+                                *cur = m;
+                                true
+                            }
+                        };
+                        if changed {
+                            let _ = self.store.meeting_set_capture_mode(&self.shared.id, m);
+                            self.shared.emit(MeetingEvent::Status { active: Some(self.shared.snapshot()) });
+                        }
                     }
                     Err(_) => mode_rx = crossbeam_channel::never(),
                 },
@@ -934,6 +969,22 @@ impl Pipeline {
                         }
                         self.shared.emit(MeetingEvent::Status { active: Some(self.shared.snapshot()) });
                         let _ = ack.send(());
+                    }
+                    Ok(Ctl::SetAudioSource(source, ack)) => {
+                        *self.shared.audio_source.lock() = source;
+                        let mode = if let Some(m) = self.sources[1].set_audio_source(source) {
+                            let mut cur = self.shared.capture_mode.lock();
+                            if *cur != m {
+                                *cur = m;
+                                drop(cur);
+                                let _ = self.store.meeting_set_capture_mode(&self.shared.id, m);
+                            }
+                            m
+                        } else {
+                            *self.shared.capture_mode.lock()
+                        };
+                        self.shared.emit(MeetingEvent::Status { active: Some(self.shared.snapshot()) });
+                        let _ = ack.send(mode);
                     }
                     Ok(Ctl::Stop) | Err(_) => break,
                 },

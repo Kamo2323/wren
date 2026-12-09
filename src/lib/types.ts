@@ -1,5 +1,8 @@
 // Shapes shared with the Rust side. Rust structs use serde camelCase; these mirror them.
 import type { ResolvedTheme } from "./theme";
+import type { MeetingAudioSource } from "./meetingTypes";
+
+export type { MeetingAudioSource };
 
 /** What the session (Task 8) emits on "popup://state". Rust: enum with serde tag = "kind", camelCase. */
 export type PopupState =
@@ -54,6 +57,35 @@ export interface AiCleanupSettings {
   codingStyle: "rewrite" | "tidy";
 }
 
+export type ModifierKey =
+  | "leftCtrl"
+  | "rightCtrl"
+  | "leftAlt"
+  | "rightAlt"
+  | "leftShift"
+  | "rightShift"
+  | "leftMeta"
+  | "rightMeta"
+  | "fn";
+
+export interface DictationShortcut {
+  keys: ModifierKey[];
+}
+
+export interface DictationShortcutPreset {
+  id: string;
+  label: string;
+  shortcut: DictationShortcut;
+  isDefault: boolean;
+}
+
+/** Live press-to-record event from Rust (`hotkey::recorder::ShortcutRecordEvent`, event `app://shortcut-record`). */
+export type ShortcutRecordEvent =
+  | { state: "listening"; held: ModifierKey[] }
+  | { state: "captured"; shortcut: DictationShortcut }
+  | { state: "invalid"; keys: ModifierKey[]; message: string }
+  | { state: "cancelled" };
+
 export interface Settings {
   version: number;
   engine: EngineSettings;
@@ -72,6 +104,8 @@ export interface Settings {
   starfield: boolean;
   /** Name on the user's own meeting lines. */
   meetingName: string;
+  /** Default Meeting audio source: `"smart"` (Teams isolated when active, else all system audio) or `"allSound"`. */
+  meetingAudioSource: MeetingAudioSource;
   /** "claude-opus-5-5" | "claude-sonnet-5-5" */
   claudeModel: string;
   /** Save each meeting's Teams readings and lines next to its audio (off by default). */
@@ -79,6 +113,10 @@ export interface Settings {
   /** The one-time Cohere Transcribe 2 Nano offer is answered. Only `dismiss_cohere_upgrade_offer` and
    *  `speech_model_select` change it; `save_settings` keeps Rust's value (and Rust's engine model). */
   cohereOfferResolved?: boolean;
+  /** User-configurable Dictation shortcut (1 or 2 modifier keys). */
+  dictationShortcut?: DictationShortcut;
+  /** Whether the Welcome guide has been completed or skipped. */
+  onboardingCompleted?: boolean;
 }
 
 /** Task 4 `Mode`. Serialised in camelCase; "handsfree" is accepted too (it is how the DB stores it). */
@@ -142,12 +180,15 @@ export interface FixWordResult {
   term: DictionaryEntry | null;
 }
 
+/** Hardware-matched speech runtime tier (`runtime_setup::RuntimeTier`). */
+export type RuntimeTier = "appleSilicon" | "windowsGpu" | "windowsCpu" | "unsupported";
+
 /** Normalised engine status for the UI (see `normaliseEngineStatus` in api.ts). */
 export type EngineStatus =
   | { state: "starting" }
   | { state: "warming" }
   | { state: "ready"; model: string; device: "cuda" | "cpu" | string; vramMb: number }
-  | { state: "failed"; reason: string }
+  | { state: "failed"; reason: string; backupModelMissing?: boolean }
   /** First run: the speech runtime or model isn't installed yet (in-app setup fixes it). */
   | { state: "needsSetup"; reason: string }
   | { state: "unknown" };
@@ -164,6 +205,9 @@ export interface SetupPart {
 export interface SetupPlan {
   supported: boolean;
   platform: "windows" | "macos" | "other";
+  runtimeTier: RuntimeTier;
+  runtimeTierNote: string;
+  gpuUpgradeAvailable: boolean;
   location: string;
   parts: SetupPart[];
   downloadBytes: number;
@@ -222,6 +266,10 @@ export type ModelDownloadStatus =
 /** `speech_models_list` (also returned by `speech_model_select` and `speech_model_remove`). */
 export interface SpeechModels {
   supported: boolean;
+  runtimeTier: RuntimeTier;
+  runtimeTierNote: string;
+  gpuUpgradeAvailable: boolean;
+  backupModelInstalled: boolean;
   models: SpeechModelEntry[];
   activeModel: string;
   showUpgradeOffer: boolean;

@@ -1,8 +1,14 @@
 {
   "name": "wren",
+  "description": "Free, local desktop dictation and meeting transcription for Windows and macOS.",
   "private": true,
   "license": "MIT",
-  "version": "0.1.0",
+  "version": "0.2.0",
+  "homepage": "https://github.com/Kamo2323/wren",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Kamo2323/wren.git"
+  },
   "type": "module",
   "scripts": {
     "dev": "vite",

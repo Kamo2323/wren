@@ -7,13 +7,15 @@ import {
   meetingDelete,
   meetingPause,
   meetingResume,
+  meetingSetAudioSource,
   meetingStop,
   meetingUpdate,
   type ActiveMeeting,
+  type MeetingAudioSource,
   type MeetingRow,
 } from "../../lib/meetings";
 import { dayAndClock } from "../../lib/format";
-import { captureNote, durationLabel, formatElapsed } from "../../lib/meetingText";
+import { captureHint, captureNote, durationLabel, formatElapsed } from "../../lib/meetingText";
 import { Button, IconButton } from "../../components/Button";
 import { Chip } from "../../components/Chip";
 import { DitherBand } from "../../components/DitherBand";
@@ -122,6 +124,7 @@ export function MeetingHeader({
   const [editing, setEditing] = useState(false);
   const [title, setTitle] = useState(meeting.title);
   const [busy, setBusy] = useState(false);
+  const [switchingSource, setSwitchingSource] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const deleteRef = useRef<HTMLButtonElement>(null);
   const confirmRef = useRef<HTMLDivElement>(null);
@@ -171,6 +174,17 @@ export function MeetingHeader({
       toast.show(errorText(e), { tone: "danger" });
     } finally {
       setBusy(false);
+    }
+  }
+
+  async function switchAudioSource(source: MeetingAudioSource) {
+    setSwitchingSource(true);
+    try {
+      await meetingSetAudioSource(source);
+    } catch (e) {
+      toast.show(errorText(e), { tone: "danger" });
+    } finally {
+      setSwitchingSource(false);
     }
   }
 
@@ -281,7 +295,34 @@ export function MeetingHeader({
               <span className="rec-dot" aria-hidden="true" />
               {paused ? "Paused" : "Recording"} <span className="mh-timer">{formatElapsed(elapsed)}</span>
             </span>
-            <span className="mh-note">{captureNote(active.captureMode)}</span>
+            <span
+              className={`mh-capture ${active.captureMode === "mic_only" ? "mh-capture--warn" : ""}`}
+              title={captureHint(active.captureMode)}
+            >
+              <span className="mh-capture__label">{captureNote(active.captureMode)}</span>
+              {active.captureMode === "teams_only" && (
+                <button
+                  type="button"
+                  className="mh-capture__switch"
+                  disabled={busy || switchingSource}
+                  title="Capture all system audio for this meeting (Zoom, Meet, Slack, Discord, browser calls, and more)"
+                  onClick={() => void switchAudioSource("allSound")}
+                >
+                  All system audio
+                </button>
+              )}
+              {active.captureMode === "all_sound" && active.audioSource === "allSound" && (
+                <button
+                  type="button"
+                  className="mh-capture__switch"
+                  disabled={busy || switchingSource}
+                  title="Return to Smart mode (isolates Microsoft Teams automatically when active)"
+                  onClick={() => void switchAudioSource("smart")}
+                >
+                  Use Smart
+                </button>
+              )}
+            </span>
             {active.catchingUp && <span className="mh-note mh-note--warn">Catching up…</span>}
           </>
         ) : (

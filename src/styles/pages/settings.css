@@ -10,7 +10,7 @@
   --set-wide: 280px;
   --set-short: 152px;
   display: grid;
-  grid-template-columns: 148px minmax(0, 800px);
+  grid-template-columns: 156px minmax(0, 800px);
   gap: 28px;
   align-items: start;
 }

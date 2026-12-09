@@ -67,7 +67,7 @@ def main(argv: list[str] | None = None) -> int:
         print(f"[{level}] {msg}", file=sys.stderr, flush=True)
 
     # Imported after Out() so anything they print at import time goes to stderr.
-    from .engine import EngineConfig, Handler, load_transcriber
+    from .engine import BackupModelMissing, EngineConfig, Handler, load_transcriber
 
     handler = Handler(transcriber=None)
     work: queue.Queue[dict | None] = queue.Queue()
@@ -119,6 +119,9 @@ def main(argv: list[str] | None = None) -> int:
     )
     try:
         transcriber = load_transcriber(cfg, log, args.warmup_wav)
+    except BackupModelMissing as e:
+        log("error", f"backup model {e.model} is not installed ({e.gpu_reason})")
+        return 4
     except Exception as e:  # noqa: BLE001
         log("error", f"no model could be loaded ({type(e).__name__})")
         traceback.print_exc(file=sys.stderr)

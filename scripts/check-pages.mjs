@@ -161,6 +161,7 @@ check("Delete asks, then deletes", (await toast())?.startsWith("Deleted"));
 // Settings: typing speed saves and Stats uses it; invalid value is put back
 await page.goto(`${base}/index.html#settings`);
 await page.waitForSelector("#typing-wpm");
+await page.locator("#typing-wpm").scrollIntoViewIfNeeded();
 {
   const pill = await page.evaluate(() => {
     const box = document.querySelector(".wpm__box").getBoundingClientRect();
@@ -273,25 +274,24 @@ check(
     return t >= 0 && (t < 120 || (atEnd && t < panel.clientHeight / 2));
   }),
 );
-// Settings index (C2, ticket 11): it marks the section being read, and a picked one even near the end.
+// Settings index (C2): it marks the section being read, and a picked one even near the end.
 const markedSection = () => page.locator('.settings-index [aria-current="location"]').textContent();
 check("the Settings index marks Speech engine after the footer opens it", (await markedSection()) === "Speech engine");
-await page.locator(".settings-index").getByRole("button", { name: "Updates" }).click();
+await page.locator(".settings-index").getByRole("button", { name: "History & Updates" }).click();
 await wait(900);
-check("picking Updates in the index marks Updates", (await markedSection()) === "Updates");
+check("picking History & Updates in the index marks History & Updates", (await markedSection()) === "History & Updates");
 await page.locator(".main-scroll").evaluate((el) => el.scrollTo({ top: 0 }));
 await page.mouse.move(700, 400);
 await page.mouse.wheel(0, 1);
 await wait(300);
-check("back at the top, the index marks Appearance", (await markedSection()) === "Appearance");
+check("back at the top, the index marks General", (await markedSection()) === "General");
 await page.locator(".main-scroll").evaluate((el) => {
   const top = document.querySelector("section:has(#set-dictation)").getBoundingClientRect().top - el.getBoundingClientRect().top;
   el.scrollBy({ top: top - 40 });
 });
 await wait(300);
 check("scrolled to Dictation, the index marks Dictation", (await markedSection()) === "Dictation");
-// Beside the panels the index is one column. Narrower, it's two rows above them, with every section in view
-// (hill climb, pass 2 round 4).
+// Beside the panels the index is one column. Narrower, it's two rows above them, with every section in view.
 const indexShape = () =>
   page.evaluate(() => {
     const buttons = [...document.querySelectorAll(".settings-index__item")];
@@ -312,33 +312,33 @@ for (const width of [960, 1000, 1040, 1080, 1120, 1160, 1200]) {
   await page.setViewportSize({ width, height: 640 });
   await wait(250);
   const shape = await indexShape();
-  const twoRows = shape.rows === "5,4" && shape.gaps === "4" && shape.flush && shape.above;
-  const column = width > 1000 && shape.rows === "1,1,1,1,1,1,1,1,1";
-  check(`${width}: the Settings index shows all nine sections, in two even rows flush with the panels or one column`, shape.labelsFit && (twoRows || column), JSON.stringify(shape));
+  const twoRows = shape.rows === "4,4" && shape.gaps === "4" && shape.flush && shape.above;
+  const column = width > 1000 && shape.rows === "1,1,1,1,1,1,1,1";
+  check(`${width}: the Settings index shows all eight sections, in two even rows flush with the panels or one column`, shape.labelsFit && (twoRows || column), JSON.stringify(shape));
 }
 await page.setViewportSize({ width: 960, height: 640 });
 await wait(250);
-await page.locator(".settings-index").getByRole("button", { name: "Appearance" }).focus();
-const tabbed = ["Appearance"];
-for (let i = 0; i < 8; i++) {
+await page.locator(".settings-index").getByRole("button", { name: "General" }).focus();
+const tabbed = ["General"];
+for (let i = 0; i < 7; i++) {
   await page.keyboard.press("Tab");
   tabbed.push(await page.evaluate(() => document.activeElement.textContent));
 }
 await page.keyboard.press("Tab");
 check(
-  "960: Tab goes through all nine sections in order, then moves on to the theme choice",
-  tabbed.join() === "Appearance,Microphone,Dictation,Learning,AI clean-up,Meeting notes,Speech engine,History,Updates" &&
-    (await page.evaluate(() => document.activeElement.dataset.themeOpt)) === "dark",
+  "960: Tab goes through all eight sections in order, then moves on to the Your name input",
+  tabbed.join() === "General,Microphone,Dictation,Speech engine,Learning,AI features,Meeting notes,History & Updates" &&
+    (await page.evaluate(() => document.activeElement.id)) === "meeting-name",
   tabbed.join(),
 );
-await page.locator(".settings-index").getByRole("button", { name: "Updates" }).click();
+await page.locator(".settings-index").getByRole("button", { name: "History & Updates" }).click();
 await wait(900);
-check("960: picking Updates marks it", (await markedSection()) === "Updates");
+check("960: picking History & Updates marks it", (await markedSection()) === "History & Updates");
 await page.locator(".main-scroll").evaluate((el) => el.scrollTo({ top: 0 }));
 await page.mouse.move(700, 400);
 await page.mouse.wheel(0, 1);
 await wait(900);
-check("960: back at the top, the index marks Appearance", (await markedSection()) === "Appearance");
+check("960: back at the top, the index marks General", (await markedSection()) === "General");
 await page.setViewportSize({ width: 1200, height: 800 });
 await wait(200);
 // Window frame (C2, ticket 04): nav counts, the theme switch that never scrolls away, the Mac top strip
@@ -522,11 +522,11 @@ await page.goto(`${base}/index.html?platform=windows#home`);
 await page.waitForSelector(".tcard");
 check("starfield: off by default (no patch in the sidebar)", (await page.locator(".starfield").count()) === 0);
 await page.locator(".nav-item", { hasText: "Settings" }).click();
-await page.waitForSelector("#set-appearance");
+await page.waitForSelector("#set-general");
 const starSwitch = page.getByRole("switch", { name: "Starfield" });
 check(
-  "starfield: Settings → Appearance has the Starfield switch, off",
-  (await page.locator("#set-appearance").locator("..").getByRole("switch", { name: "Starfield" }).count()) === 1 &&
+  "starfield: Settings → General has the Starfield switch, off",
+  (await page.locator("#set-general").locator("..").getByRole("switch", { name: "Starfield" }).count()) === 1 &&
     (await starSwitch.getAttribute("aria-checked")) === "false",
 );
 await starSwitch.click();
@@ -573,7 +573,7 @@ await wait(300);
 check(
   "a Settings switch flipped after a top-strip theme change keeps that theme",
   (await page.evaluate(() => document.documentElement.dataset.theme)) === "light" &&
-    (await page.locator("#set-appearance").locator("..").getByRole("button", { name: "Light" }).getAttribute("aria-pressed")) === "true",
+    (await page.locator("#set-general").locator("..").getByRole("button", { name: "Light" }).getAttribute("aria-pressed")) === "true",
 );
 await page.goto(`${base}/index.html?platform=macos&starfield=on#home`);
 await page.waitForSelector(".starfield circle");
@@ -619,9 +619,9 @@ check("Dark theme switch applies data-theme=dark", (await page.evaluate(() => do
 await page.locator(".main-head .theme-switch button", { hasText: "Light" }).click();
 check("Light theme switch applies data-theme=light", (await page.evaluate(() => document.documentElement.dataset.theme)) === "light");
 await page.locator(".nav-item", { hasText: "Settings" }).click();
-await page.waitForSelector("#set-appearance");
-await page.locator("#set-appearance").locator("..").getByRole("button", { name: "Dark" }).click();
-check("Settings Appearance updates theme to dark", (await page.evaluate(() => document.documentElement.dataset.theme)) === "dark");
+await page.waitForSelector("#set-general");
+await page.locator("#set-general").locator("..").getByRole("button", { name: "Dark" }).click();
+check("Settings General updates theme to dark", (await page.evaluate(() => document.documentElement.dataset.theme)) === "dark");
 await page.locator(".nav-item", { hasText: "Home" }).click();
 await page.waitForSelector(".home-top");
 await page.getByRole("button", { name: /Open History/ }).click();
@@ -753,7 +753,7 @@ check("macOS Settings uses Start at login and macOS default", await page.evaluat
 check("macOS Settings describes the private key file (not Keychain)", await page.evaluate(() => {
   const t = document.body.textContent ?? "";
   return (
-    t.includes("(your API credits). The key is kept in a private file in Wren's folder that only your Mac account can open, never in Wren's settings or logs.") &&
+    t.includes("The key is kept in a private file in Wren's folder that only your Mac account can open, never in Wren's settings or logs.") &&
     !t.includes("macOS Keychain")
   );
 }));
@@ -774,7 +774,7 @@ check("Windows Settings preserves Start with Windows and Windows default", await
 }));
 check("Windows Settings keeps Credential Manager key description", await page.evaluate(() => {
   const t = document.body.textContent ?? "";
-  return t.includes("(your API credits). The key is kept in Windows Credential Manager, never in Wren's files.");
+  return t.includes("The key is kept in Windows Credential Manager, never in Wren's files.");
 }));
 await page.goto(`${base}/popup.html?state=handsfree&platform=windows&hold=1`);
 await page.waitForSelector(".hint");
@@ -1067,6 +1067,18 @@ check("sidebar shows the recording dot", (await page.locator('.nav-item[data-pag
 await page.locator(".meetings-start").click();
 await page.waitForSelector(".meeting-view");
 check("recording meeting opens on Transcript", (await selectedTab())?.startsWith("Transcript"));
+check("capture pill shows Capturing Teams with a one-click All system audio switch",
+  (await page.locator(".mh-capture__label").textContent()) === "Capturing Teams" &&
+  (await page.getByRole("button", { name: "All system audio" }).count()) === 1);
+await page.getByRole("button", { name: "All system audio" }).click();
+await page.waitForFunction(() => document.querySelector(".mh-capture__label")?.textContent === "Capturing system audio", null, { timeout: 2000 });
+check("clicking All system audio switches live to Capturing system audio with Use Smart",
+  (await page.locator(".mh-capture__label").textContent()) === "Capturing system audio" &&
+  (await page.getByRole("button", { name: "Use Smart" }).count()) === 1);
+await page.getByRole("button", { name: "Use Smart" }).click();
+await page.waitForFunction(() => document.querySelector(".mh-capture__label")?.textContent === "Capturing Teams", null, { timeout: 2000 });
+check("clicking Use Smart returns to Capturing Teams",
+  (await page.locator(".mh-capture__label").textContent()) === "Capturing Teams");
 check("pending row shows while someone talks", (await page.locator(".tline--pending").count()) >= 1);
 const t1 = await page.locator(".mh-timer").textContent();
 await wait(1300);
@@ -1102,8 +1114,28 @@ const worst = await page.evaluate(async () => {
 });
 check("2,500-line transcript scrolls without long frames", worst < 60, `${worst.toFixed(1)} ms worst frame`);
 
-// Settings: Meeting notes section; the key is never shown.
+// Settings: public cleanup, AI features (optional), Meeting notes, and Dictation shortcut.
 await page.goto(`${base}/index.html?claude=nokey#settings`);
+await page.waitForSelector("#set-general");
+{
+  const body = (await page.locator(".page--settings").textContent()) ?? "";
+  check(
+    "Settings has no personal remnants when no conflicting app runs",
+    !body.includes("Willow") && !body.includes("Glaido") && !body.includes("Claude app's text box") && (await page.locator("#set-others").count()) === 0,
+  );
+  // Picking a Dictation shortcut preset updates the active keycaps.
+  await page.locator(".shortcut-preset", { hasText: "Right Alt" }).click();
+  await wait(150);
+  check(
+    "Settings Dictation shortcut preset updates active keycaps",
+    (await page.locator(".shortcut-picker__current").textContent())?.includes("Right Alt"),
+  );
+  // Default Meeting audio source toggles between Smart and All system audio.
+  check("Meeting audio source defaults to Smart", (await page.locator('[data-source-opt="smart"]').getAttribute("aria-pressed")) === "true");
+  await page.locator('[data-source-opt="allSound"]').click();
+  await wait(150);
+  check("Meeting audio source switches to All system audio", (await page.locator('[data-source-opt="allSound"]').getAttribute("aria-pressed")) === "true");
+}
 await page.waitForSelector("#set-meetings");
 check("Settings has a Meeting notes section", (await page.locator("#set-meetings").textContent())?.includes("Meeting notes"));
 const keyInput = page.locator("#claude-key");
@@ -1119,27 +1151,27 @@ const diagSwitch = page.getByRole("switch", { name: "Save call diagnostics" });
 check("call diagnostics switch is off by default", (await diagSwitch.getAttribute("aria-checked")) === "false");
 await diagSwitch.click();
 check("call diagnostics switch turns on", (await diagSwitch.getAttribute("aria-checked")) === "true");
-check("call diagnostics help says names are kept and deleted with the audio",
-  /by name[\s\S]*deleted with the audio after 24 hours/.test((await page.locator(".setrow", { hasText: "Save call diagnostics" }).textContent()) ?? ""));
-check("this month's spend is shown", /~\$\d+\.\d\d across \d+ notes/.test((await page.locator("section:has(#set-meetings)").textContent()) ?? ""));
-check("clean-up spend has its own counter", /(~\$\d+\.\d\d|<\$0\.01) across \d+ clean-ups/.test((await page.locator("section:has(#set-meetings)").textContent()) ?? ""));
+check("call diagnostics help says metadata is deleted with the audio",
+  /deleted with the audio after 24 hours/.test((await page.locator(".setrow", { hasText: "Save call diagnostics" }).textContent()) ?? ""));
+check("this month's spend is shown under AI features", /~\$\d+\.\d\d across \d+ notes/.test((await page.locator("section:has(#set-ai)").textContent()) ?? ""));
+check("clean-up spend has its own counter under AI features", /(~\$\d+\.\d\d|<\$0\.01) across \d+ clean-ups/.test((await page.locator("section:has(#set-ai)").textContent()) ?? ""));
 
-// Settings: AI clean-up through Claude (a fresh page load, so no key is saved).
+// Settings: AI features (optional) through Claude (a fresh page load, so no key is saved).
 await page.goto(`${base}/index.html?claude=nokey&fresh=ai#settings`);
 await page.waitForSelector("#set-ai");
 const aiCard = page.locator("section:has(#set-ai)");
-await aiCard.getByText("Add your Claude key under Meeting notes").waitFor({ timeout: 3000 }).catch(() => {});
-check("AI clean-up card says Tidy text with Claude, no Ollama", (await aiCard.textContent())?.includes("Tidy text with Claude") && !(await page.content()).includes("Ollama"));
+await aiCard.getByText("Add your Claude API key above to turn this on.").waitFor({ timeout: 3000 }).catch(() => {});
+check("AI features card says Tidy text with Claude, no Ollama", (await aiCard.textContent())?.includes("Tidy text with Claude") && !(await page.content()).includes("Ollama"));
 check("no key: the switch is off and disabled", (await aiCard.getByRole("switch").getAttribute("aria-checked")) === "false" && (await aiCard.getByRole("switch").isDisabled()));
-check("no key: points to Meeting notes", (await aiCard.textContent())?.includes("Add your Claude key under Meeting notes"));
-await aiCard.getByRole("button", { name: "Go to Meeting notes" }).click();
-await wait(700);
-check("Go to Meeting notes focuses the key field", await page.evaluate(() => document.activeElement?.id === "claude-key"));
+check("no key: points to the Claude API key above", (await aiCard.textContent())?.includes("Add your Claude API key above to turn this on."));
+await aiCard.getByRole("button", { name: "Enter API key" }).click();
+await wait(200);
+check("Enter API key focuses the key field", await page.evaluate(() => document.activeElement?.id === "claude-key"));
 await page.locator("#claude-key").fill("sk-ant-api03-" + "y".repeat(40));
 await page.getByRole("button", { name: "Save key" }).click();
 await page.waitForSelector(".key-saved", { timeout: 3000 });
 await wait(200);
-check("saving the key enables the switch", !(await aiCard.getByRole("switch").isDisabled()) && !(await aiCard.textContent())?.includes("Add your Claude key"));
+check("saving the key enables the switch", !(await aiCard.getByRole("switch").isDisabled()) && !(await aiCard.textContent())?.includes("Add your Claude API key"));
 await aiCard.getByRole("switch").click();
 await wait(200);
 check("the switch turns on", (await aiCard.getByRole("switch").getAttribute("aria-checked")) === "true");
@@ -1416,7 +1448,7 @@ await hctx.close();
 await page.goto(`${base}/index.html?setup=needed#home`);
 await page.waitForSelector(".page--setup");
 check("missing speech runtime opens the setup screen", (await page.locator(".page--setup .page__title").textContent()) === "Set up speech recognition");
-check("setup lists what it downloads with sizes", (await page.locator(".setup-part").count()) === 3 && /GB/.test(await page.locator(".setup-space").textContent()));
+check("setup lists what it downloads with sizes", (await page.locator(".setup-part").count()) === 2 && /GB/.test(await page.locator(".setup-space").textContent()));
 const setupWhere = await page.locator(".setup-where").evaluate((el) => {
   getSelection().selectAllChildren(el);
   const picked = getSelection().toString().trim();
@@ -1431,18 +1463,22 @@ await page.waitForFunction(() => performance.getEntriesByName("wren:load-in").le
 const setupRows = await page.evaluate(async () => {
   const moving = document.getAnimations().filter((a) => a.effect.getComputedTiming().endTime !== Infinity); // the load-in
   await Promise.all(moving.map((a) => a.finished.catch(() => {})));
-  return [".setup-part, .setup-total", ".setup-note"].map((s) => [...document.querySelectorAll(s)].map((e) => e.getBoundingClientRect()).map((r) => `${Math.round(r.top)}-${Math.round(r.bottom)}`).join(" "));
+  const parts = [...document.querySelectorAll(".setup-part, .setup-total")];
+  const notes = [...document.querySelectorAll(".setup-note")].slice(0, parts.length);
+  return [parts, notes].map((els) => els.map((e) => e.getBoundingClientRect()).map((r) => `${Math.round(r.top)}-${Math.round(r.bottom)}`).join(" "));
 });
 check("setup's good-to-know points share the install rows' grid", setupRows[0] !== "" && setupRows[0] === setupRows[1], setupRows.join(" | "));
-const setupFirstLines = await page.evaluate(() =>
-  [".setup-row2 .row__title", ".setup-note__lead"].map((s) =>
-    [...document.querySelectorAll(s)].map((e) => {
+const setupFirstLines = await page.evaluate(() => {
+  const titles = [...document.querySelectorAll(".setup-row2 .row__title")];
+  const leads = [...document.querySelectorAll(".setup-note__lead")].slice(0, titles.length);
+  return [titles, leads].map((els) =>
+    els.map((e) => {
       const text = document.createRange();
       text.selectNodeContents(e);
       return Math.round(text.getClientRects()[0].top);
     }).join(" "),
-  ),
-);
+  );
+});
 check("setup's two lower panels have their rows' first lines level", setupFirstLines[0] !== "" && setupFirstLines[0] === setupFirstLines[1], setupFirstLines.join(" | "));
 const setupTotal = await page.evaluate(() => [".setup-total .row__title", ".setup-total__size", ".setup-fact dd"].map((s) => document.querySelector(s).textContent.replace(/\s/g, "")));
 check("setup's install list ends in the total, the same as the download above", setupTotal[0] === "Totaldownload" && setupTotal[1] === setupTotal[2], setupTotal.join(" | "));
@@ -1859,6 +1895,85 @@ await page.setViewportSize({ width: 1200, height: 800 });
     }
   }
   check("picker and offer: nothing clipped, overlapping or wrapping, dark and light, 1200x800 and 960x640", problems.length === 0, problems.slice(0, 6).join(" | "));
+  await page.setViewportSize({ width: 1200, height: 800 });
+}
+
+// ---------------- Welcome guide (v0.2.0 Ticket 05) ----------------
+{
+  // Fresh Windows install opens full-window Welcome guide (no sidebar) with 5 steps.
+  await page.goto(`${base}/index.html?platform=windows&welcome=welcome&setup=needed#home`);
+  await page.waitForSelector(".welcome-shell");
+  check("welcome: sidebar is hidden during Welcome guide", (await page.locator(".sidebar").count()) === 0);
+  check("welcome: Windows shows 5 steps (no Permissions step)", (await page.locator(".welcome-step").count()) === 5);
+  check("welcome: Step 1 shows one-time download notice", (await page.locator(".welcome-notice").textContent())?.includes("One-time local speech download"));
+
+  // Windows CPU tier shows the calm processor notice upfront.
+  await page.goto(`${base}/index.html?platform=windows&welcome=welcome&setup=needed&tier=cpu#home`);
+  await page.waitForSelector(".welcome-shell");
+  check("welcome: Windows CPU tier explains lighter processor mode", (await page.locator(".welcome-notice").textContent())?.includes("Lighter processor mode"));
+
+  // Walking through Steps 1 -> 2 -> 4 -> 5/6 with contextual Willow/Glaido tip on Step 2.
+  await page.goto(`${base}/index.html?platform=windows&welcome=welcome&setup=done&others=Glaido#home`);
+  await page.waitForSelector(".welcome-shell");
+  await page.getByRole("button", { name: "Get started" }).click();
+  await page.waitForSelector("#welcome-name");
+  await page.locator("#welcome-name").fill("Alex");
+  check("welcome: Step 2 previews live Home greeting with entered name", (await page.locator(".welcome-preview-text").textContent())?.includes("Alex"));
+  check("welcome: Step 2 shows contextual tip when Glaido is running", (await page.locator(".welcome-notice--warn").textContent())?.includes("Glaido is running"));
+  await page.locator(".shortcut-preset", { hasText: "Right Alt" }).click();
+  await wait(150);
+  await page.getByRole("button", { name: "Continue" }).click();
+  await page.waitForSelector("#welcome-mic-select");
+  check("welcome: Step 4 renders live 28-dot mic meter", (await page.locator(".mictest__dot").count()) === 28);
+  await page.getByRole("button", { name: "Continue" }).click();
+  // Since setup=done, Step 5 is auto-skipped straight to Step 6 (Try it).
+  await page.waitForSelector("#welcome-try-box");
+  check("welcome: auto-skips Step 5 when speech is already ready", (await page.locator("#welcome-try-box").count()) === 1);
+  check("welcome: Step 6 shows chosen Right Alt shortcut", (await page.locator(".welcome-hotkey-glass").textContent())?.includes("Right Alt"));
+  await page.locator("#welcome-try-box").fill("Hello Wren");
+  check("welcome: typing/dictating into try box shows working confirmation", (await page.locator(".welcome-try-ok").textContent())?.includes("Dictation is working"));
+  await page.getByRole("button", { name: "Start using Wren" }).click();
+  await page.waitForSelector(".page--home");
+  check("welcome: finishing opens Home with sidebar and entered name", (await page.locator(".sidebar").count()) === 1 && (await page.locator(".home-top__title").textContent())?.includes("Alex"));
+
+  // macOS shows 6 steps including Permissions, and Step 5 hides technical details behind disclosure.
+  await page.goto(`${base}/index.html?platform=macos&welcome=permissions&accessibility=0#home`);
+  await page.waitForSelector(".welcome-shell--mac");
+  check("welcome: macOS shows 6 steps including Permissions", (await page.locator(".welcome-step").count()) === 6 && (await page.locator(".welcome-perm").count()) === 2);
+
+  await page.goto(`${base}/index.html?platform=windows&welcome=speech&setup=running#home`);
+  await page.waitForSelector(".welcome-progress-box");
+  check("welcome: Step 5 collapses technical details by default", (await page.locator("details.welcome-details").getAttribute("open")) === null);
+  check("welcome: Skip for now opens Home cleanly", await (async () => {
+    await page.getByRole("button", { name: "Skip for now" }).click();
+    await page.waitForSelector(".page--home");
+    return (await page.locator(".sidebar").count()) === 1;
+  })());
+
+  // Settings -> General -> Run welcome guide replays the Welcome guide and Close returns cleanly.
+  await page.goto(`${base}/index.html?platform=windows#settings`);
+  await page.waitForSelector("#set-general");
+  await page.getByRole("button", { name: "Run welcome guide" }).click();
+  await page.waitForSelector(".welcome-shell");
+  await page.getByRole("button", { name: "Back to Settings" }).click();
+  await page.waitForSelector("#set-general");
+  check("welcome: Settings -> General -> Run welcome guide opens and closes cleanly", (await page.locator("#set-general").count()) === 1);
+
+  // Zero horizontal overflow across dark/light at 1200x800 and 960x640 for key Welcome steps.
+  const welcomeOverflow = [];
+  for (const theme of ["dark", "light"]) {
+    for (const [w, h] of [[1200, 800], [960, 640]]) {
+      await page.setViewportSize({ width: w, height: h });
+      for (const q of ["welcome=welcome&setup=needed", "welcome=profile&setup=running", "welcome=speech&setup=running", "welcome=try&setup=done"]) {
+        await page.goto(`${base}/index.html?platform=windows&theme=${theme}&${q}#home`);
+        await page.waitForSelector(".welcome-card");
+        await wait(120);
+        const ov = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+        if (ov > 1) welcomeOverflow.push(`${theme} ${w}x${h} ${q}: ${ov}px`);
+      }
+    }
+  }
+  check("welcome: zero horizontal overflow in dark and light at 1200x800 and 960x640", welcomeOverflow.length === 0, welcomeOverflow.join(", "));
   await page.setViewportSize({ width: 1200, height: 800 });
 }
 

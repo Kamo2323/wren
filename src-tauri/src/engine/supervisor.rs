@@ -32,6 +32,8 @@ use std::time::{Duration, Instant};
 const SIDECAR_LOG_MAX_BYTES: u64 = 5 * 1024 * 1024;
 /// Exit code the sidecar uses when no model could be loaded at all.
 const EXIT_NO_MODEL: i32 = 3;
+/// Exit code the sidecar uses when GPU/MLX failed and the CPU backup model (`small.en`) is not installed.
+const EXIT_BACKUP_MODEL_MISSING: i32 = 4;
 
 type Reply = Result<TranscribeResult, EngineError>;
 
@@ -49,6 +51,8 @@ enum Outcome {
     Shutdown,
     Restart,
     Failed { reason: String, was_ready: bool },
+    /// GPU/MLX initialization failed and the CPU backup model (`small.en`) is not downloaded yet.
+    BackupModelMissing { reason: String },
 }
 
 struct Running {
@@ -108,7 +112,7 @@ impl Supervisor {
         let runner = sup.clone();
         match std::thread::Builder::new().name("wren-engine".into()).spawn(move || runner.supervise()) {
             Ok(handle) => *sup.thread.lock() = Some(handle),
-            Err(err) => sup.set_status(EngineStatus::Failed { reason: format!("The speech engine could not start ({err}).") }),
+            Err(err) => sup.set_status(EngineStatus::failed(format!("The speech engine could not start ({err})."))),
         }
         sup
     }
@@ -300,8 +304,10 @@ impl Supervisor {
         let mut failures: VecDeque<Instant> = VecDeque::new();
         let mut pre_ready_crashes = 0usize;
         loop {
-            let force_cpu = pre_ready_crashes >= SIDECAR_CPU_AFTER_PRE_READY_CRASHES;
-            if force_cpu {
+            let configured_cpu = self.cfg.settings.model == self.cfg.settings.cpu_fallback_model
+                && self.cfg.settings.compute_type.eq_ignore_ascii_case("int8");
+            let force_cpu = configured_cpu || pre_ready_crashes >= SIDECAR_CPU_AFTER_PRE_READY_CRASHES;
+            if !configured_cpu && force_cpu {
                 tracing::warn!(pre_ready_crashes, "speech engine keeps crashing while loading; trying the CPU model");
             }
             // First run: no runtime or model yet. Wait for setup (it restarts us) instead of failing
@@ -337,6 +343,24 @@ impl Supervisor {
                     pre_ready_crashes = 0;
                     continue;
                 }
+                Outcome::BackupModelMissing { reason } => {
+                    tracing::warn!(%reason, "speech engine GPU initialization failed and backup CPU model is not installed");
+                    self.set_status(EngineStatus::Failed {
+                        reason: format!(
+                            "Your graphics card couldn't run the speech model ({reason}), and the backup CPU model ({}) isn't downloaded yet.",
+                            self.cfg.settings.cpu_fallback_model
+                        ),
+                        backup_model_missing: true,
+                    });
+                    match self.control_rx.recv() {
+                        Ok(Control::Restart) => {
+                            failures.clear();
+                            pre_ready_crashes = 0;
+                            continue;
+                        }
+                        Ok(Control::Shutdown) | Err(_) => break,
+                    }
+                }
                 Outcome::Failed { reason, was_ready } => {
                     // Say so at once: the sidecar is gone, so nothing may look Ready during the back-off.
                     // (Becomes Failed below instead if this was one failure too many.)
@@ -352,13 +376,11 @@ impl Supervisor {
             }
             tracing::warn!(failures = failures.len(), %reason, "speech engine stopped");
             if failures.len() >= SIDECAR_MAX_FAILURES {
-                self.set_status(EngineStatus::Failed {
-                    reason: format!(
-                        "The speech engine stopped {} times in {} minutes, so Wren has given up for now ({reason}). Restart it from Settings.",
-                        failures.len(),
-                        SIDECAR_FAILURE_WINDOW_MS / 60_000
-                    ),
-                });
+                self.set_status(EngineStatus::failed(format!(
+                    "The speech engine stopped {} times in {} minutes, so Wren has given up for now ({reason}). Restart it from Settings.",
+                    failures.len(),
+                    SIDECAR_FAILURE_WINDOW_MS / 60_000
+                )));
                 match self.control_rx.recv() {
                     Ok(Control::Restart) => {
                         failures.clear();
@@ -379,7 +401,7 @@ impl Supervisor {
             }
         }
         self.job.terminate();
-        self.set_status(EngineStatus::Failed { reason: "The speech engine has been shut down.".into() });
+        self.set_status(EngineStatus::failed("The speech engine has been shut down."));
     }
 
     fn watch(&self, mut running: Running) -> Outcome {
@@ -408,6 +430,14 @@ impl Supervisor {
                 Ok(Some(status)) => {
                     // The launcher has gone; make sure the interpreter has too.
                     self.job.terminate();
+                    if status.code() == Some(EXIT_BACKUP_MODEL_MISSING) {
+                        let reason = self
+                            .last_problem
+                            .lock()
+                            .clone()
+                            .unwrap_or_else(|| "CUDA unavailable".into());
+                        return Outcome::BackupModelMissing { reason };
+                    }
                     let reason = match (status.code(), self.last_problem.lock().clone()) {
                         (Some(EXIT_NO_MODEL), Some(p)) => format!("no speech model could be loaded: {p}"),
                         (Some(EXIT_NO_MODEL), None) => "no speech model could be loaded".into(),
@@ -1081,7 +1111,7 @@ for line in sys.stdin:
         // busy machine. So no limit on the total, only on the wait for each status.
         let failed = wait_for_progress(&f.status_rx, Duration::from_secs(20), |s| matches!(s, EngineStatus::Failed { .. }))
             .expect("gave up");
-        let EngineStatus::Failed { reason } = failed else { unreachable!() };
+        let EngineStatus::Failed { reason, .. } = failed else { unreachable!() };
         assert!(reason.contains("5 times in 5 minutes") && reason.contains("Restart it from Settings"), "{reason}");
         assert!(matches!(f.engine.status(), EngineStatus::Failed { .. }));
         f.engine.restart();

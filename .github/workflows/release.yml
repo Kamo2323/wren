@@ -430,7 +430,7 @@ jobs:
             [ "$AUTH" = "$WREN_SELF_SIGNED_IDENTITY" ] || { echo "::error::Wren.app is not signed by $WREN_SELF_SIGNED_IDENTITY ($AUTH)"; exit 1; }
             REQ="$(codesign -d -r- "$APP_DIR" 2>&1)"
             echo "$REQ"
-            echo "$REQ" | grep -q 'identifier "com.maximilian.wren"' || { echo "::error::Designated requirement doesn't name com.maximilian.wren"; exit 1; }
+            echo "$REQ" | grep -q 'identifier "io.github.kamo2323.wren"' || { echo "::error::Designated requirement doesn't name io.github.kamo2323.wren"; exit 1; }
             echo "$REQ" | grep -q 'certificate' || { echo "::error::Designated requirement doesn't name the certificate (permissions would reset on update)"; exit 1; }
             if echo "$REQ" | grep -q 'cdhash'; then echo "::error::Designated requirement is a cdhash (permissions would reset on update)"; exit 1; fi
           else

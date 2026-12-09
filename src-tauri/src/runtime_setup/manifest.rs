@@ -1,6 +1,7 @@
 //! The pinned speech runtime (`sidecar/runtime-manifest.json`, compiled in): which uv build to fetch,
 //! which Python, which lock file folder, and every model file with its size and SHA-256.
 
+use super::gpu::{self, RuntimeTier};
 use serde::Deserialize;
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -48,7 +49,7 @@ pub struct PlatformPins {
     pub python_download_bytes: u64,
     pub packages_download_bytes: u64,
     pub runtime_disk_bytes: u64,
-    /// Model folders this platform needs: the main model first, then the processor fallback.
+    /// Model folders this platform installs on first run.
     pub models: Vec<String>,
 }
 
@@ -157,11 +158,17 @@ pub fn catalog_entry_for_folder(folder: &str) -> Option<(&'static CatalogModel, 
     manifest().catalog.iter().find_map(|c| c.platforms.get(key).filter(|p| p.model == folder).map(|p| (c, p)))
 }
 
-/// This platform's pins (`None` = unsupported here).
-pub fn platform() -> Option<(&'static PlatformPins, &'static UvBuild)> {
-    let key = platform_key()?;
+/// Pins for a specific **Runtime tier** (`None` = unsupported).
+pub fn platform_for_tier(tier: RuntimeTier) -> Option<(&'static PlatformPins, &'static UvBuild)> {
+    let p_key = tier.manifest_platform_key()?;
+    let uv_key = tier.uv_platform_key()?;
     let m = manifest();
-    Some((m.platforms.get(key)?, m.uv.builds.get(key)?))
+    Some((m.platforms.get(p_key)?, m.uv.builds.get(uv_key)?))
+}
+
+/// This platform's pins for the detected **Runtime tier** (`None` = unsupported here).
+pub fn platform() -> Option<(&'static PlatformPins, &'static UvBuild)> {
+    platform_for_tier(gpu::detect_runtime_tier())
 }
 
 #[cfg(test)]
@@ -203,21 +210,35 @@ mod tests {
             assert!(uv.url.starts_with("https://github.com/astral-sh/uv/releases/download/"), "{}", uv.url);
             assert!(uv.url.contains(&m.uv.version), "uv url pins the version: {}", uv.url);
             assert!(is_hex64(&uv.sha256) && uv.size > 1_000_000);
-            assert!(!p.verify_imports.is_empty() && p.models.len() == 2);
+            assert!(!p.verify_imports.is_empty() && p.models.len() == 1);
             for name in &p.models {
                 check_model(m, name);
             }
         }
+        let cpu = m.platforms.get("windows-x86_64-cpu").expect("platform windows-x86_64-cpu");
+        assert_eq!(cpu.project, "cpu");
+        assert!(!cpu.verify_imports.is_empty() && cpu.models == ["small.en"]);
+        assert!(
+            !cpu.verify_imports.iter().any(|i| i.contains("onnxruntime-gpu") || i.contains("nvidia")),
+            "CPU tier must never require CUDA packages: {:?}",
+            cpu.verify_imports
+        );
         for name in m.models.keys() {
             check_model(m, name);
         }
     }
 
     #[test]
-    fn first_run_setup_fetches_cohere_nano_and_the_backup_model() {
+    fn first_run_setup_fetches_hardware_tiered_models_only() {
         let m = manifest();
-        assert_eq!(m.platforms["windows-x86_64"].models, ["cohere-transcribe-2.0-nano", "small.en"]);
-        assert_eq!(m.platforms["macos-aarch64"].models, ["cohere-transcribe-2.0-nano-8bit", "small.en"]);
+        assert_eq!(m.platforms["windows-x86_64"].models, ["cohere-transcribe-2.0-nano"]);
+        assert_eq!(m.platforms["windows-x86_64-cpu"].models, ["small.en"]);
+        assert_eq!(m.platforms["macos-aarch64"].models, ["cohere-transcribe-2.0-nano-8bit"]);
+        // Every tier has pins and a uv build.
+        assert!(platform_for_tier(RuntimeTier::AppleSilicon).is_some());
+        assert!(platform_for_tier(RuntimeTier::WindowsGpu).is_some());
+        assert!(platform_for_tier(RuntimeTier::WindowsCpu).is_some());
+        assert!(platform_for_tier(RuntimeTier::Unsupported).is_none());
     }
 
     #[test]
@@ -319,10 +340,11 @@ mod tests {
 
     #[test]
     fn default_engine_models_are_pinned_for_this_platform() {
-        let Some((p, _)) = platform() else { return };
+        let Some(key) = platform_key() else { return };
+        let p = &manifest().platforms[key];
         let d = crate::settings::EngineSettings::default();
         assert_eq!(p.models[0], d.model, "the main model is the default engine model");
-        assert_eq!(p.models[1], d.cpu_fallback_model, "the second model is the processor fallback");
+        assert!(manifest().models.contains_key(&d.cpu_fallback_model), "the processor fallback is pinned in the manifest");
         let (entry, pick) = catalog_entry_for_folder(&d.model).expect("the default is a picker model");
         assert_eq!((entry.id.as_str(), pick.compute_type.as_str()), ("cohere-nano", d.compute_type.as_str()));
         assert_eq!(catalog_entry("cohere-nano").map(|(c, _)| c.id.as_str()), Some("cohere-nano"));

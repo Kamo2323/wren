@@ -210,12 +210,26 @@ pub fn run() {
     logging::install_panic_hook();
     let settings_existed = paths.settings_file().exists();
     let mut settings = Settings::load(&paths.settings_file());
-    // An updater who never saved a setting keeps the Parakeet or Whisper model already on disk.
+    // An updater who never saved a setting keeps the Parakeet or Whisper model already on disk,
+    // and skips the Welcome guide when a prior speech runtime or model is already installed.
     if runtime_setup::models::adopt_installed_prior_default(&mut settings, settings_existed, &paths.models_dir()) {
+        settings.onboarding_completed = true;
         tracing::info!(model = %settings.engine.model, "no settings file: kept the speech model already installed");
         if let Err(err) = settings.save(&paths.settings_file()) {
             tracing::warn!(%err, "could not save the kept speech model");
         }
+    } else if !settings_existed && runtime_setup::has_completed_install(&paths) {
+        settings.onboarding_completed = true;
+    } else if runtime_setup::configure_fresh_profile_for_tier(
+        &mut settings,
+        settings_existed,
+        runtime_setup::detect_runtime_tier(),
+    ) {
+        tracing::info!(
+            model = %settings.engine.model,
+            compute = %settings.engine.compute_type,
+            "Windows CPU tier detected: defaulting fresh profile to small.en (int8)"
+        );
     }
     let settings = settings;
     if quit {
@@ -407,6 +421,10 @@ pub fn run() {
             commands::app_version,
             commands::get_settings,
             commands::save_settings,
+            commands::shortcut_presets,
+            commands::set_dictation_shortcut,
+            commands::shortcut_record_start,
+            commands::shortcut_record_cancel,
             commands::set_window_theme,
             win_frame::set_max_button_rect,
             commands::app_icon,
@@ -442,6 +460,7 @@ pub fn run() {
             meetings::commands::meeting_start,
             meetings::commands::meeting_pause,
             meetings::commands::meeting_resume,
+            meetings::commands::meeting_set_audio_source,
             meetings::commands::meeting_stop,
             meetings::commands::meeting_stop_and_quit,
             meetings::commands::meeting_active,
@@ -464,6 +483,8 @@ pub fn run() {
             commands::engine_restart,
             commands::runtime_setup_status,
             commands::runtime_setup_start,
+            commands::runtime_setup_install_backup_model,
+            commands::runtime_setup_upgrade_to_gpu,
             commands::runtime_setup_cancel,
             commands::speech_models_list,
             commands::speech_model_select,

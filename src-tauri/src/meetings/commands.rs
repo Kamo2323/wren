@@ -99,20 +99,19 @@ impl Transcriber for EngineTranscriber {
     }
 }
 
-fn make_sources(app: &AppHandle) -> SourcePair {
+fn make_sources(app: &AppHandle, source: crate::settings::MeetingAudioSource) -> SourcePair {
     let device = app.state::<AppState>().settings.read().mic_device.clone();
     let mic: Box<dyn AudioSource> = Box::new(MicSource::new(device));
     #[cfg(windows)]
-    let teams: Box<dyn AudioSource> = Box::new(crate::meetings::capture::win_loopback::TeamsLoopback::new(
-        crate::meetings::capture::win_loopback::Target::Teams,
-    ));
+    let them: Box<dyn AudioSource> = Box::new(crate::meetings::capture::win_loopback::TeamsLoopback::new(source.into()));
     #[cfg(target_os = "macos")]
-    let teams: Box<dyn AudioSource> = Box::new(crate::meetings::capture::mac_tap::TeamsTap::new(
-        crate::meetings::capture::mac_tap::Target::Teams,
-    ));
+    let them: Box<dyn AudioSource> = Box::new(crate::meetings::capture::mac_tap::TeamsTap::new(source.into()));
     #[cfg(not(any(windows, target_os = "macos")))]
-    let teams: Box<dyn AudioSource> = Box::new(crate::meetings::capture::Silence::default());
-    (mic, teams)
+    let them: Box<dyn AudioSource> = {
+        let _ = source;
+        Box::new(crate::meetings::capture::Silence::default())
+    };
+    (mic, them)
 }
 
 /// Build the service, hook its events to the UI and tray, and register it for dictation notices.
@@ -122,6 +121,7 @@ pub fn build_service(app: &AppHandle, env: Arc<AppEnv>) -> Arc<MeetingService> {
     let a2 = app.clone();
     let a3 = app.clone();
     let a4 = app.clone();
+    let a5 = app.clone();
     #[cfg(windows)]
     let make_teams_reader: Option<Arc<dyn Fn() -> crate::meetings::teams::ReaderFactory + Send + Sync>> =
         Some(Arc::new(|| {
@@ -145,7 +145,8 @@ pub fn build_service(app: &AppHandle, env: Arc<AppEnv>) -> Arc<MeetingService> {
         store: state.store.clone(),
         transcriber: Arc::new(EngineTranscriber(env)),
         meetings_dir: state.paths.meetings_dir(),
-        make_sources: Arc::new(move || make_sources(&a1)),
+        make_sources: Arc::new(move |source| make_sources(&a1, source)),
+        audio_source: Arc::new(move || a5.state::<AppState>().settings.read().meeting_audio_source),
         make_teams_reader,
         bias_terms: Arc::new(move || {
             a2.state::<AppState>().store.bias_terms(crate::constants::BIAS_TERMS_MAX).unwrap_or_default()
@@ -348,6 +349,15 @@ pub async fn meeting_pause(app: AppHandle) -> Result<(), String> {
 pub async fn meeting_resume(app: AppHandle) -> Result<(), String> {
     let s = svc(&app.try_state::<Meetings>())?;
     blocking(move || s.resume()).await
+}
+
+#[tauri::command]
+pub async fn meeting_set_audio_source(
+    app: AppHandle,
+    source: crate::settings::MeetingAudioSource,
+) -> Result<crate::meetings::CaptureMode, String> {
+    let s = svc(&app.try_state::<Meetings>())?;
+    blocking(move || s.set_audio_source(source)).await
 }
 
 #[tauri::command]

@@ -3,7 +3,7 @@
 // then Words per day (header and dots only) beside Recent meetings; then Recent dictations, grouped by day.
 // Click a dictation to copy it; Fix a word and Delete show on hover. Wording and figures: src/lib/home.ts.
 import { useCallback, useEffect, useId, useState } from "react";
-import type { Stats, TranscriptionRow } from "../lib/types";
+import type { DictationShortcut, Stats, TranscriptionRow } from "../lib/types";
 import type { MeetingRow } from "../lib/meetingTypes";
 import { historyRecent, mainReady, onHistoryChanged, statsGet, subscribe } from "../lib/api";
 import { meetingList, onMeetingEvent, onNoteEvent } from "../lib/meetings";
@@ -14,6 +14,8 @@ import { greeting, hourParts, longDate, meetingWhen, savedContext, savedCountPar
 import { otherPeople } from "../lib/people";
 import { useDayGroups, useNewIds, useTranscriptActions } from "../lib/useTranscriptActions";
 import { useConstants } from "../lib/useConstants";
+import { useDictationShortcut } from "../lib/useDictationShortcut";
+import { shortcutProse } from "../lib/shortcut";
 import { Panel, PanelBody, PanelTotal } from "../components/Panel";
 import { StatsRow, type StatPart } from "../components/StatsRow";
 import { CountUp } from "../components/CountUp";
@@ -45,17 +47,16 @@ function savedCounting(ms: number): StatPart[] {
   return count.parts.map((p) => ({ unit: p.unit, value: <CountUp to={count.to} format={p.format} /> }));
 }
 
-function EmptyRecent({ kept, isMac }: { kept: string; isMac: boolean }) {
+function EmptyRecent({ kept, isMac, shortcut }: { kept: string; isMac: boolean; shortcut: DictationShortcut }) {
+  const { hold, pronoun } = shortcutProse(isMac, shortcut);
   return (
     <EmptyState
       plain
-      art={<ChordKeys />}
+      art={<ChordKeys shortcut={shortcut} />}
       title="Hold, speak, let go"
       note={`Your dictations show up here for ${kept}. Click one to copy it again.`}
     >
-      {isMac
-        ? "Hold the fn and Control keys while you talk. When you let go, Wren types it where your cursor is. Double-tap them for hands-free."
-        : "Hold the left Ctrl and Windows keys while you talk. When you let go, Wren types it where your cursor is. Double-tap them for hands-free."}
+      Hold {hold} while you talk. When you let go, Wren types it where your cursor is. Double-tap {pronoun} for hands-free.
     </EmptyState>
   );
 }
@@ -63,17 +64,20 @@ function EmptyRecent({ kept, isMac }: { kept: string; isMac: boolean }) {
 export default function Home({
   typingWpm: typingWpmSetting,
   userName = "",
+  dictationShortcut,
   onOpenHistory,
   onOpenMeetings,
 }: {
   typingWpm?: number;
   /** The name the user set in Settings ("" on a fresh profile: no name is assumed). */
   userName?: string;
+  dictationShortcut?: DictationShortcut;
   onOpenHistory: () => void;
   onOpenMeetings: () => void;
 }) {
   const constants = useConstants();
   const isMac = constants.platform === "macos";
+  const shortcut = useDictationShortcut(dictationShortcut);
   const typingWpm = typingWpmSetting ?? constants.typingWpmDefault;
   const kept = retentionLabel(constants.retentionHours);
   const [stats, setStats] = useState<Stats | null>(lastStats);
@@ -172,7 +176,7 @@ export default function Home({
           </div>
           <div className="home-hotkey">
             <span>Hold</span>
-            <KeyChord keys={dictationKeys(isMac)} />
+            <KeyChord keys={dictationKeys(isMac, shortcut)} />
             <span>to dictate</span>
           </div>
         </DitherBand>
@@ -218,7 +222,7 @@ export default function Home({
         <Panel className="home-meetings" title="Recent meetings" aside={<LinkButton onClick={() => openMeeting(null)}>All meetings</LinkButton>}>
           {meetings && meetings.length === 0 ? (
             <EmptyState plain icon={<Users size={20} strokeWidth={1.6} />} title="No meetings yet">
-              Join a Teams call, then start meeting notes in Meetings. Wren writes down who said what.
+              Join a call, then start meeting notes in Meetings. Wren transcribes both sides and adds speaker names in Teams.
             </EmptyState>
           ) : (
             <PanelBody flush>
@@ -251,7 +255,7 @@ export default function Home({
         aside={<LinkButton onClick={onOpenHistory}>Open History</LinkButton>}
       >
         {rows === null ? null : rows.length === 0 ? (
-          <EmptyRecent kept={kept} isMac={isMac} />
+          <EmptyRecent kept={kept} isMac={isMac} shortcut={shortcut} />
         ) : (
           <PanelBody flush>
             {groups.map((g) => (

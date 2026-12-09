@@ -1,8 +1,19 @@
 // Empty states for every list: the OS dictation chord keycaps, or an icon in a soft disc, then a title and a line.
 // On its own an empty state is a panel; `plain` drops the panel for one that sits inside a Panel.
 import { Fragment, type ReactNode } from "react";
+import type { DictationShortcut } from "../lib/types";
 import { useConstants } from "../lib/useConstants";
+import { useDictationShortcut } from "../lib/useDictationShortcut";
 import { dictationKeys } from "./Chip";
+
+const WIN_GLYPH = (
+  <svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor">
+    <rect x="1" y="1" width="6.5" height="6.5" rx="1" />
+    <rect x="8.5" y="1" width="6.5" height="6.5" rx="1" />
+    <rect x="1" y="8.5" width="6.5" height="6.5" rx="1" />
+    <rect x="8.5" y="8.5" width="6.5" height="6.5" rx="1" />
+  </svg>
+);
 
 /** The glyph drawn before a key's name on the big keycaps: the Mac's globe on fn, the Windows logo on Win. */
 const KEY_ICON: Record<string, ReactNode> = {
@@ -13,24 +24,20 @@ const KEY_ICON: Record<string, ReactNode> = {
       <line x1="2" y1="8" x2="14" y2="8" />
     </svg>
   ),
-  Win: (
-    <svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor">
-      <rect x="1" y="1" width="6.5" height="6.5" rx="1" />
-      <rect x="8.5" y="1" width="6.5" height="6.5" rx="1" />
-      <rect x="1" y="8.5" width="6.5" height="6.5" rx="1" />
-      <rect x="8.5" y="8.5" width="6.5" height="6.5" rx="1" />
-    </svg>
-  ),
+  Win: WIN_GLYPH,
+  "Left Win": WIN_GLYPH,
+  "Right Win": WIN_GLYPH,
 };
 
-/** The dictation chord drawn as big keycaps for an empty state (`Ctrl + Win` on Windows, `fn + Control` on
- *  macOS); the same keys as the small KeyChord hints (Chip.tsx dictationKeys). */
-export function ChordKeys() {
-  const keys = dictationKeys(useConstants().platform === "macos");
+/** The configured Dictation shortcut drawn as big keycaps for empty states and try-it prompts;
+ *  matches the small KeyChord hints (Chip.tsx dictationKeys). */
+export function ChordKeys({ shortcut }: { shortcut?: DictationShortcut | null } = {}) {
+  const active = useDictationShortcut(shortcut);
+  const keys = dictationKeys(useConstants().platform === "macos", active);
   return (
     <div className="empty__keys" aria-hidden="true">
       {keys.map((k, i) => (
-        <Fragment key={k}>
+        <Fragment key={`${k}-${i}`}>
           {i > 0 && <span className="empty__plus">+</span>}
           <kbd className="key">
             {KEY_ICON[k]}

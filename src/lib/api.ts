@@ -11,16 +11,21 @@
 // `?engine=starting` (the engine still loading its model).
 
 import type {
+  DictationShortcut,
+  DictationShortcutPreset,
   DictionaryEntry,
   EngineStatus,
   EntryStatus,
   FixWordResult,
   ModelDownloadStatus,
   ModelError,
+  ModifierKey,
   PopupState,
+  RuntimeTier,
   Settings,
   SetupPlan,
   SetupStatus,
+  ShortcutRecordEvent,
   ModelSelected,
   SpeechModels,
   Stats,
@@ -32,6 +37,13 @@ import type {
 import { replaceWord, wordCount } from "./text";
 import { browserCopy, copyTextWith } from "./copy";
 import { markLoadInReady, markWindowShown } from "./loadIn";
+import {
+  canonicalizeShortcut,
+  defaultShortcutPresets,
+  parseMockShortcut,
+  shortcutsEqual,
+  validateDictationShortcut,
+} from "./shortcut";
 import type { ResolvedTheme } from "./theme";
 
 export { replaceWord } from "./text";
@@ -103,9 +115,12 @@ const mock = {
     // Off, like a new install; `?starfield=on` turns it on (`npm run shots -- --starfield`).
     starfield: mockParams.get("starfield") === "on",
     meetingName: mockParams.get("name") ?? sampleC2?.C2_NAME ?? "",
+    meetingAudioSource: "smart",
     claudeModel: "claude-opus-5-5",
     saveCallDiagnostics: false,
     cohereOfferResolved: true,
+    dictationShortcut: parseMockShortcut(mockParams.get("shortcut"), detectMockPlatform() === "macos"),
+    onboardingCompleted: !mockParams.has("welcome"),
   } as Settings,
 };
 
@@ -152,8 +167,140 @@ export const appVersion = (): Promise<string> => (inTauri ? call("app_version") 
 export const getSettings = (): Promise<Settings> => (inTauri ? call("get_settings") : read(structuredClone(mock.settings)));
 export const saveSettings = (settings: Settings): Promise<void> => {
   if (inTauri) return call("save_settings", { settings });
-  mock.settings = structuredClone(settings);
+  const isMac = detectMockPlatform() === "macos";
+  const next = structuredClone(settings);
+  if (next.dictationShortcut) {
+    const err = validateDictationShortcut(next.dictationShortcut, isMac);
+    if (err) return Promise.reject(new Error(err));
+    next.dictationShortcut = canonicalizeShortcut(next.dictationShortcut);
+  }
+  const changed = !shortcutsEqual(mock.settings.dictationShortcut, next.dictationShortcut);
+  mock.settings = next;
+  if (changed && next.dictationShortcut) emitMockShortcut(next.dictationShortcut);
   return later(undefined);
+};
+
+// ---------- dictation shortcut ----------
+
+const mockShortcutListeners = new Set<(s: DictationShortcut) => void>();
+const mockRecordListeners = new Set<(ev: ShortcutRecordEvent) => void>();
+let stopMockRecord: (() => void) | null = null;
+
+function emitMockShortcut(next: DictationShortcut) {
+  mockShortcutListeners.forEach((h) => h(structuredClone(next)));
+}
+
+function emitMockRecord(ev: ShortcutRecordEvent) {
+  mockRecordListeners.forEach((h) => h(structuredClone(ev)));
+}
+
+function browserEventToModifier(e: KeyboardEvent): ModifierKey | null {
+  switch (e.code) {
+    case "ControlLeft":
+      return "leftCtrl";
+    case "ControlRight":
+      return "rightCtrl";
+    case "AltLeft":
+      return "leftAlt";
+    case "AltRight":
+      return "rightAlt";
+    case "ShiftLeft":
+      return "leftShift";
+    case "ShiftRight":
+      return "rightShift";
+    case "MetaLeft":
+      return "leftMeta";
+    case "MetaRight":
+      return "rightMeta";
+    default:
+      return null;
+  }
+}
+
+export const shortcutPresets = (): Promise<DictationShortcutPreset[]> =>
+  inTauri
+    ? call<DictationShortcutPreset[]>("shortcut_presets")
+    : later(sample ? sample.mockShortcutPresets(detectMockPlatform()) : defaultShortcutPresets(detectMockPlatform() === "macos"));
+
+export const setDictationShortcut = async (shortcut: DictationShortcut): Promise<DictationShortcut> => {
+  if (inTauri) return call<DictationShortcut>("set_dictation_shortcut", { shortcut });
+  const isMac = detectMockPlatform() === "macos";
+  const err = validateDictationShortcut(shortcut, isMac);
+  if (err) throw new Error(err);
+  const canonical = canonicalizeShortcut(shortcut);
+  const changed = !shortcutsEqual(mock.settings.dictationShortcut, canonical);
+  mock.settings.dictationShortcut = structuredClone(canonical);
+  if (changed) emitMockShortcut(canonical);
+  return later(structuredClone(canonical));
+};
+
+export const shortcutRecordStart = async (): Promise<void> => {
+  if (inTauri) return call("shortcut_record_start");
+  if (stopMockRecord) stopMockRecord();
+  const isMac = detectMockPlatform() === "macos";
+  const held = new Set<ModifierKey>();
+  const peak = new Set<ModifierKey>();
+  let active = true;
+
+  const cleanup = () => {
+    if (!active) return;
+    active = false;
+    window.removeEventListener("keydown", onDown, true);
+    window.removeEventListener("keyup", onUp, true);
+    if (stopMockRecord === cleanup) stopMockRecord = null;
+  };
+
+  const onDown = (e: KeyboardEvent) => {
+    if (!active) return;
+    e.preventDefault();
+    if (e.key === "Escape") {
+      cleanup();
+      emitMockRecord({ state: "cancelled" });
+      return;
+    }
+    const mod = browserEventToModifier(e);
+    if (!mod) {
+      cleanup();
+      emitMockRecord({
+        state: "invalid",
+        keys: canonicalizeShortcut({ keys: [...peak] }).keys,
+        message: isMac
+          ? "Only modifier keys can be used for the dictation shortcut. Try a single key like Right Option or fn, or two modifiers together."
+          : "Only modifier keys can be used for the dictation shortcut. Try a single key like Right Alt or Right Ctrl, or two modifiers together.",
+      });
+      return;
+    }
+    held.add(mod);
+    peak.add(mod);
+    emitMockRecord({ state: "listening", held: canonicalizeShortcut({ keys: [...peak] }).keys });
+  };
+
+  const onUp = (e: KeyboardEvent) => {
+    if (!active) return;
+    const mod = browserEventToModifier(e);
+    if (!mod) return;
+    held.delete(mod);
+    if (peak.size === 0 || held.size > 0) return;
+    cleanup();
+    const keys = canonicalizeShortcut({ keys: [...peak] }).keys;
+    const candidate: DictationShortcut = { keys };
+    const err = validateDictationShortcut(candidate, isMac);
+    if (err) emitMockRecord({ state: "invalid", keys, message: err });
+    else emitMockRecord({ state: "captured", shortcut: candidate });
+  };
+
+  stopMockRecord = cleanup;
+  window.addEventListener("keydown", onDown, true);
+  window.addEventListener("keyup", onUp, true);
+  emitMockRecord({ state: "listening", held: [] });
+};
+
+export const shortcutRecordCancel = async (): Promise<void> => {
+  if (inTauri) return call("shortcut_record_cancel");
+  if (stopMockRecord) {
+    stopMockRecord();
+    emitMockRecord({ state: "cancelled" });
+  }
 };
 
 export const setWindowTheme = (theme: ResolvedTheme | null): Promise<void> =>
@@ -385,7 +532,12 @@ export function normaliseEngineStatus(raw: unknown): EngineStatus {
     if (inner.state !== "unknown") return inner;
     const t = tag.toLowerCase();
     if (t === "ready") return readyFrom(o);
-    if (t === "failed" || t === "error") return { state: "failed", reason: String(o.reason ?? o.message ?? "") };
+    if (t === "failed" || t === "error") {
+      const backupModelMissing = Boolean(o.backupModelMissing ?? o.backup_model_missing);
+      return backupModelMissing
+        ? { state: "failed", reason: String(o.reason ?? o.message ?? ""), backupModelMissing: true }
+        : { state: "failed", reason: String(o.reason ?? o.message ?? "") };
+    }
     if (t === "needssetup") return { state: "needsSetup", reason: String(o.reason ?? "") };
   }
   if ("Ready" in o || "ready" in o) return readyFrom((o.Ready ?? o.ready) as Record<string, unknown>);
@@ -439,7 +591,20 @@ export const engineRestart = (): Promise<void> => (inTauri ? call("engine_restar
 // through `app://model-download` events, so the pages can be clicked through without Tauri.
 let mockModels: SpeechModels = sample
   ? sample.mockSpeechModels(detectMockPlatform(), mockParams.get("models"))
-  : { supported: false, models: [], activeModel: "", showUpgradeOffer: false, meetingActive: false, setupRunning: false, runtimeUpdateNeeded: false, download: { state: "idle" } };
+  : {
+      supported: false,
+      runtimeTier: "unsupported",
+      runtimeTierNote: "Automatic speech setup isn't available on this computer. Wren needs Windows on an x64 PC or a Mac with Apple Silicon.",
+      gpuUpgradeAvailable: false,
+      backupModelInstalled: false,
+      models: [],
+      activeModel: "",
+      showUpgradeOffer: false,
+      meetingActive: false,
+      setupRunning: false,
+      runtimeUpdateNeeded: false,
+      download: { state: "idle" },
+    };
 mock.settings.engine.model = mockModels.activeModel;
 mock.settings.engine.computeType = mockModels.models.find((m) => m.active)?.computeType ?? "";
 mock.settings.cohereOfferResolved = !mockModels.showUpgradeOffer;
@@ -562,25 +727,43 @@ const mockSetupListeners = new Set<(s: SetupStatus) => void>();
 
 function mockPlan(done = false): SetupPlan {
   const mac = detectMockPlatform() === "macos";
-  const parts = mac
-    ? [
-        { id: "runtime", label: "Speech engine (Python and its packages)", bytes: 371_674_623, done },
-        { id: "model:cohere-transcribe-2.0-nano-8bit", label: "Speech model (Cohere Transcribe 2 Nano)", bytes: 566_585_224, done },
-        { id: "model:small.en", label: "Backup model for slower computers (small.en)", bytes: 486_098_798, done },
-      ]
-    : [
-        { id: "runtime", label: "Speech engine (Python and its packages)", bytes: 1_508_612_025, done },
-        { id: "model:cohere-transcribe-2.0-nano", label: "Speech model (Cohere Transcribe 2 Nano)", bytes: 1_105_958_356, done },
-        { id: "model:small.en", label: "Backup model for slower computers (small.en)", bytes: 486_098_798, done },
-      ];
+  const unsupported = mockParams.get("setup") === "unsupported";
+  const cpuTier = !mac && !unsupported && mockParams.get("tier") === "cpu";
+  const runtimeTier: RuntimeTier = unsupported ? "unsupported" : mac ? "appleSilicon" : cpuTier ? "windowsCpu" : "windowsGpu";
+  const runtimeTierNote = unsupported
+    ? "Automatic speech setup isn't available on this computer. Wren needs Windows on an x64 PC or a Mac with Apple Silicon."
+    : mac
+      ? "Apple Silicon Mac detected. Wren will install the MLX speech engine and Cohere Transcribe 2 Nano."
+      : cpuTier
+        ? "No NVIDIA graphics card detected. Wren will install a smaller CPU speech engine (~600 MB). Dictation runs locally on your processor and is slower than on a graphics card."
+        : "NVIDIA graphics card detected. Wren will install the GPU speech engine and Cohere Transcribe 2 Nano.";
+  const parts = unsupported
+    ? []
+    : mac
+      ? [
+          { id: "runtime", label: "Speech engine (Python and its packages)", bytes: 381_674_623, done },
+          { id: "model:cohere-transcribe-2.0-nano-8bit", label: "Speech model (Cohere Transcribe 2 Nano)", bytes: 566_585_224, done },
+        ]
+      : cpuTier
+        ? [
+            { id: "runtime", label: "Speech engine (Python and its packages)", bytes: 137_612_025, done },
+            { id: "model:small.en", label: "Speech model (small.en)", bytes: 486_098_798, done },
+          ]
+        : [
+            { id: "runtime", label: "Speech engine (Python and its packages)", bytes: 1_947_612_025, done },
+            { id: "model:cohere-transcribe-2.0-nano", label: "Speech model (Cohere Transcribe 2 Nano)", bytes: 921_389_065, done },
+          ];
   const downloadBytes = parts.filter((p) => !p.done).reduce((n, p) => n + p.bytes, 0);
   return {
-    supported: mockParams.get("setup") !== "unsupported",
+    supported: !unsupported,
     platform: mac ? "macos" : "windows",
+    runtimeTier,
+    runtimeTierNote,
+    gpuUpgradeAvailable: mockParams.get("models") === "gpu-upgrade",
     location: mac ? "/Users/you/Library/Application Support/Wren" : "C:\\Users\\you\\AppData\\Local\\Wren",
     parts,
     downloadBytes,
-    neededBytes: done ? 0 : mac ? 2_620_000_000 : 6_210_000_000,
+    neededBytes: done || unsupported ? 0 : mac ? 2_350_000_000 : cpuTier ? 1_260_000_000 : 6_340_000_000,
     freeBytes: mockParams.get("setup") === "nospace" ? 3_400_000_000 : 212_400_000_000,
     logPath: mac ? "/Users/you/Library/Application Support/Wren/logs/runtime-setup.log" : "C:\\Users\\you\\AppData\\Local\\Wren\\logs\\runtime-setup.log",
   };
@@ -642,10 +825,7 @@ let mockSetupCancelled = false;
 export const runtimeSetupStatus = (): Promise<SetupStatus> =>
   inTauri ? call<SetupStatus>("runtime_setup_status") : later(structuredClone(mockSetupState));
 
-/** Start, resume, or (`repair`) re-check and repair the speech runtime. Progress arrives as events.
- * `modelId` is the Model picker model that needs the runtime update: Setup fetches it too. */
-export const runtimeSetupStart = async (repair = false, modelId?: string): Promise<void> => {
-  if (inTauri) return call("runtime_setup_start", { repair, modelId: modelId ?? null });
+async function runMockSetup(modelId?: string, opts?: { upgradeToGpu?: boolean; backupModel?: boolean }): Promise<void> {
   mockSetupCancelled = false;
   const plan = mockPlan();
   const steps: Array<[string, string, number]> = [
@@ -668,12 +848,37 @@ export const runtimeSetupStart = async (repair = false, modelId?: string): Promi
   // Setup brings the runtime up to date and puts the active model and the one the user asked for on
   // disk. It never fetches a model nobody uses.
   mockModels.runtimeUpdateNeeded = false;
+  if (opts?.backupModel) mockModels.backupModelInstalled = true;
+  if (opts?.upgradeToGpu) {
+    mockModels.runtimeTier = "windowsGpu";
+    mockModels.gpuUpgradeAvailable = false;
+  }
   for (const m of mockModels.models) {
     m.needsRuntimeUpdate = false;
     if ((m.active || m.id === modelId) && !m.installed) Object.assign(m, { installed: true, diskBytes: m.downloadBytes, downloadable: false, removable: !m.active });
   }
-  emitMockSetup({ state: "done", model: mock.settings.engine.model, device: "cuda" });
+  emitMockSetup({ state: "done", model: mock.settings.engine.model, device: plan.runtimeTier === "windowsCpu" ? "cpu" : "cuda" });
+}
+
+/** Start, resume, or (`repair`) re-check and repair the speech runtime. Progress arrives as events.
+ * `modelId` is the Model picker model that needs the runtime update: Setup fetches it too. */
+export const runtimeSetupStart = async (repair = false, modelId?: string): Promise<void> => {
+  if (inTauri) {
+    return call("runtime_setup_start", {
+      repair,
+      modelId: modelId ?? null,
+    });
+  }
+  return runMockSetup(modelId);
 };
+
+/** Download the `small.en` backup model on demand (after a CUDA failure on Windows GPU). */
+export const runtimeSetupInstallBackupModel = (): Promise<void> =>
+  inTauri ? call("runtime_setup_install_backup_model") : runMockSetup(undefined, { backupModel: true });
+
+/** Upgrade a `WindowsCpu` install to the `WindowsGpu` runtime + Cohere Transcribe 2 Nano. */
+export const runtimeSetupUpgradeToGpu = (): Promise<void> =>
+  inTauri ? call("runtime_setup_upgrade_to_gpu") : runMockSetup(undefined, { upgradeToGpu: true });
 
 export const runtimeSetupCancel = (): Promise<void> => {
   if (inTauri) return call("runtime_setup_cancel");
@@ -702,8 +907,8 @@ export const watcherStatus = (): Promise<WatcherStatus> => {
   const off = mockParams.get("watcher") === "off";
   return later(
     off
-      ? { enabled: false, verdict: "slow", reason: "The Claude app's text box took 180 ms to read, so watching it could slow typing." }
-      : { enabled: true, verdict: "readable", reason: "The Claude app's text box can be read in 12 ms." },
+      ? { enabled: false, verdict: "slow", reason: "The active text box took 180 ms to read, so watching it could slow typing." }
+      : { enabled: true, verdict: "readable", reason: "The active text box can be read in 12 ms." },
   );
 };
 
@@ -818,6 +1023,20 @@ export const onEngineStatus = (h: (s: EngineStatus) => void): Promise<Unlisten> 
   });
 };
 export const onHistoryChanged = (h: () => void) => on<unknown>("app://history-changed", () => h());
+export const onShortcutChanged = (h: (s: DictationShortcut) => void): Promise<Unlisten> => {
+  if (inTauri) return on<DictationShortcut>("app://shortcut-changed", h);
+  mockShortcutListeners.add(h);
+  return Promise.resolve(() => {
+    mockShortcutListeners.delete(h);
+  });
+};
+export const onShortcutRecord = (h: (ev: ShortcutRecordEvent) => void): Promise<Unlisten> => {
+  if (inTauri) return on<ShortcutRecordEvent>("app://shortcut-record", h);
+  mockRecordListeners.add(h);
+  return Promise.resolve(() => {
+    mockRecordListeners.delete(h);
+  });
+};
 export const onRuntimeSetup = (h: (s: SetupStatus) => void): Promise<Unlisten> => {
   if (inTauri) return on<SetupStatus>("app://runtime-setup", h);
   mockSetupListeners.add(h);

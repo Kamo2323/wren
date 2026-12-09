@@ -1,8 +1,8 @@
-//! macOS global `Fn + Control` hotkey via CoreGraphics `CGEventTap` (spec §3).
+//! macOS global dictation shortcut via CoreGraphics `CGEventTap` (spec §3, ADR-0003).
 //!
-//! Maps macOS `Left Control` -> `VK_CHORD_CTRL` and `Fn` -> `VK_CHORD_WIN` (plus any other key or
-//! modifier into non-colliding `u16` codes) so the exact same pure [`ChordMachine`] runs on both
-//! Windows and macOS with identical hold, tap, double-tap hands-free, and shortcut-passthrough rules.
+//! Tracks all 9 left/right macOS modifiers via `macos_flags::MacModState` and maps them into the
+//! same pure [`ChordMachine`] and [`ShortcutRecorder`] that Windows uses, with identical hold,
+//! tap, double-tap hands-free, and shortcut-passthrough rules.
 //!
 //! Privacy & safety: the tap callback never logs key values, never swallows any key event (always
 //! returns the original `CGEventRef`), and hands all state transitions off to the session channel.
@@ -19,8 +19,13 @@ use crossbeam_channel::Sender;
 use parking_lot::Mutex;
 
 use super::HotkeyEvent;
-use super::chord::{ChordMachine, ChordOutput, KeyDir, KeyEvent};
-use crate::constants::{INJECT_TAG, KEYSTATE_POLL_MS, VK_CHORD_CTRL, VK_CHORD_WIN};
+use super::chord::{ChordMachine, ChordOutput, KeyDir, KeyEvent, TriggerSpec};
+use super::macos_flags::{
+    K_VK_ESCAPE, MacModState, OTHER_KEY_BASE, is_ignored_key_event_code, is_macos_modifier_keycode, other_vk_category,
+};
+use super::recorder::{ShortcutRecordEvent, ShortcutRecorder};
+use crate::constants::{INJECT_TAG, KEYSTATE_POLL_MS};
+use crate::settings::{DictationShortcut, ModifierKey};
 
 // ---- CoreGraphics & CoreFoundation FFI (system frameworks, zero extra crate churn) ----
 
@@ -50,50 +55,6 @@ const K_CG_EVENT_TAP_DISABLED_BY_USER_INPUT: u32 = 0xFFFF_FFFF;
 const K_CG_KEYBOARD_EVENT_KEYCODE: u32 = 9;
 const K_CG_EVENT_SOURCE_USER_DATA: u32 = 42;
 const K_CG_EVENT_SOURCE_STATE_COMBINED_SESSION: i32 = 0;
-
-// CGEventFlags bits (including device-specific left/right control bits from IOLLEvent.h).
-const MASK_LEFT_CONTROL: u64 = 0x0000_0001;
-const MASK_RIGHT_CONTROL: u64 = 0x0000_2000;
-const MASK_SHIFT: u64 = 1 << 17;
-const MASK_CONTROL: u64 = 1 << 18;
-const MASK_ALTERNATE: u64 = 1 << 19;
-const MASK_COMMAND: u64 = 1 << 20;
-const MASK_SECONDARY_FN: u64 = 1 << 23;
-
-// Synthetic key codes fed into `ChordMachine` for non-chord modifiers/keys.
-// Must never collide with `VK_CHORD_CTRL` (0xA2) or `VK_CHORD_WIN` (0x5B).
-const OTHER_KEY_BASE: u16 = 0x1000;
-const MOD_SHIFT_VK: u16 = 0x2001;
-const MOD_OPTION_VK: u16 = 0x2002;
-const MOD_COMMAND_VK: u16 = 0x2003;
-const MOD_RCTRL_VK: u16 = 0x2004;
-
-// Hardware virtual keycodes for our own chord keys (Left Control = 59, Fn = 63, Apple Silicon
-// Globe = 179). Their state is tracked via `FlagsChanged`, so any KeyDown/KeyUp macOS or a
-// keyboard driver emits for these must never be treated as a cancelling "other" key.
-const K_VK_LEFT_CONTROL: u16 = 59;
-const K_VK_FUNCTION: u16 = 63;
-const K_VK_GLOBE: u16 = 179;
-
-fn is_ignored_key_event_code(keycode: u16) -> bool {
-    matches!(keycode, K_VK_LEFT_CONTROL | K_VK_FUNCTION | K_VK_GLOBE)
-}
-
-/// Privacy-safe category label for diagnostics when an unexpected non-chord key cancels a hold
-/// or clears a pending double-tap window. Never logs regular character keycodes.
-fn other_vk_category(vk: u16) -> String {
-    match vk {
-        MOD_SHIFT_VK => "shift".into(),
-        MOD_OPTION_VK => "option".into(),
-        MOD_COMMAND_VK => "command".into(),
-        MOD_RCTRL_VK => "right_control".into(),
-        code if code >= OTHER_KEY_BASE && code < MOD_SHIFT_VK => {
-            let raw = code & 0x0FFF;
-            if raw >= 128 { format!("ext_key_{raw}") } else { "regular_key".into() }
-        }
-        _ => "unknown".into(),
-    }
-}
 
 type CGEventTapCallBack = unsafe extern "C" fn(
     proxy: CGEventTapProxy,
@@ -205,84 +166,27 @@ pub fn accessibility_trusted(prompt: bool) -> bool {
     }
 }
 
-/// Pure flag classification (unit-tested without touching CoreGraphics).
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-struct ModState {
-    left_ctrl: bool,
-    fn_key: bool,
-    shift: bool,
-    option: bool,
-    command: bool,
-    right_ctrl: bool,
-}
-
-impl ModState {
-    fn from_flags(flags: CGEventFlags) -> Self {
-        let ctrl_any = (flags & MASK_CONTROL) != 0;
-        let right_ctrl = ctrl_any && (flags & MASK_RIGHT_CONTROL) != 0;
-        let left_dev = ctrl_any && (flags & MASK_LEFT_CONTROL) != 0;
-        // Real macOS CGEventFlags carry device-specific left/right control bits; only consult
-        // them while MASK_CONTROL is active, and keep left_ctrl true via MASK_LEFT_CONTROL when
-        // both controls are held so releasing Right Control never synthesises a fake Left Control Down.
-        let left_ctrl = if left_dev || right_ctrl { left_dev } else { ctrl_any };
-        Self {
-            left_ctrl,
-            fn_key: (flags & MASK_SECONDARY_FN) != 0,
-            shift: (flags & MASK_SHIFT) != 0,
-            option: (flags & MASK_ALTERNATE) != 0,
-            command: (flags & MASK_COMMAND) != 0,
-            right_ctrl,
-        }
-    }
-
-    fn diff_events(self, next: ModState, t_ms: u64, tagged: bool) -> Vec<KeyEvent> {
-        let mut out = Vec::new();
-        let pairs = [
-            (self.right_ctrl, next.right_ctrl, MOD_RCTRL_VK),
-            (self.shift, next.shift, MOD_SHIFT_VK),
-            (self.option, next.option, MOD_OPTION_VK),
-            (self.command, next.command, MOD_COMMAND_VK),
-            (self.left_ctrl, next.left_ctrl, VK_CHORD_CTRL),
-            (self.fn_key, next.fn_key, VK_CHORD_WIN),
-        ];
-        for (was, now, vk) in pairs {
-            if was != now {
-                out.push(KeyEvent {
-                    vk,
-                    dir: if now { KeyDir::Down } else { KeyDir::Up },
-                    injected: false,
-                    tagged,
-                    t_ms,
-                });
-            }
-        }
-        out
-    }
-}
-
-fn current_mod_state() -> ModState {
+fn current_mod_state() -> MacModState {
     let flags = unsafe { CGEventSourceFlagsState(K_CG_EVENT_SOURCE_STATE_COMBINED_SESSION) };
-    ModState::from_flags(flags)
+    MacModState::from_flags(flags)
 }
 
-fn is_other_key_still_down(vk: u16, mods: ModState) -> bool {
-    match vk {
-        MOD_SHIFT_VK => mods.shift,
-        MOD_OPTION_VK => mods.option,
-        MOD_COMMAND_VK => mods.command,
-        MOD_RCTRL_VK => mods.right_ctrl,
-        code if code >= OTHER_KEY_BASE && code < MOD_SHIFT_VK => {
-            let keycode = code & 0x0FFF;
-            unsafe { CGEventSourceKeyState(K_CG_EVENT_SOURCE_STATE_COMBINED_SESSION, keycode) != 0 }
-        }
-        _ => false,
+fn is_other_key_still_down(vk: u16, mods: MacModState) -> bool {
+    if let Some(down) = mods.is_vk_down(vk) {
+        return down;
+    }
+    if (OTHER_KEY_BASE..0x2000).contains(&vk) {
+        let keycode = vk & 0x0FFF;
+        unsafe { CGEventSourceKeyState(K_CG_EVENT_SOURCE_STATE_COMBINED_SESSION, keycode) != 0 }
+    } else {
+        false
     }
 }
 
-/// True when neither `Left Control` nor `Fn` is physically held.
+/// True when none of the active **Dictation shortcut** trigger keys are physically held.
 pub fn chord_keys_physically_up() -> bool {
     let s = current_mod_state();
-    !s.left_ctrl && !s.fn_key
+    super::active_trigger().active_keys().iter().all(|&vk| !s.is_vk_down(vk).unwrap_or(false))
 }
 
 /// Synchronises `CFRunLoopStop` against `CFRunLoopRun` teardown so `Drop` / `reinstall` can never
@@ -296,16 +200,20 @@ struct TapRunState {
 struct Shared {
     anchor: Instant,
     paused: AtomicBool,
+    recording: AtomicBool,
+    trigger: AtomicU64,
     last_event_ms: AtomicU64,
     reinstalls: AtomicU64,
     tap_state: Mutex<TapRunState>,
 }
 
 impl Shared {
-    fn new() -> Self {
+    fn new(trigger: TriggerSpec) -> Self {
         Self {
             anchor: Instant::now(),
             paused: AtomicBool::new(false),
+            recording: AtomicBool::new(false),
+            trigger: AtomicU64::new(trigger.pack()),
             last_event_ms: AtomicU64::new(0),
             reinstalls: AtomicU64::new(0),
             tap_state: Mutex::new(TapRunState {
@@ -370,8 +278,11 @@ impl Shared {
 }
 
 enum Control {
-    Event { ev: KeyEvent, mods: ModState },
+    Event { ev: KeyEvent, mods: MacModState },
     IgnoredChordKeyDown(u16),
+    SetShortcut(TriggerSpec),
+    RecordStart(Sender<ShortcutRecordEvent>),
+    RecordCancel,
     ForceIdle,
     Interrupt,
     Resume,
@@ -384,7 +295,7 @@ struct TapContext {
     tap: CFMachPortRef,
     shared: Arc<Shared>,
     ctrl_tx: Sender<Control>,
-    mods: Mutex<ModState>,
+    mods: Mutex<MacModState>,
 }
 
 unsafe extern "C" fn event_tap_callback(
@@ -422,13 +333,19 @@ unsafe extern "C" fn event_tap_callback(
     }
 
     let paused = ctx.shared.paused.load(Ordering::Relaxed);
+    let recording = ctx.shared.recording.load(Ordering::Acquire);
+    let trigger = TriggerSpec::unpack(ctx.shared.trigger.load(Ordering::Acquire));
     match event_type {
         K_CG_EVENT_FLAGS_CHANGED => {
             let flags = unsafe { CGEventGetFlags(event) };
-            let next = ModState::from_flags(flags);
+            let next = MacModState::from_flags(flags);
             let events = {
                 let mut prev = ctx.mods.lock();
-                let diff = if paused { Vec::new() } else { prev.diff_events(next, t, false) };
+                let diff = if paused && !recording {
+                    Vec::new()
+                } else {
+                    prev.diff_events(next, trigger, t, false)
+                };
                 *prev = next;
                 diff
             };
@@ -437,11 +354,15 @@ unsafe extern "C" fn event_tap_callback(
             }
         }
         K_CG_EVENT_KEY_DOWN | K_CG_EVENT_KEY_UP => {
-            if paused {
+            if paused && !recording {
                 return event;
             }
             let keycode = unsafe { CGEventGetIntegerValueField(event, K_CG_KEYBOARD_EVENT_KEYCODE) } as u16;
-            if is_ignored_key_event_code(keycode) {
+            if recording {
+                if is_macos_modifier_keycode(keycode) {
+                    return event;
+                }
+            } else if is_ignored_key_event_code(keycode, trigger) {
                 if event_type == K_CG_EVENT_KEY_DOWN {
                     let _ = ctx.ctrl_tx.try_send(Control::IgnoredChordKeyDown(keycode));
                 }
@@ -528,7 +449,13 @@ pub struct HotkeyService {
 
 impl HotkeyService {
     pub fn start(tx: Sender<HotkeyEvent>) -> anyhow::Result<Self> {
-        let shared = Arc::new(Shared::new());
+        Self::start_with_shortcut(tx, &DictationShortcut::default())
+    }
+
+    pub fn start_with_shortcut(tx: Sender<HotkeyEvent>, shortcut: &DictationShortcut) -> anyhow::Result<Self> {
+        let spec = TriggerSpec::from_shortcut(shortcut, true);
+        super::set_active_trigger(spec);
+        let shared = Arc::new(Shared::new(spec));
         let (ctrl_tx, ctrl_rx) = crossbeam_channel::unbounded::<Control>();
         let (ready_tx, ready_rx) = crossbeam_channel::bounded::<Result<(), String>>(1);
 
@@ -566,6 +493,27 @@ impl HotkeyService {
             tap_thread: Some(tap_thread),
             machine_thread: Some(machine_thread),
         })
+    }
+
+    /// Hot-reloads the active **Dictation shortcut** immediately without restarting Wren.
+    pub fn set_shortcut(&self, shortcut: &DictationShortcut) {
+        let spec = TriggerSpec::from_shortcut(shortcut, true);
+        super::set_active_trigger(spec);
+        self.shared.trigger.store(spec.pack(), Ordering::Release);
+        let _ = self.ctrl_tx.try_send(Control::SetShortcut(spec));
+    }
+
+    /// Enters press-to-record capture mode: suspends dictation triggering and streams capture
+    /// events onto `tx` until a shortcut is captured, rejected, or cancelled.
+    pub fn start_recording(&self, tx: Sender<ShortcutRecordEvent>) {
+        self.shared.recording.store(true, Ordering::Release);
+        let _ = self.ctrl_tx.try_send(Control::RecordStart(tx));
+    }
+
+    /// Cancels any active press-to-record capture and resumes normal dictation triggering.
+    pub fn cancel_recording(&self) {
+        self.shared.recording.store(false, Ordering::Release);
+        let _ = self.ctrl_tx.try_send(Control::RecordCancel);
     }
 
     pub fn reinstall(&self) {
@@ -757,7 +705,9 @@ fn run_tap_loop(shared: Arc<Shared>, ctrl_tx: Sender<Control>, ready: Sender<Res
 }
 
 fn run_machine(shared: Arc<Shared>, ctrl_rx: crossbeam_channel::Receiver<Control>, tx: Sender<HotkeyEvent>) {
-    let mut machine = ChordMachine::new();
+    let mut machine = ChordMachine::with_trigger(TriggerSpec::unpack(shared.trigger.load(Ordering::Acquire)));
+    let mut recorder = ShortcutRecorder::new(true);
+    let mut record_tx: Option<Sender<ShortcutRecordEvent>> = None;
     let poll = Duration::from_millis(KEYSTATE_POLL_MS);
 
     let emit = |outputs: Vec<ChordOutput>| {
@@ -770,6 +720,17 @@ fn run_machine(shared: Arc<Shared>, ctrl_rx: crossbeam_channel::Receiver<Control
         }
     };
 
+    let emit_record = |record_tx: &mut Option<Sender<ShortcutRecordEvent>>, shared: &Shared, ev: ShortcutRecordEvent| {
+        let terminal = ev.is_terminal();
+        if let Some(sink) = record_tx.as_ref() {
+            let _ = sink.try_send(ev);
+        }
+        if terminal {
+            shared.recording.store(false, Ordering::Release);
+            *record_tx = None;
+        }
+    };
+
     loop {
         let msg = if machine.is_recording() {
             match ctrl_rx.recv_timeout(poll) {
@@ -777,7 +738,7 @@ fn run_machine(shared: Arc<Shared>, ctrl_rx: crossbeam_channel::Receiver<Control
                 Err(crossbeam_channel::RecvTimeoutError::Timeout) => {
                     let now = shared.now_ms();
                     let s = current_mod_state();
-                    let mut out = machine.on_key_state(s.left_ctrl, s.fn_key, now);
+                    let mut out = machine.sync_trigger_states(|vk| s.is_vk_down(vk).unwrap_or(false), now);
                     out.extend(machine.on_tick(now));
                     emit(out);
                     continue;
@@ -792,6 +753,28 @@ fn run_machine(shared: Arc<Shared>, ctrl_rx: crossbeam_channel::Receiver<Control
         match msg {
             Control::Quit => break,
             Control::ForceIdle => machine.force_idle(),
+            Control::SetShortcut(spec) => {
+                machine.set_trigger(spec);
+            }
+            Control::RecordStart(sink) => {
+                machine.force_idle();
+                // Re-assert recording on the worker thread so a queued cancel or terminal event
+                // processed just before this RecordStart cannot leave shared.recording false while
+                // recorder.is_active() is true.
+                shared.recording.store(true, Ordering::Release);
+                record_tx = Some(sink);
+                let ev = recorder.start();
+                emit_record(&mut record_tx, &shared, ev);
+            }
+            Control::RecordCancel => {
+                if let Some(ev) = recorder.cancel() {
+                    emit_record(&mut record_tx, &shared, ev);
+                } else {
+                    shared.recording.store(false, Ordering::Release);
+                    record_tx = None;
+                }
+                machine.force_idle();
+            }
             Control::Interrupt => {
                 let out = machine.on_session_interrupted(shared.now_ms());
                 emit(out);
@@ -800,36 +783,51 @@ fn run_machine(shared: Arc<Shared>, ctrl_rx: crossbeam_channel::Receiver<Control
                 machine.force_idle();
             }
             Control::IgnoredChordKeyDown(keycode) => {
-                tracing::info!(keycode, "ignored macOS KeyDown for chord/globe key");
+                tracing::info!(keycode, "ignored macOS KeyDown for active trigger modifier");
             }
             Control::Resync => {
                 tracing::warn!("macOS hotkey event tap disabled; resyncing modifier state");
                 let now = shared.now_ms();
                 let s = current_mod_state();
                 machine.prune_other_keys(|vk| is_other_key_still_down(vk, s));
-                let out = machine.on_key_state(s.left_ctrl, s.fn_key, now);
+                let out = machine.sync_trigger_states(|vk| s.is_vk_down(vk).unwrap_or(false), now);
                 emit(out);
             }
             Control::Event { ev, mods } => {
+                if recorder.is_active() {
+                    if ev.vk == (OTHER_KEY_BASE | K_VK_ESCAPE) && ev.dir == KeyDir::Down {
+                        if let Some(rec_ev) = recorder.on_escape() {
+                            emit_record(&mut record_tx, &shared, rec_ev);
+                        }
+                    } else if let Some(mod_key) = ModifierKey::from_chord_vk(ev.vk) {
+                        if let Some(rec_ev) = recorder.on_modifier(mod_key, ev.dir) {
+                            emit_record(&mut record_tx, &shared, rec_ev);
+                        }
+                    } else if ev.dir == KeyDir::Down
+                        && let Some(rec_ev) = recorder.on_non_modifier()
+                    {
+                        emit_record(&mut record_tx, &shared, rec_ev);
+                    }
+                    continue;
+                }
                 if shared.paused.load(Ordering::Relaxed) {
                     continue;
                 }
                 let was_awaiting_double = machine.is_awaiting_double();
+                let trigger = machine.trigger();
                 let mut out = Vec::new();
-                if ev.dir == KeyDir::Down && (ev.vk == VK_CHORD_CTRL || ev.vk == VK_CHORD_WIN) {
-                    // Use the callback-time `ModState` snapshot (not a live query) so quick taps
+                if ev.dir == KeyDir::Down && trigger.contains(ev.vk) {
+                    // Use the callback-time `MacModState` snapshot (not a live query) so quick taps
                     // and double-taps cannot be corrupted by async dequeue latency, and prune any
                     // stuck `others` left behind by Secure Input or tap timeouts.
                     machine.prune_other_keys(|vk| is_other_key_still_down(vk, mods));
-                    let (partner, partner_down) = if ev.vk == VK_CHORD_CTRL {
-                        (VK_CHORD_WIN, mods.fn_key)
-                    } else {
-                        (VK_CHORD_CTRL, mods.left_ctrl)
-                    };
-                    out.extend(machine.sync_key(partner, partner_down, ev.t_ms));
+                    if let Some(partner) = trigger.partner_of(ev.vk) {
+                        let partner_down = mods.is_vk_down(partner).unwrap_or(false);
+                        out.extend(machine.sync_key(partner, partner_down, ev.t_ms));
+                    }
                 }
                 out.extend(machine.on_key(ev));
-                if ev.dir == KeyDir::Down && ev.vk != VK_CHORD_CTRL && ev.vk != VK_CHORD_WIN {
+                if ev.dir == KeyDir::Down && !trigger.contains(ev.vk) {
                     let cancelled = out.iter().find_map(|o| match o {
                         ChordOutput::Cancel { held_ms } => Some(*held_ms),
                         _ => None,
@@ -838,7 +836,7 @@ fn run_machine(shared: Arc<Shared>, ctrl_rx: crossbeam_channel::Receiver<Control
                         tracing::info!(
                             category = %other_vk_category(ev.vk),
                             held_ms,
-                            "macOS chord cancelled by another key"
+                            "macOS shortcut cancelled by another key"
                         );
                     } else if was_awaiting_double && !machine.is_awaiting_double() {
                         tracing::info!(
@@ -914,33 +912,39 @@ fn register_system_notifications(shared: Arc<Shared>, ctrl_tx: Sender<Control>) 
 
 #[cfg(test)]
 mod tests {
+    use super::super::macos_flags::*;
     use super::*;
+
+    fn mac_default_trigger() -> TriggerSpec {
+        TriggerSpec::from_shortcut(&DictationShortcut::default_for_platform(true), true)
+    }
 
     #[test]
     fn fn_and_left_control_flags_drive_chord_machine() {
-        let mut m = ChordMachine::new();
-        let s0 = ModState::from_flags(0);
-        let s1 = ModState::from_flags(MASK_SECONDARY_FN);
-        let s2 = ModState::from_flags(MASK_SECONDARY_FN | MASK_CONTROL | MASK_LEFT_CONTROL);
-        let s3 = ModState::from_flags(MASK_SECONDARY_FN);
-        let s4 = ModState::from_flags(0);
+        let trigger = mac_default_trigger();
+        let mut m = ChordMachine::with_trigger(trigger);
+        let s0 = MacModState::from_flags(0);
+        let s1 = MacModState::from_flags(MASK_SECONDARY_FN);
+        let s2 = MacModState::from_flags(MASK_SECONDARY_FN | MASK_CONTROL | NX_DEVICELCTLKEYMASK);
+        let s3 = MacModState::from_flags(MASK_SECONDARY_FN);
+        let s4 = MacModState::from_flags(0);
 
         let mut out = Vec::new();
-        for ev in s0.diff_events(s1, 0, false) {
+        for ev in s0.diff_events(s1, trigger, 0, false) {
             out.extend(m.on_key(ev));
         }
         assert!(out.is_empty());
-        for ev in s1.diff_events(s2, 50, false) {
+        for ev in s1.diff_events(s2, trigger, 50, false) {
             out.extend(m.on_key(ev));
         }
-        assert!(out.contains(&ChordOutput::HoldStart));
+        assert_eq!(out, vec![ChordOutput::HoldStart]);
         out.clear();
-        for ev in s2.diff_events(s3, 900, false) {
+        for ev in s2.diff_events(s3, trigger, 900, false) {
             out.extend(m.on_key(ev));
         }
         assert_eq!(out, vec![ChordOutput::HoldEnd { held_ms: 850 }]);
         out.clear();
-        for ev in s3.diff_events(s4, 920, false) {
+        for ev in s3.diff_events(s4, trigger, 920, false) {
             out.extend(m.on_key(ev));
         }
         assert!(out.is_empty());
@@ -948,14 +952,15 @@ mod tests {
 
     #[test]
     fn fn_control_arrow_cancels_for_window_tiling() {
-        let mut m = ChordMachine::new();
-        let s0 = ModState::from_flags(0);
-        let s1 = ModState::from_flags(MASK_SECONDARY_FN | MASK_CONTROL | MASK_LEFT_CONTROL);
+        let trigger = mac_default_trigger();
+        let mut m = ChordMachine::with_trigger(trigger);
+        let s0 = MacModState::from_flags(0);
+        let s1 = MacModState::from_flags(MASK_SECONDARY_FN | MASK_CONTROL | NX_DEVICELCTLKEYMASK);
         let mut out = Vec::new();
-        for ev in s0.diff_events(s1, 0, false) {
+        for ev in s0.diff_events(s1, trigger, 0, false) {
             out.extend(m.on_key(ev));
         }
-        assert!(out.contains(&ChordOutput::HoldStart));
+        assert_eq!(out, vec![ChordOutput::HoldStart]);
         let arrow = KeyEvent {
             vk: OTHER_KEY_BASE | 123,
             dir: KeyDir::Down,
@@ -968,7 +973,7 @@ mod tests {
 
     #[test]
     fn right_control_does_not_trigger_left_control_chord() {
-        let s = ModState::from_flags(MASK_SECONDARY_FN | MASK_CONTROL | MASK_RIGHT_CONTROL);
+        let s = MacModState::from_flags(MASK_SECONDARY_FN | MASK_CONTROL | NX_DEVICERCTLKEYMASK);
         assert!(s.fn_key);
         assert!(!s.left_ctrl);
         assert!(s.right_ctrl);
@@ -976,21 +981,22 @@ mod tests {
 
     #[test]
     fn releasing_right_control_while_left_control_and_fn_held_does_not_start_chord() {
-        let mut m = ChordMachine::new();
-        let s0 = ModState::from_flags(0);
-        let s1 = ModState::from_flags(MASK_SECONDARY_FN | MASK_CONTROL | MASK_LEFT_CONTROL | MASK_RIGHT_CONTROL);
-        let s2 = ModState::from_flags(MASK_SECONDARY_FN | MASK_CONTROL | MASK_LEFT_CONTROL);
+        let trigger = mac_default_trigger();
+        let mut m = ChordMachine::with_trigger(trigger);
+        let s0 = MacModState::from_flags(0);
+        let s1 = MacModState::from_flags(
+            MASK_SECONDARY_FN | MASK_CONTROL | NX_DEVICELCTLKEYMASK | NX_DEVICERCTLKEYMASK,
+        );
+        let s2 = MacModState::from_flags(MASK_SECONDARY_FN | MASK_CONTROL | NX_DEVICELCTLKEYMASK);
         assert!(s1.left_ctrl && s1.right_ctrl && s1.fn_key);
         assert!(s2.left_ctrl && !s2.right_ctrl && s2.fn_key);
 
         let mut out = Vec::new();
-        for ev in s0.diff_events(s1, 0, false) {
+        for ev in s0.diff_events(s1, trigger, 0, false) {
             out.extend(m.on_key(ev));
         }
-        // Extra modifier (right_ctrl) was held, so no chord started.
         assert!(out.is_empty());
-        // Releasing right_ctrl only emits MOD_RCTRL_VK Up, NOT a spurious LCtrl Down.
-        for ev in s1.diff_events(s2, 100, false) {
+        for ev in s1.diff_events(s2, trigger, 100, false) {
             out.extend(m.on_key(ev));
         }
         assert!(out.is_empty(), "releasing Right Control must not start a hold: {out:?}");
@@ -998,15 +1004,16 @@ mod tests {
 
     #[test]
     fn extra_modifier_blocks_chord() {
-        let mut m = ChordMachine::new();
-        let s0 = ModState::from_flags(0);
-        let s1 = ModState::from_flags(MASK_COMMAND);
-        let s2 = ModState::from_flags(MASK_COMMAND | MASK_SECONDARY_FN | MASK_CONTROL | MASK_LEFT_CONTROL);
+        let trigger = mac_default_trigger();
+        let mut m = ChordMachine::with_trigger(trigger);
+        let s0 = MacModState::from_flags(0);
+        let s1 = MacModState::from_flags(MASK_COMMAND);
+        let s2 = MacModState::from_flags(MASK_COMMAND | MASK_SECONDARY_FN | MASK_CONTROL | NX_DEVICELCTLKEYMASK);
         let mut out = Vec::new();
-        for ev in s0.diff_events(s1, 0, false) {
+        for ev in s0.diff_events(s1, trigger, 0, false) {
             out.extend(m.on_key(ev));
         }
-        for ev in s1.diff_events(s2, 40, false) {
+        for ev in s1.diff_events(s2, trigger, 40, false) {
             out.extend(m.on_key(ev));
         }
         assert!(out.is_empty(), "Cmd + Fn + Control must never start recording: {out:?}");
@@ -1014,14 +1021,14 @@ mod tests {
 
     #[test]
     fn ignored_chord_and_globe_keycodes_do_not_break_double_tap() {
-        assert!(is_ignored_key_event_code(K_VK_LEFT_CONTROL));
-        assert!(is_ignored_key_event_code(K_VK_FUNCTION));
-        assert!(is_ignored_key_event_code(K_VK_GLOBE));
-        assert!(!is_ignored_key_event_code(123)); // Left arrow must still cancel for window tiling
-        assert!(!is_ignored_key_event_code(0));   // 'A' must still cancel
+        let trigger = mac_default_trigger();
+        assert!(is_ignored_key_event_code(K_VK_LEFT_CONTROL, trigger));
+        assert!(is_ignored_key_event_code(K_VK_FUNCTION, trigger));
+        assert!(is_ignored_key_event_code(K_VK_GLOBE, trigger));
+        assert!(!is_ignored_key_event_code(123, trigger));
+        assert!(!is_ignored_key_event_code(0, trigger));
 
-        // Stray device-specific right-control bit without MASK_CONTROL must not trigger right_ctrl.
-        let stray = ModState::from_flags(MASK_SECONDARY_FN | MASK_RIGHT_CONTROL);
+        let stray = MacModState::from_flags(MASK_SECONDARY_FN | NX_DEVICERCTLKEYMASK);
         assert!(stray.fn_key);
         assert!(!stray.right_ctrl);
         assert!(!stray.left_ctrl);
@@ -1029,19 +1036,17 @@ mod tests {
 
     #[test]
     fn double_tap_starts_hands_free_across_release_orders() {
-        let step = |m: &mut ChordMachine, prev: &mut ModState, flags: u64, t: u64| -> Vec<ChordOutput> {
-            let next = ModState::from_flags(flags);
-            let evs = prev.diff_events(next, t, false);
+        let trigger = mac_default_trigger();
+        let step = |m: &mut ChordMachine, prev: &mut MacModState, flags: u64, t: u64| -> Vec<ChordOutput> {
+            let next = MacModState::from_flags(flags);
+            let evs = prev.diff_events(next, trigger, t, false);
             *prev = next;
             let mut out = Vec::new();
             for ev in evs {
-                if ev.dir == KeyDir::Down && (ev.vk == VK_CHORD_CTRL || ev.vk == VK_CHORD_WIN) {
-                    let (partner, partner_down) = if ev.vk == VK_CHORD_CTRL {
-                        (VK_CHORD_WIN, next.fn_key)
-                    } else {
-                        (VK_CHORD_CTRL, next.left_ctrl)
-                    };
-                    out.extend(m.sync_key(partner, partner_down, ev.t_ms));
+                if ev.dir == KeyDir::Down && trigger.contains(ev.vk)
+                    && let Some(partner) = trigger.partner_of(ev.vk)
+                {
+                    out.extend(m.sync_key(partner, next.is_vk_down(partner).unwrap_or(false), ev.t_ms));
                 }
                 out.extend(m.on_key(ev));
             }
@@ -1049,32 +1054,32 @@ mod tests {
         };
 
         let fn_only = MASK_SECONDARY_FN;
-        let ctrl_only = MASK_CONTROL | MASK_LEFT_CONTROL;
+        let ctrl_only = MASK_CONTROL | NX_DEVICELCTLKEYMASK;
         let both = fn_only | ctrl_only;
 
         // Order 1: Fn↓ Ctrl↓ Ctrl↑ Fn↑  (180ms gap)  Fn↓ Ctrl↓
-        let mut m = ChordMachine::new();
-        let mut prev = ModState::default();
+        let mut m = ChordMachine::with_trigger(trigger);
+        let mut prev = MacModState::default();
         assert!(step(&mut m, &mut prev, fn_only, 0).is_empty());
-        assert!(step(&mut m, &mut prev, both, 10).contains(&ChordOutput::HoldStart));
+        assert_eq!(step(&mut m, &mut prev, both, 10), vec![ChordOutput::HoldStart]);
         assert_eq!(step(&mut m, &mut prev, fn_only, 60), vec![ChordOutput::Tap]);
         assert!(step(&mut m, &mut prev, 0, 70).is_empty());
         assert!(step(&mut m, &mut prev, fn_only, 240).is_empty());
-        assert!(step(&mut m, &mut prev, both, 250).contains(&ChordOutput::HandsFreeStart));
+        assert_eq!(step(&mut m, &mut prev, both, 250), vec![ChordOutput::HandsFreeStart]);
 
         // Order 2: Simultaneous press & release, then simultaneous press
-        let mut m = ChordMachine::new();
-        let mut prev = ModState::default();
-        assert!(step(&mut m, &mut prev, both, 0).contains(&ChordOutput::HoldStart));
+        let mut m = ChordMachine::with_trigger(trigger);
+        let mut prev = MacModState::default();
+        assert_eq!(step(&mut m, &mut prev, both, 0), vec![ChordOutput::HoldStart]);
         assert_eq!(step(&mut m, &mut prev, 0, 50), vec![ChordOutput::Tap]);
-        assert!(step(&mut m, &mut prev, both, 220).contains(&ChordOutput::HandsFreeStart));
+        assert_eq!(step(&mut m, &mut prev, both, 220), vec![ChordOutput::HandsFreeStart]);
 
         // Order 3: Keep Fn held and double-tap Control
-        let mut m = ChordMachine::new();
-        let mut prev = ModState::default();
+        let mut m = ChordMachine::with_trigger(trigger);
+        let mut prev = MacModState::default();
         assert!(step(&mut m, &mut prev, fn_only, 0).is_empty());
-        assert!(step(&mut m, &mut prev, both, 10).contains(&ChordOutput::HoldStart));
+        assert_eq!(step(&mut m, &mut prev, both, 10), vec![ChordOutput::HoldStart]);
         assert_eq!(step(&mut m, &mut prev, fn_only, 60), vec![ChordOutput::Tap]);
-        assert!(step(&mut m, &mut prev, both, 200).contains(&ChordOutput::HandsFreeStart));
+        assert_eq!(step(&mut m, &mut prev, both, 200), vec![ChordOutput::HandsFreeStart]);
     }
 }

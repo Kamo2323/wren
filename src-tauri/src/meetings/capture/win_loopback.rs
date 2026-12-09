@@ -1,16 +1,21 @@
-//! Windows "Them" capture (meetings spec §5.1, plan Task 5): WASAPI process loopback on the root Teams
-//! process and its process tree, so only Teams' sound is recorded and it follows Teams to whichever
-//! output device it uses. Fallbacks:
-//! - Teams not running → `MicOnly` (silence is still emitted so both streams stay aligned), and Wren
-//!   attaches when Teams appears.
-//! - Teams running but its capture can't be opened → `AllSound`: process loopback that *excludes* Wren's
-//!   own process tree, i.e. everything the computer plays except Wren's sounds.
+//! Windows "Them" capture (meetings spec §5.1, plan Task 5, v0.2.0 Ticket 03):
+//! - `Smart` mode (default):
+//!   - When Microsoft Teams is running, WASAPI process loopback isolates the root Teams process tree
+//!     (`CaptureMode::TeamsOnly`), following Teams to whichever output device it uses.
+//!   - When Teams is not running, automatically captures `AllSound` (process loopback excluding Wren's
+//!     own process tree) so Zoom, Google Meet, Slack, Discord and browser calls work with one click.
+//!   - Only falls back to `MicOnly` if `AllSound` capture itself fails to open.
+//!   - If Teams starts later while already capturing `AllSound`, upgrades cleanly to `TeamsOnly` only
+//!     when Teams is actively playing audio, keeping non-Teams calls uninterrupted.
+//! - `AllSound` mode: always captures everything except Wren and never narrows to Teams.
+//! - Live switching via [`AudioSource::set_audio_source`] switches immediately mid-meeting.
 //!
 //! Audio arrives as 16 kHz mono f32 (WASAPI converts). Wall-clock alignment: when no packets arrive (a
 //! silent process delivers nothing) zeros are emitted so `stream_pos_ms` tracks real time.
 
-use super::{teams_roots, AudioBlock, AudioSource};
+use super::{teams_roots, teams_tree_pids, AudioBlock, AudioSource};
 use crate::meetings::CaptureMode;
+use crate::settings::MeetingAudioSource;
 use crossbeam_channel::Sender;
 use std::collections::VecDeque;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -24,20 +29,33 @@ const RATE: u64 = 16_000;
 const TICK: Duration = Duration::from_millis(100);
 /// Pad with silence only when this far behind real time (real packets come every ~10 ms).
 const PAD_AFTER_MS: u64 = 300;
-/// How often to look for Teams appearing, restarting or quitting.
+/// How often to look for Teams appearing, restarting or quitting, or to retry a lost capture.
 const RECHECK: Duration = Duration::from_secs(5);
+/// After a failed Teams loopback open on the `AllSound` fallback, wait this long before retrying.
+const UPGRADE_RETRY: Duration = Duration::from_secs(30);
 /// Longest Stop waits for the capture thread.
 const STOP_JOIN: Duration = Duration::from_secs(2);
+/// Longest a live source switch waits for the capture thread to apply the change.
+const SWITCH_WAIT: Duration = Duration::from_secs(3);
 /// Most packets read in one wake (~10 ms each): a stall's whole backlog, with a bound.
 const MAX_PACKETS_PER_WAKE: usize = 2_000;
 
 /// Which target to capture.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Target {
-    /// Teams' root process tree, falling back as described above.
-    Teams,
-    /// Everything except Wren (used by tests and as the fallback).
+    /// Smart mode: Teams' root process tree when active, or all system audio otherwise.
+    Smart,
+    /// Everything except Wren's own process tree (always stays on all system audio).
     AllSound,
+}
+
+impl From<MeetingAudioSource> for Target {
+    fn from(source: MeetingAudioSource) -> Self {
+        match source {
+            MeetingAudioSource::Smart => Self::Smart,
+            MeetingAudioSource::AllSound => Self::AllSound,
+        }
+    }
 }
 
 /// `(pid, parent pid, exe name)` of every process.
@@ -63,6 +81,52 @@ pub fn process_list() -> Vec<(u32, u32, String)> {
 
 pub fn teams_pid() -> Option<u32> {
     teams_roots(&process_list()).into_iter().next()
+}
+
+/// Whether any process in Teams' process tree currently has an active WASAPI render session.
+/// Used when already capturing `AllSound` in `Smart` mode so an idle background Teams window never
+/// mutes a Zoom/Meet/Slack call.
+fn teams_playing_audio(procs: &[(u32, u32, String)]) -> bool {
+    let tree = teams_tree_pids(procs);
+    if tree.is_empty() {
+        return false;
+    }
+    use windows::core::Interface;
+    use windows::Win32::Media::Audio::{
+        eRender, AudioSessionStateActive, IAudioSessionControl2, IAudioSessionManager2,
+        IMMDeviceEnumerator, MMDeviceEnumerator, DEVICE_STATE_ACTIVE,
+    };
+    use windows::Win32::System::Com::{CoCreateInstance, CLSCTX_ALL};
+    unsafe {
+        let Ok(enumerator): windows::core::Result<IMMDeviceEnumerator> =
+            CoCreateInstance(&MMDeviceEnumerator, None, CLSCTX_ALL)
+        else {
+            return false;
+        };
+        let Ok(devices) = enumerator.EnumAudioEndpoints(eRender, DEVICE_STATE_ACTIVE) else {
+            return false;
+        };
+        let count = devices.GetCount().unwrap_or(0);
+        for i in 0..count {
+            let Ok(device) = devices.Item(i) else { continue };
+            let Ok(manager) = device.Activate::<IAudioSessionManager2>(CLSCTX_ALL, None) else { continue };
+            let Ok(sessions) = manager.GetSessionEnumerator() else { continue };
+            let n = sessions.GetCount().unwrap_or(0);
+            for j in 0..n {
+                let Ok(ctrl) = sessions.GetSession(j) else { continue };
+                if ctrl.GetState().ok() != Some(AudioSessionStateActive) {
+                    continue;
+                }
+                let Ok(ctrl2) = ctrl.cast::<IAudioSessionControl2>() else { continue };
+                if let Ok(pid) = ctrl2.GetProcessId()
+                    && tree.contains(&pid)
+                {
+                    return true;
+                }
+            }
+        }
+    }
+    false
 }
 
 /// Read every packet Windows has queued, not just one (`GetBuffer` returns a single ~10 ms packet). After
@@ -103,55 +167,141 @@ fn open_client(pid: u32, include_tree: bool) -> anyhow::Result<Client> {
     Ok(Client { _audio: audio, capture, event })
 }
 
-/// Open the capture for `target`; returns the client (if any), the mode and the Teams pid it follows.
-fn connect(target: Target) -> (Option<Client>, CaptureMode, Option<u32>) {
-    let all_sound = || match open_client(std::process::id(), false) {
-        Ok(c) => (Some(c), CaptureMode::AllSound),
-        Err(e) => {
-            tracing::warn!(error = %e, "all-sound loopback failed; recording the mic only");
-            (None, CaptureMode::MicOnly)
-        }
-    };
+/// Pure connection decision shared by the real WASAPI path and unit tests.
+fn connect_with<C, E>(
+    target: Target,
+    teams_pid: Option<u32>,
+    mut open_teams: impl FnMut(u32) -> Result<C, E>,
+    mut open_all: impl FnMut() -> Result<C, E>,
+    mut on_err: impl FnMut(&str, E),
+) -> (Option<C>, CaptureMode, Option<u32>) {
     match target {
-        Target::AllSound => {
-            let (c, m) = all_sound();
-            (c, m, None)
-        }
-        Target::Teams => match teams_pid() {
-            None => (None, CaptureMode::MicOnly, None),
-            Some(pid) => match open_client(pid, true) {
+        Target::AllSound => match open_all() {
+            Ok(c) => (Some(c), CaptureMode::AllSound, None),
+            Err(e) => {
+                on_err("all-sound loopback failed; recording the mic only", e);
+                (None, CaptureMode::MicOnly, None)
+            }
+        },
+        Target::Smart => match teams_pid {
+            // Teams not running: capture all system audio (excluding Wren) instead of MicOnly.
+            None => match open_all() {
+                Ok(c) => (Some(c), CaptureMode::AllSound, None),
+                Err(e) => {
+                    on_err("all-sound loopback failed; recording the mic only", e);
+                    (None, CaptureMode::MicOnly, None)
+                }
+            },
+            Some(pid) => match open_teams(pid) {
                 Ok(c) => (Some(c), CaptureMode::TeamsOnly, Some(pid)),
                 Err(e) => {
-                    tracing::warn!(error = %e, "Teams loopback failed; capturing all computer sound");
-                    let (c, m) = all_sound();
-                    (c, m, Some(pid))
+                    on_err("Teams loopback failed; capturing all computer sound", e);
+                    match open_all() {
+                        Ok(c) => (Some(c), CaptureMode::AllSound, Some(pid)),
+                        Err(e2) => {
+                            on_err("all-sound loopback failed; recording the mic only", e2);
+                            (None, CaptureMode::MicOnly, Some(pid))
+                        }
+                    }
                 }
             },
         },
     }
 }
 
+/// Apply a live switch to `new_target`. Keeps an already-working `AllSound` client seamlessly when
+/// the new target also wants `AllSound`.
+fn switch_target_with<C, E>(
+    new_target: Target,
+    current_client: Option<C>,
+    current_mode: CaptureMode,
+    teams_pid: Option<u32>,
+    open_teams: impl FnMut(u32) -> Result<C, E>,
+    open_all: impl FnMut() -> Result<C, E>,
+    on_err: impl FnMut(&str, E),
+) -> (Option<C>, CaptureMode, Option<u32>) {
+    let keep_all_sound = current_client.is_some()
+        && current_mode == CaptureMode::AllSound
+        && (new_target == Target::AllSound || (new_target == Target::Smart && teams_pid.is_none()));
+    if keep_all_sound {
+        return (current_client, CaptureMode::AllSound, None);
+    }
+    drop(current_client);
+    connect_with(new_target, teams_pid, open_teams, open_all, on_err)
+}
+
+#[derive(Debug, Clone, Copy)]
+struct WinCheck {
+    target: Target,
+    mode: CaptureMode,
+    has_client: bool,
+    tracked_pid: Option<u32>,
+    now_pid: Option<u32>,
+    teams_active: bool,
+    upgrade_due: bool,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum WinAction {
+    Keep,
+    Reconnect,
+    UpgradeToTeams(u32),
+}
+
+fn decide(c: &WinCheck) -> WinAction {
+    if !c.has_client {
+        return WinAction::Reconnect;
+    }
+    match c.target {
+        Target::AllSound => WinAction::Keep,
+        Target::Smart => match c.mode {
+            CaptureMode::TeamsOnly if c.now_pid != c.tracked_pid => WinAction::Reconnect,
+            CaptureMode::TeamsOnly => WinAction::Keep,
+            CaptureMode::AllSound => match c.now_pid {
+                // Only upgrade from AllSound to TeamsOnly when Teams is actively playing audio, so a
+                // background Teams app never mutes a Zoom/Meet/Slack call.
+                Some(p) if c.teams_active && (c.tracked_pid != Some(p) || c.upgrade_due) => WinAction::UpgradeToTeams(p),
+                _ => WinAction::Keep,
+            },
+            CaptureMode::MicOnly => WinAction::Reconnect,
+        },
+    }
+}
+
+/// Open the capture for `target`; returns the client (if any), the mode and the Teams pid it follows.
+fn connect(target: Target) -> (Option<Client>, CaptureMode, Option<u32>) {
+    connect_with(
+        target,
+        if target == Target::Smart { teams_pid() } else { None },
+        |pid| open_client(pid, true),
+        || open_client(std::process::id(), false),
+        |msg, e| tracing::warn!(error = %e, "{msg}"),
+    )
+}
+
 pub struct TeamsLoopback {
     target: Target,
     stop: Arc<AtomicBool>,
+    ctl: Option<Sender<(Target, Sender<CaptureMode>)>>,
     thread: Option<JoinHandle<()>>,
 }
 
 impl TeamsLoopback {
     pub fn new(target: Target) -> Self {
-        Self { target, stop: Arc::new(AtomicBool::new(false)), thread: None }
+        Self { target, stop: Arc::new(AtomicBool::new(false)), ctl: None, thread: None }
     }
 }
 
 impl AudioSource for TeamsLoopback {
     fn start(&mut self, tx: Sender<AudioBlock>, mode_tx: Sender<CaptureMode>) -> anyhow::Result<CaptureMode> {
         let (first_tx, first_rx) = crossbeam_channel::bounded(1);
+        let (ctl_tx, ctl_rx) = crossbeam_channel::unbounded::<(Target, Sender<CaptureMode>)>();
         // Set when `start` gave up waiting for the first connection: the thread then reports its first
         // mode as a change instead, so the real mode is never lost.
         let late = Arc::new(parking_lot::Mutex::new(false));
         let late_thread = late.clone();
         let stop = self.stop.clone();
-        let target = self.target;
+        let mut target = self.target;
         let thread = std::thread::Builder::new().name("wren-teams-audio".into()).spawn(move || {
             // The clients below must be dropped before leaving the COM apartment.
             let _com = crate::watcher::uia::ComMta::join();
@@ -168,13 +318,36 @@ impl AudioSource for TeamsLoopback {
             let mut emitted: u64 = 0; // samples
             let mut bytes: VecDeque<u8> = VecDeque::new();
             let mut last_check = Instant::now();
-            while !stop.load(Ordering::Relaxed) {
+            let mut last_upgrade = Instant::now();
+            while !stop.load(Ordering::SeqCst) {
+                while let Ok((new_target, ack)) = ctl_rx.try_recv() {
+                    target = new_target;
+                    let t_pid = if target == Target::Smart { teams_pid() } else { None };
+                    let (c, m, p) = switch_target_with(
+                        target,
+                        client.take(),
+                        mode,
+                        t_pid,
+                        |id| open_client(id, true),
+                        || open_client(std::process::id(), false),
+                        |msg, e| tracing::warn!(error = %e, "{msg}"),
+                    );
+                    client = c;
+                    pid = p;
+                    last_check = Instant::now();
+                    last_upgrade = Instant::now();
+                    if m != mode {
+                        mode = m;
+                        let _ = mode_tx.send(m);
+                    }
+                    let _ = ack.send(mode);
+                }
                 match &client {
                     Some(c) => {
                         let _ = c.event.wait_for_event(TICK.as_millis() as u32);
                         if !read_queued(&c.capture, &mut bytes) {
                             // Device change, Teams quitting: reconnect now rather than at the next recheck.
-                            tracing::warn!("Teams audio capture stopped; reconnecting");
+                            tracing::warn!("Meeting audio capture stopped; reconnecting");
                             client = None;
                             pid = None;
                             last_check = Instant::now() - RECHECK;
@@ -217,24 +390,69 @@ impl AudioSource for TeamsLoopback {
                         break;
                     }
                 }
-                if target == Target::Teams && last_check.elapsed() >= RECHECK {
+                if last_check.elapsed() >= RECHECK {
                     last_check = Instant::now();
-                    let now_pid = teams_pid();
-                    // Reconnect when Teams appears, restarts or quits, or capture was lost. (No periodic
-                    // retry of Teams-only from the all-sound fallback: activation can block this thread.)
-                    let lost = client.is_none() && (now_pid.is_some() || mode != CaptureMode::MicOnly);
-                    if now_pid != pid || lost {
-                        let (c, m, p) = connect(Target::Teams);
-                        client = c;
-                        pid = p;
-                        if m != mode {
-                            mode = m;
-                            let _ = mode_tx.send(m);
+                    let (now_pid, teams_active) = if target == Target::Smart {
+                        let procs = process_list();
+                        let p = teams_roots(&procs).into_iter().next();
+                        let active = p.is_some() && mode == CaptureMode::AllSound && teams_playing_audio(&procs);
+                        (p, active)
+                    } else {
+                        (None, false)
+                    };
+                    if mode == CaptureMode::AllSound && now_pid.is_none() {
+                        pid = None;
+                    }
+                    let action = decide(&WinCheck {
+                        target,
+                        mode,
+                        has_client: client.is_some(),
+                        tracked_pid: pid,
+                        now_pid,
+                        teams_active,
+                        upgrade_due: last_upgrade.elapsed() >= UPGRADE_RETRY,
+                    });
+                    match action {
+                        WinAction::Keep => {}
+                        WinAction::Reconnect => {
+                            drop(client.take());
+                            let (c, m, p) = connect_with(
+                                target,
+                                now_pid,
+                                |id| open_client(id, true),
+                                || open_client(std::process::id(), false),
+                                |msg, e| tracing::warn!(error = %e, "{msg}"),
+                            );
+                            client = c;
+                            pid = p;
+                            if m != mode {
+                                mode = m;
+                                let _ = mode_tx.send(m);
+                            }
+                        }
+                        WinAction::UpgradeToTeams(new_pid) => {
+                            last_upgrade = Instant::now();
+                            match open_client(new_pid, true) {
+                                Ok(new_client) => {
+                                    tracing::info!("Teams audio active; switching from all system audio to Teams");
+                                    client = Some(new_client);
+                                    pid = Some(new_pid);
+                                    if mode != CaptureMode::TeamsOnly {
+                                        mode = CaptureMode::TeamsOnly;
+                                        let _ = mode_tx.send(mode);
+                                    }
+                                }
+                                Err(e) => {
+                                    tracing::debug!(error = %e, "Teams loopback upgrade failed; staying on all system audio");
+                                    pid = Some(new_pid);
+                                }
+                            }
                         }
                     }
                 }
             }
         })?;
+        self.ctl = Some(ctl_tx);
         self.thread = Some(thread);
         let mode = match first_rx.recv_timeout(Duration::from_secs(5)) {
             Ok(m) => m,
@@ -249,8 +467,18 @@ impl AudioSource for TeamsLoopback {
         Ok(mode)
     }
 
+    fn set_audio_source(&mut self, source: MeetingAudioSource) -> Option<CaptureMode> {
+        let target = Target::from(source);
+        self.target = target;
+        let tx = self.ctl.as_ref()?;
+        let (ack_tx, ack_rx) = crossbeam_channel::bounded(1);
+        tx.send((target, ack_tx)).ok()?;
+        ack_rx.recv_timeout(SWITCH_WAIT).ok()
+    }
+
     fn stop(&mut self) {
-        self.stop.store(true, Ordering::Relaxed);
+        self.stop.store(true, Ordering::SeqCst);
+        self.ctl = None;
         if let Some(t) = self.thread.take() {
             // WASAPI process-loopback activation can, rarely, never complete (the wasapi crate waits on
             // it without a timeout). Never let that hang Stop or quitting: wait briefly, then leave it.
@@ -331,12 +559,186 @@ mod tests {
     fn live_teams_loopback_attaches_when_teams_running() {
         let (tx, rx) = crossbeam_channel::unbounded();
         let (mtx, _mrx) = crossbeam_channel::unbounded();
-        let mut src = TeamsLoopback::new(Target::Teams);
+        let mut src = TeamsLoopback::new(Target::Smart);
         let mode = src.start(tx, mtx).unwrap();
         let samples = collect(&rx, 1_500);
         src.stop();
         eprintln!("mode {mode:?}, {} samples", samples.len());
         assert_eq!(mode, CaptureMode::TeamsOnly);
         assert!(samples.len() >= 16_000, "silence keeps the stream aligned");
+    }
+
+    #[test]
+    fn smart_mode_captures_all_sound_when_teams_is_absent_and_only_drops_to_mic_if_all_sound_fails() {
+        let mut teams_opened = 0;
+        let (c, m, p) = connect_with(
+            Target::Smart,
+            None,
+            |_| -> Result<&'static str, &'static str> {
+                teams_opened += 1;
+                Ok("teams")
+            },
+            || Ok("all"),
+            |_, _| {},
+        );
+        assert_eq!((c, m, p, teams_opened), (Some("all"), CaptureMode::AllSound, None, 0));
+
+        // Only falls back to MicOnly when AllSound itself fails.
+        let (c, m, p) = connect_with(
+            Target::Smart,
+            None,
+            |_| -> Result<&'static str, &'static str> { Ok("teams") },
+            || Err("no loopback"),
+            |_, _| {},
+        );
+        assert_eq!((c, m, p), (None, CaptureMode::MicOnly, None));
+    }
+
+    #[test]
+    fn smart_mode_isolates_teams_when_running_and_falls_back_to_all_sound_on_error() {
+        let (c, m, p) = connect_with(
+            Target::Smart,
+            Some(4242),
+            |pid| -> Result<String, &'static str> { Ok(format!("teams:{pid}")) },
+            || Ok("all".into()),
+            |_, _| {},
+        );
+        assert_eq!((c.as_deref(), m, p), (Some("teams:4242"), CaptureMode::TeamsOnly, Some(4242)));
+
+        let (c, m, p) = connect_with(
+            Target::Smart,
+            Some(4242),
+            |_| -> Result<&'static str, &'static str> { Err("access denied") },
+            || Ok("all"),
+            |_, _| {},
+        );
+        assert_eq!((c, m, p), (Some("all"), CaptureMode::AllSound, Some(4242)));
+    }
+
+    #[test]
+    fn all_sound_override_never_narrows_to_teams() {
+        let mut teams_opened = 0;
+        let (c, m, p) = connect_with(
+            Target::AllSound,
+            Some(4242),
+            |_| -> Result<&'static str, &'static str> {
+                teams_opened += 1;
+                Ok("teams")
+            },
+            || Ok("all"),
+            |_, _| {},
+        );
+        assert_eq!((c, m, p, teams_opened), (Some("all"), CaptureMode::AllSound, None, 0));
+
+        // Even when Teams is running and actively playing audio, AllSound stays on AllSound.
+        let check = WinCheck {
+            target: Target::AllSound,
+            mode: CaptureMode::AllSound,
+            has_client: true,
+            tracked_pid: None,
+            now_pid: Some(4242),
+            teams_active: true,
+            upgrade_due: true,
+        };
+        assert_eq!(decide(&check), WinAction::Keep);
+        // If AllSound capture is lost, it self-heals by reconnecting.
+        assert_eq!(decide(&WinCheck { has_client: false, ..check }), WinAction::Reconnect);
+    }
+
+    #[test]
+    fn smart_mode_upgrades_from_all_sound_only_when_teams_is_actively_playing() {
+        let on_all_sound = WinCheck {
+            target: Target::Smart,
+            mode: CaptureMode::AllSound,
+            has_client: true,
+            tracked_pid: None,
+            now_pid: Some(5000),
+            teams_active: false,
+            upgrade_due: true,
+        };
+        // Teams launched in background without playing audio: stay on AllSound so Zoom/Meet isn't muted.
+        assert_eq!(decide(&on_all_sound), WinAction::Keep);
+        // Teams starts playing audio: upgrade cleanly.
+        assert_eq!(decide(&WinCheck { teams_active: true, ..on_all_sound }), WinAction::UpgradeToTeams(5000));
+        // If that same PID already failed to open, wait for the retry cooldown.
+        let retried = WinCheck { tracked_pid: Some(5000), teams_active: true, upgrade_due: false, ..on_all_sound };
+        assert_eq!(decide(&retried), WinAction::Keep);
+        assert_eq!(decide(&WinCheck { upgrade_due: true, ..retried }), WinAction::UpgradeToTeams(5000));
+        // If Teams was in TeamsOnly and quits, reconnect (which transitions to AllSound).
+        let teams_quit = WinCheck {
+            target: Target::Smart,
+            mode: CaptureMode::TeamsOnly,
+            has_client: true,
+            tracked_pid: Some(5000),
+            now_pid: None,
+            teams_active: false,
+            upgrade_due: false,
+        };
+        assert_eq!(decide(&teams_quit), WinAction::Reconnect);
+    }
+
+    #[test]
+    fn live_target_switch_keeps_all_sound_seamlessly_and_switches_teams_immediately() {
+        // TeamsOnly -> AllSound override switches immediately.
+        let (c, m, p) = switch_target_with(
+            Target::AllSound,
+            Some("teams-old"),
+            CaptureMode::TeamsOnly,
+            Some(4242),
+            |_| -> Result<&'static str, &'static str> { Ok("teams-new") },
+            || Ok("all-new"),
+            |_, _| {},
+        );
+        assert_eq!((c, m, p), (Some("all-new"), CaptureMode::AllSound, None));
+
+        // Smart (already AllSound because Teams absent) -> AllSound keeps the existing client seamlessly.
+        let reopened = std::cell::Cell::new(0usize);
+        let (c, m, p) = switch_target_with(
+            Target::AllSound,
+            Some("all-existing"),
+            CaptureMode::AllSound,
+            None,
+            |_| -> Result<&'static str, &'static str> {
+                reopened.set(reopened.get() + 1);
+                Ok("teams")
+            },
+            || {
+                reopened.set(reopened.get() + 1);
+                Ok("all-new")
+            },
+            |_, _| {},
+        );
+        assert_eq!((c, m, p, reopened.get()), (Some("all-existing"), CaptureMode::AllSound, None, 0));
+
+        // AllSound -> Smart with Teams running switches back to TeamsOnly immediately.
+        let (c, m, p) = switch_target_with(
+            Target::Smart,
+            Some("all-existing"),
+            CaptureMode::AllSound,
+            Some(4242),
+            |_| -> Result<&'static str, &'static str> { Ok("teams-new") },
+            || Ok("all-new"),
+            |_, _| {},
+        );
+        assert_eq!((c, m, p), (Some("teams-new"), CaptureMode::TeamsOnly, Some(4242)));
+
+        // AllSound -> Smart without Teams keeps the existing AllSound client seamlessly.
+        let reopened = std::cell::Cell::new(0usize);
+        let (c, m, p) = switch_target_with(
+            Target::Smart,
+            Some("all-existing"),
+            CaptureMode::AllSound,
+            None,
+            |_| -> Result<&'static str, &'static str> {
+                reopened.set(reopened.get() + 1);
+                Ok("teams")
+            },
+            || {
+                reopened.set(reopened.get() + 1);
+                Ok("all-new")
+            },
+            |_, _| {},
+        );
+        assert_eq!((c, m, p, reopened.get()), (Some("all-existing"), CaptureMode::AllSound, None, 0));
     }
 }

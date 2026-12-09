@@ -8,7 +8,7 @@ import { copyTextWith } from "../src/lib/copy.ts";
 import { appName, chartDay, computeTimeSavedMs, dayLabel, formatBytes, formatClock, formatSavedShort, hourLabel, whenLabel } from "../src/lib/format.ts";
 import { THEME_STORAGE_KEY, cachedThemeChoice, normalizeThemePreference, resolveTheme, themeGuess, toSettingsTheme } from "../src/lib/theme.ts";
 import { dismissMsFor } from "../src/popup/dismiss.ts";
-import { assignColours, speakerColour, groupRuns, formatElapsed, displayName, captureNote, footerLabel, footerParts, spendLine, durationLabel } from "../src/lib/meetingText.ts";
+import { assignColours, speakerColour, groupRuns, formatElapsed, displayName, captureHint, captureNote, footerLabel, footerParts, spendLine, durationLabel } from "../src/lib/meetingText.ts";
 import { meetingPeople, speakerLook } from "../src/pages/meeting/speakers.ts";
 import { buildManifest, computeVersion, stampCargoVersion } from "./ci-release-meta.mjs";
 import { emailHtml, pdfDocument, plainText, buildDocx, exportFileName } from "../src/lib/notesExport.ts";
@@ -30,6 +30,16 @@ import { initials, isMe, otherPeople } from "../src/lib/people.ts";
 import { dictionaryShown } from "../src/lib/dictionary.ts";
 import { wordSpot } from "../src/lib/wordColumns.ts";
 import { whenActiveMeetingChanges } from "../src/lib/activeMeeting.ts";
+import {
+  canonicalizeShortcut,
+  defaultDictationShortcut,
+  defaultShortcutPresets,
+  dictationKeysFor,
+  parseMockShortcut,
+  shortcutLabel,
+  shortcutProse,
+  validateDictationShortcut,
+} from "../src/lib/shortcut.ts";
 import vm from "node:vm";
 import JSZip from "jszip";
 import { readFileSync, readdirSync, statSync } from "node:fs";
@@ -331,10 +341,13 @@ test("displayName falls back by source", () => {
   assert.equal(displayName(seg(1, "me", null, 0, "x"), "Maximilian"), "Maximilian");
   assert.equal(displayName(seg(1, "them", "Sarah", 0, "x"), "Maximilian"), "Sarah");
 });
-test("captureNote copy per mode", () => {
-  assert.equal(captureNote("teams_only"), "Teams only");
-  assert.equal(captureNote("all_sound"), "Capturing all computer sound");
-  assert.equal(captureNote("mic_only"), "Teams isn't open — only your mic is being recorded");
+test("captureNote and captureHint copy per mode", () => {
+  assert.equal(captureNote("teams_only"), "Capturing Teams");
+  assert.equal(captureNote("all_sound"), "Capturing system audio");
+  assert.equal(captureNote("mic_only"), "Mic only");
+  assert.ok(captureHint("teams_only").includes("Teams"));
+  assert.ok(captureHint("all_sound").includes("Zoom"));
+  assert.ok(captureHint("mic_only").includes("microphone"));
 });
 test("footerParts: the note's line in parts, so the narrow window can leave one out", () => {
   const note = { model: "claude-opus-5-5", inputTokens: 300, outputTokens: 200, cacheReadTokens: 0, cacheWriteTokens: 0, costUsd: 0.004, createdAtUtc: "2026-11-24T14:32:00.000Z" };
@@ -512,7 +525,15 @@ test("developer setup scripts pin the same runtime as the in-app setup", () => {
   const sh = readFileSync(join(root, "scripts", "setup-runtime.sh"), "utf8");
   assert.ok(ps1.includes(`$PythonVersion = '${manifest.python}'`), "setup-runtime.ps1 Python version");
   assert.ok(sh.includes(`PYTHON_VERSION="${manifest.python}"`), "setup-runtime.sh Python version");
-  for (const [script, text, platform] of [["setup-runtime.ps1", ps1, "windows-x86_64"], ["setup-runtime.sh", sh, "macos-aarch64"]]) {
+  assert.deepEqual(manifest.platforms["windows-x86_64"].models, ["cohere-transcribe-2.0-nano"], "Windows GPU skips small.en");
+  assert.deepEqual(manifest.platforms["windows-x86_64-cpu"].models, ["small.en"], "Windows CPU installs small.en");
+  assert.equal(manifest.platforms["windows-x86_64-cpu"].project, "cpu");
+  assert.deepEqual(manifest.platforms["macos-aarch64"].models, ["cohere-transcribe-2.0-nano-8bit"], "Apple Silicon skips small.en");
+  for (const [script, text, platform] of [
+    ["setup-runtime.ps1", ps1, "windows-x86_64"],
+    ["setup-runtime.ps1", ps1, "windows-x86_64-cpu"],
+    ["setup-runtime.sh", sh, "macos-aarch64"],
+  ]) {
     for (const name of manifest.platforms[platform].models) {
       const { repo, revision } = manifest.models[name];
       assert.ok(text.includes(repo), `${script} pins ${name} to ${repo}`);
@@ -1718,6 +1739,10 @@ const activeRow = (id, over = {}) => installedRow(id, { active: true, removable:
 const pickList = (models, over = {}) => ({
   supported: true,
   models,
+  runtimeTier: "windowsGpu",
+  runtimeTierNote: "NVIDIA graphics card detected. Wren will install the GPU speech engine and Cohere Transcribe 2 Nano.",
+  gpuUpgradeAvailable: false,
+  backupModelInstalled: false,
   activeModel: models.find((m) => m.active)?.model ?? "",
   showUpgradeOffer: false,
   meetingActive: false,
@@ -1765,12 +1790,23 @@ test("model descriptions: Cohere's says only what Wren measured, and the mock sh
   // Whisper Turbo was never measured against it, so no "most accurate".
   assert.equal(cohere.description, "Fewer errors than Parakeet in Wren's tests. Drops ums from dictation.");
   for (const platform of ["windows", "macos"]) {
-    for (const row of mockSpeechModels(platform, null).models) {
+    const mockList = mockSpeechModels(platform, null);
+    assert.equal(mockList.runtimeTier, platform === "macos" ? "appleSilicon" : "windowsGpu");
+    assert.equal(mockList.gpuUpgradeAvailable, false);
+    assert.ok(mockList.runtimeTierNote.length > 0);
+    for (const row of mockList.models) {
       const entry = manifest.catalog.find((c) => c.id === row.id);
       assert.equal(row.description, entry.description, `${platform} ${row.id}`);
       assert.equal(row.label, entry.label, `${platform} ${row.id}`);
     }
   }
+  const cpuMock = mockSpeechModels("windows", "cpu");
+  assert.equal(cpuMock.runtimeTier, "windowsCpu");
+  assert.equal(cpuMock.gpuUpgradeAvailable, false);
+  assert.equal(cpuMock.activeModel, "small.en");
+  const gpuUpMock = mockSpeechModels("windows", "gpu-upgrade");
+  assert.equal(gpuUpMock.runtimeTier, "windowsCpu");
+  assert.equal(gpuUpMock.gpuUpgradeAvailable, true);
 });
 test("sizeLabel: decimal units like the OS shows disk space", () => {
   assert.equal(sizeLabel(1_105_958_356), "1.1 GB");
@@ -2235,6 +2271,43 @@ test("starfield: the real Mac's traffic lights are kept clear where they were me
   }
   // and it stays inside the 48 px strip above the logo row (frame.css --mac-top)
   assert.ok(MAC_LIGHTS.bottom <= 48);
+});
+
+test("dictation shortcut: defaults, labels, prose, validation and presets match Rust", () => {
+  assert.deepEqual(defaultDictationShortcut(false), { keys: ["leftCtrl", "leftMeta"] });
+  assert.deepEqual(defaultDictationShortcut(true), { keys: ["fn", "leftCtrl"] });
+  assert.deepEqual(dictationKeysFor(false), ["Ctrl", "Win"]);
+  assert.deepEqual(dictationKeysFor(true), ["fn", "Control"]);
+  assert.deepEqual(dictationKeysFor(false, { keys: ["rightAlt"] }), ["Right Alt"]);
+  assert.deepEqual(dictationKeysFor(true, { keys: ["rightAlt"] }), ["Right Option"]);
+  assert.deepEqual(dictationKeysFor(true, { keys: ["rightMeta"] }), ["Right Command"]);
+  assert.deepEqual(dictationKeysFor(false, { keys: ["leftAlt", "leftCtrl"] }), ["Left Ctrl", "Left Alt"]);
+  assert.equal(shortcutLabel(false, { keys: ["leftCtrl", "leftMeta"] }), "Ctrl + Win");
+  assert.equal(shortcutLabel(true, { keys: ["fn"] }), "fn");
+  assert.deepEqual(shortcutProse(false, { keys: ["rightAlt"] }), { hold: "Right Alt", pronoun: "it" });
+  assert.deepEqual(shortcutProse(false, { keys: ["leftCtrl", "leftMeta"] }), {
+    hold: "the left Ctrl and Windows keys",
+    pronoun: "them",
+  });
+  assert.deepEqual(shortcutProse(true, { keys: ["fn", "leftCtrl"] }), {
+    hold: "the fn and Control keys",
+    pronoun: "them",
+  });
+  assert.deepEqual(canonicalizeShortcut({ keys: ["leftMeta", "leftCtrl"] }), { keys: ["leftCtrl", "leftMeta"] });
+  assert.equal(validateDictationShortcut({ keys: ["rightAlt"] }, false), null);
+  assert.ok(validateDictationShortcut({ keys: ["leftShift"] }, false));
+  assert.ok(validateDictationShortcut({ keys: ["fn"] }, false));
+  assert.equal(validateDictationShortcut({ keys: ["fn"] }, true), null);
+  assert.deepEqual(
+    defaultShortcutPresets(false).map((p) => p.label),
+    ["Left Ctrl + Left Win", "Right Alt", "Right Ctrl", "Left Ctrl + Left Alt"],
+  );
+  assert.deepEqual(
+    defaultShortcutPresets(true).map((p) => p.label),
+    ["fn + Left Control", "Right Option", "Right Command", "fn"],
+  );
+  assert.deepEqual(parseMockShortcut("rightAlt", false), { keys: ["rightAlt"] });
+  assert.deepEqual(parseMockShortcut("leftShift", false), { keys: ["leftCtrl", "leftMeta"] });
 });
 
 console.log(failed ? `${failed} test(s) failed` : "all unit tests passed");

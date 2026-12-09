@@ -70,7 +70,7 @@ without an Apple Developer account (Gatekeeper still warns on first install, as 
 | Secret | `MAC_SELF_SIGNED_P12_PASSWORD` | its password |
 
 The run signs `Wren.app` like the ad-hoc path (no Hardened Runtime, no notarization) and fails unless the
-designated requirement names `com.maximilian.wren` and the certificate (not a `cdhash`). The certificate
+designated requirement names `io.github.kamo2323.wren` and the certificate (not a `cdhash`). The certificate
 doesn't need to be trusted, but its keychain must be on the user search list while signing. The in-app
 updater keeps this signature as shipped (`MAC_RELEASE_SIGNING_IDENTITY` in `updater.rs` must match the
 Common Name). Keep the `.p12` backed up: a new certificate means every Mac user resets Wren's permissions

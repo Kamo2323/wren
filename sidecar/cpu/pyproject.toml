@@ -1,0 +1,19 @@
+# Wren speech sidecar for Windows PCs without an NVIDIA GPU: faster-whisper on CPU (int8) + Silero VAD.
+# Kept separate from ../pyproject.toml so Windows' CUDA uv.lock is never disturbed.
+# The runtime venv is built from this file and uv.lock into %LOCALAPPDATA%\Wren\runtime\.venv.
+[project]
+name = "wren-sidecar-cpu"
+version = "0.1.0"
+description = "Wren speech engine sidecar for CPU-only Windows PCs (faster-whisper + Silero VAD)"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "faster-whisper==1.2.1",
+    "ctranslate2==4.8.4",
+    "numpy>=2,<3",
+]
+
+[dependency-groups]
+dev = ["pytest>=8"]
+
+[tool.uv]
+package = false

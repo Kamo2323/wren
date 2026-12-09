@@ -1,7 +1,7 @@
 // What the Stats page reads off the stats (ticket 10): this week's days, today's time saved, the speaking
 // speed trend and the busiest hour's share. Pure; scripts/unit-tests.mjs loads it straight into Node.
 import type { DayPoint } from "./types";
-import { computeTimeSavedMs, formatNumber, hourLabel, localDay, plural } from "./format.ts";
+import { computeTimeSavedMs, displayLocale, formatNumber, hourLabel, localDay, plural } from "./format.ts";
 import { dayWpm } from "./chart.ts";
 
 /**
@@ -67,7 +67,7 @@ export function dayTicks(daily: DayPoint[]): { index: number; text: string }[] {
     text:
       index === last
         ? "Today"
-        : localDay(daily[index].date).toLocaleDateString("en-GB", week ? { weekday: "short" } : { day: "numeric", month: "short" }),
+        : localDay(daily[index].date).toLocaleDateString(displayLocale(), week ? { weekday: "short" } : { day: "numeric", month: "short" }),
   }));
 }
 

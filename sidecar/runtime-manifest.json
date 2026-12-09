@@ -32,7 +32,21 @@
       "packagesDownloadBytes": 1900000000,
       "runtimeDiskBytes": 3200000000,
       "models": [
-        "cohere-transcribe-2.0-nano",
+        "cohere-transcribe-2.0-nano"
+      ]
+    },
+    "windows-x86_64-cpu": {
+      "project": "cpu",
+      "verifyImports": [
+        "ctranslate2",
+        "faster_whisper",
+        "onnxruntime",
+        "tokenizers"
+      ],
+      "pythonDownloadBytes": 30000000,
+      "packagesDownloadBytes": 90000000,
+      "runtimeDiskBytes": 360000000,
+      "models": [
         "small.en"
       ]
     },
@@ -49,8 +63,7 @@
       "packagesDownloadBytes": 345000000,
       "runtimeDiskBytes": 1120000000,
       "models": [
-        "cohere-transcribe-2.0-nano-8bit",
-        "small.en"
+        "cohere-transcribe-2.0-nano-8bit"
       ]
     }
   },

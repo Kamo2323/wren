@@ -49,6 +49,15 @@ class BadAudio(Exception):
     """The audio file is missing or unreadable. The message is fixed wording, safe to log."""
 
 
+class BackupModelMissing(FileNotFoundError):
+    """The GPU/MLX backend failed and the CPU fallback model (`small.en`) is not installed yet."""
+
+    def __init__(self, model: str, gpu_reason: str) -> None:
+        self.model = model
+        self.gpu_reason = gpu_reason
+        super().__init__(f"backup model {model} is not installed ({gpu_reason})")
+
+
 @dataclass
 class EngineConfig:
     models_dir: Path
@@ -376,7 +385,13 @@ def load_transcriber(cfg: EngineConfig, log: Log, warmup_wav: Path | None = None
                     reason = f"model {cfg.model} is not installed"
                 except Exception as e:  # noqa: BLE001
                     reason = "out of GPU memory" if is_oom(e) else f"CUDA load failed ({type(e).__name__})"
-    log("warn", f"using {cfg.cpu_fallback} on CPU: {reason}")
+    if cfg.device == "cpu" and cfg.model == cfg.cpu_fallback:
+        log("info", f"using {cfg.cpu_fallback} on CPU")
+    else:
+        log("warn", f"using {cfg.cpu_fallback} on CPU: {reason}")
+    fallback_folder = model_path(cfg.models_dir, cfg.cpu_fallback)
+    if not (fallback_folder / "model.bin").is_file() and cfg.model != cfg.cpu_fallback:
+        raise BackupModelMissing(cfg.cpu_fallback, reason)
     t0 = time.perf_counter()
     t = _load(cfg, cfg.cpu_fallback, "cpu", "int8")
     load_ms = int((time.perf_counter() - t0) * 1000)

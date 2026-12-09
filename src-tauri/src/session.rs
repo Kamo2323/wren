@@ -1206,7 +1206,7 @@ fn wait_ready(env: &dyn Env, limit: Duration, waited: &mut bool) -> EngineReady 
     loop {
         match env.engine_status() {
             EngineStatus::Ready { model, device, .. } => return EngineReady::Yes { model, device },
-            EngineStatus::Failed { reason } | EngineStatus::NeedsSetup { reason } => return EngineReady::No(reason),
+            EngineStatus::Failed { reason, .. } | EngineStatus::NeedsSetup { reason } => return EngineReady::No(reason),
             EngineStatus::Starting | EngineStatus::WarmingUp => {
                 *waited = true;
                 if t.elapsed() >= limit {

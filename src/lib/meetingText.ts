@@ -1,5 +1,6 @@
 // Pure helpers for the Meetings UI (unit-tested in scripts/unit-tests.mjs). No Tauri imports here.
 import type { CaptureMode, NoteRow, SegmentRow } from "./meetingTypes";
+import { displayLocale } from "./format.ts";
 
 /** Estimated spend this month: enhanced notes and AI clean-up, counted apart (`claude_spend_month`). */
 export interface ClaudeSpend {
@@ -97,17 +98,28 @@ export function formatElapsed(ms: number): string {
 /** Wall-clock time of a line: the meeting start plus its offset, as "10:02". */
 export function clockAt(startedAtUtc: string, offsetMs: number): string {
   const t = new Date(new Date(startedAtUtc).getTime() + offsetMs);
-  return t.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
+  return t.toLocaleTimeString(displayLocale(), { hour: "2-digit", minute: "2-digit" });
 }
 
 export function captureNote(mode: CaptureMode): string {
   switch (mode) {
     case "teams_only":
-      return "Teams only";
+      return "Capturing Teams";
     case "all_sound":
-      return "Capturing all computer sound";
+      return "Capturing system audio";
     case "mic_only":
-      return "Teams isn't open — only your mic is being recorded";
+      return "Mic only";
+  }
+}
+
+export function captureHint(mode: CaptureMode): string {
+  switch (mode) {
+    case "teams_only":
+      return "Capturing audio from Microsoft Teams only. Switch to all system audio if your call is in another app.";
+    case "all_sound":
+      return "Capturing all system audio (Zoom, Meet, Slack, Discord, browser calls, and more).";
+    case "mic_only":
+      return "System audio capture is unavailable — only your microphone is being recorded.";
   }
 }
 
@@ -118,7 +130,7 @@ export function modelLabel(model: string): string {
 /** The finished note's line: "Claude Opus 5.5 · 18.2k tokens · ~$0.11 · Generated 14:32", in its four parts. */
 export function footerParts(
   n: Pick<NoteRow, "model" | "inputTokens" | "outputTokens" | "cacheReadTokens" | "cacheWriteTokens" | "costUsd" | "createdAtUtc">,
-  timeOf: (iso: string) => string = (iso) => new Date(iso).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" }),
+  timeOf: (iso: string) => string = (iso) => new Date(iso).toLocaleTimeString(displayLocale(), { hour: "2-digit", minute: "2-digit" }),
 ): { model: string; tokens: string; cost: string; generated: string } {
   const tokens = n.inputTokens + n.outputTokens + n.cacheReadTokens + n.cacheWriteTokens;
   const k = tokens >= 1000 ? `${(tokens / 1000).toFixed(1)}k` : String(tokens);

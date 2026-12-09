@@ -6,7 +6,9 @@ import { historyRecent, inTauri, notifyDataChanged } from "./api";
 import type { ClaudeSpend } from "./meetingText";
 import type {
   ActiveMeeting,
+  CaptureMode,
   Length,
+  MeetingAudioSource,
   MeetingDetail,
   MeetingEvent,
   MeetingRow,
@@ -194,6 +196,7 @@ if (recording) {
     startedAtUtc: live.row.startedAtUtc,
     elapsedMs: 12 * 60_000,
     captureMode: "teams_only",
+    audioSource: "smart",
     catchingUp: false,
     speakingMe: false,
     speakingThem: true,
@@ -305,6 +308,7 @@ export const meetingStart = (title?: string): Promise<MeetingRow> => {
     startedAtUtc: m.row.startedAtUtc,
     elapsedMs: 0,
     captureMode: "teams_only",
+    audioSource: "smart",
     catchingUp: false,
     speakingMe: false,
     speakingThem: false,
@@ -326,6 +330,18 @@ function setMockStatus(status: "recording" | "paused") {
 
 export const meetingPause = (): Promise<void> => (inTauri ? call("meeting_pause") : setMockStatus("paused"));
 export const meetingResume = (): Promise<void> => (inTauri ? call("meeting_resume") : setMockStatus("recording"));
+
+export const meetingSetAudioSource = (source: MeetingAudioSource): Promise<CaptureMode> => {
+  if (inTauri) return call("meeting_set_audio_source", { source });
+  if (!mockStore.active) return Promise.reject(new Error("No meeting is being recorded."));
+  const mode: CaptureMode = source === "allSound" ? "all_sound" : "teams_only";
+  mockStore.active.audioSource = source;
+  mockStore.active.captureMode = mode;
+  const m = find(mockStore.active.id);
+  if (m) m.row.captureMode = mode;
+  emit(MEETING_EVENT, { kind: "status", active: clone(mockStore.active) });
+  return later(mode);
+};
 
 export const meetingStop = (): Promise<string | null> => {
   if (inTauri) return call("meeting_stop");
