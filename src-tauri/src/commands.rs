@@ -489,8 +489,9 @@ fn speech_models(app: &AppHandle, state: &AppState, downloads: &picker::Download
 }
 
 /// Switch to picker model `model_id`: model and compute type saved together, the offer answered,
-/// and the engine restarted on its own thread (`replace_engine`). Loading takes a few seconds (5.9 to
-/// 7.4 s for Cohere Nano on Windows); `app://engine-status` reports Starting, then Ready.
+/// and the engine restarted on its own thread (`replace_engine`). Loading takes several seconds (Cohere
+/// Nano on Windows: 6 to 12 s warm, median 7.9 s, measured in Ticket 06); `app://engine-status`
+/// reports Starting, then Ready.
 /// Returns whether the engine reloads (false when `model_id` was already the active model).
 fn apply_model_choice(app: &AppHandle, model_id: &str) -> Result<bool, ModelError> {
     let state = app.state::<AppState>();
