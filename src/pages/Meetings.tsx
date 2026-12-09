@@ -4,7 +4,7 @@
 // (time and length on the left, the title and Claude's one-line summary, then who was there and its status).
 import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
 import { subscribe } from "../lib/api";
-import { dayLabel } from "../lib/format";
+import { dayLabel, formatClock } from "../lib/format";
 import { useConstants } from "../lib/useConstants";
 import {
   errorText,
@@ -34,7 +34,7 @@ import MeetingView from "./meeting/MeetingView";
 import { meetingOnOpen, showOnMeetings } from "../lib/meetingNav";
 
 function timeOf(iso: string) {
-  return new Date(iso).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
+  return formatClock(iso);
 }
 
 function MeetingItem({ m, me, active, onOpen }: { m: MeetingRow; me: string; active: ActiveMeeting | null; onOpen: () => void }) {

@@ -1,4 +1,17 @@
-// Small display helpers. British English, 24-hour clock.
+// Small display helpers. Uses the user's system locale in the real app, and en-GB in deterministic
+// C2 mock / unit-test runs so screenshots and unit tests stay identical across machines.
+
+/** Locale passed to Intl / toLocale* formatting: undefined (system locale) in real runs,
+ *  "en-GB" in ?mock=c2 screenshots and Node unit tests for deterministic formatting. */
+export function displayLocale(): string | undefined {
+  if (typeof window === "undefined") return "en-GB";
+  try {
+    if (new URLSearchParams(window.location.search).get("mock") === "c2") return "en-GB";
+  } catch {
+    // Ignore malformed search strings.
+  }
+  return undefined;
+}
 
 export interface Part {
   value: string;
@@ -45,18 +58,19 @@ export function localDay(date: string): Date {
 /** One day in a dot chart's hover label: "Mon 23 Nov", or "Today, 2 Dec". */
 export function chartDay(date: string, isToday: boolean): string {
   const d = localDay(date);
-  if (isToday) return `Today, ${d.toLocaleDateString("en-GB", { day: "numeric", month: "short" })}`;
-  return d.toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" }).replace(",", "");
+  const loc = displayLocale();
+  if (isToday) return `Today, ${d.toLocaleDateString(loc, { day: "numeric", month: "short" })}`;
+  return d.toLocaleDateString(loc, { weekday: "short", day: "numeric", month: "short" }).replace(",", "");
 }
 
 export function formatClock(iso: string): string {
   const d = new Date(iso);
-  return d.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
+  return d.toLocaleTimeString(displayLocale(), { hour: "2-digit", minute: "2-digit" });
 }
 
 /** "Wed 2 Dec, 09:30". Built from its parts, because WebKit would write "Wed 2 Dec at 09:30". */
 export function dayAndClock(iso: string): string {
-  const day = new Date(iso).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" });
+  const day = new Date(iso).toLocaleDateString(displayLocale(), { weekday: "short", day: "numeric", month: "short" });
   return `${day.replace(",", "")}, ${formatClock(iso)}`;
 }
 
@@ -76,7 +90,7 @@ export function dayLabel(iso: string, now = new Date()): string {
   const diff = Math.round((start(now) - start(d)) / 86_400_000);
   if (diff === 0) return "Today";
   if (diff === 1) return "Yesterday";
-  return d.toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" });
+  return d.toLocaleDateString(displayLocale(), { weekday: "short", day: "numeric", month: "short" });
 }
 
 /** "Just now", "4 min ago", "2 h ago", else the clock time with the day. */
@@ -97,7 +111,7 @@ export function hourLabel(h: number): string {
 }
 
 export function formatNumber(n: number): string {
-  return n.toLocaleString("en-GB");
+  return n.toLocaleString(displayLocale());
 }
 
 /** A count and its noun: "1 word", "1,160 words", "2 matches". */

@@ -1,6 +1,6 @@
 # Ticket 04: Settings cleanup, personal-remnant removal, and system locale
 
-**Status:** ready-for-agent
+**Status:** resolved
 **Type:** task
 **Spec:** `.scratch/public-release/spec.md` (Decisions 5, 7)
 **Blocked by:** 01, 02, 03
@@ -33,5 +33,14 @@ Reorganize `Settings.tsx` into the 8-section public layout, wire in the new cont
 - `npm run build`, `npx tsc --noEmit`, `node scripts/unit-tests.mjs`, and `node scripts/check-pages.mjs` pass.
 - No personal-build references ("Willow", "Glaido", "Claude app's text box") appear in default Settings when no conflicting app is running.
 - `cargo test --manifest-path src-tauri/Cargo.toml --lib` passes after updating `watcher::PROBE_REASON`.
+
+## Answer
+
+Implemented on `feat/v0.2.0-public-release`:
+- Reorganized `src/pages/Settings.tsx` into 8 sections (`General`, `Microphone`, `Dictation`, `Speech engine`, `Learning`, `AI features (optional)`, `Meeting notes`, `History & Updates`), with `Other dictation apps` conditional on `others.length > 0`.
+- Built reusable `src/components/ShortcutPicker.tsx` with C2 presets, live press-to-record, and validation; wired into `Settings -> Dictation` (ready for Welcome guide Step 2).
+- Wired `Meeting audio source` (`Smart` vs `All system audio`) in `Meeting notes`, plus on-demand `Download backup model` and `Switch to NVIDIA GPU` controls in `Speech engine`.
+- Rewrote Windows `watcher::PROBE_REASON` generically in `src-tauri/src/watcher/mod.rs` and switched date/number formatting to system locale via `displayLocale()` in `src/lib/format.ts` (preserving deterministic `en-GB` in `?mock=c2` screenshots and Node unit tests).
+- Raw verification outputs: `cargo test --lib watcher`: `29 passed; 0 failed`; `npx tsc --noEmit`: exit `0`; `npm run build`: exit `0`; `node scripts/unit-tests.mjs`: exit `0`; `node scripts/check-pages.mjs`: `all checks passed` (exit `0`).
 
 ## Comments

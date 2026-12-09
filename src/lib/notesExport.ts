@@ -7,6 +7,7 @@
 // Raw HTML in the model's output is dropped, every text run is escaped, and only http(s)/mailto links survive.
 // No DOM here, so these run in Node unit tests as well as in the app.
 import { Lexer, type Token, type Tokens } from "marked";
+import { displayLocale } from "./format.ts";
 
 export interface NoteMeta {
   /** Meeting title. */
@@ -47,16 +48,17 @@ function tokenText(t: { text?: string; escaped?: boolean }): string {
 
 export function dateLine(meta: NoteMeta): string {
   const d = new Date(meta.startedAtUtc);
+  const loc = displayLocale();
   const when = Number.isNaN(d.getTime())
     ? ""
-    : `${d.toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short", year: "numeric" })}, ${d.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })}`;
+    : `${d.toLocaleDateString(loc, { weekday: "short", day: "numeric", month: "short", year: "numeric" })}, ${d.toLocaleTimeString(loc, { hour: "2-digit", minute: "2-digit" })}`;
   return [when, `${meta.lengthLabel} notes`].filter(Boolean).join(" · ");
 }
 
 /** "Weekly sync – 25 Nov 2026 (Medium notes)". The save dialog strips characters files can't have. */
 export function exportFileName(meta: NoteMeta): string {
   const d = new Date(meta.startedAtUtc);
-  const day = Number.isNaN(d.getTime()) ? "" : ` – ${d.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })}`;
+  const day = Number.isNaN(d.getTime()) ? "" : ` – ${d.toLocaleDateString(displayLocale(), { day: "numeric", month: "short", year: "numeric" })}`;
   const title = meta.title.trim() || "Meeting notes";
   return `${title}${day} (${meta.lengthLabel} notes)`;
 }

@@ -1,9 +1,9 @@
-// Settings in C2 (ticket 11): a page header, a section index (sticky beside the panels at full width, two
-// compact rows above them in the 960 window) and one panel per section: Appearance (Dark / Light / System, and the
-// Starfield switch from ticket 14), Microphone + live level test, Dictation, Learning, AI clean-up, Meeting
-// notes, Speech engine, History, Other dictation apps, Updates, then the app version.
+// Settings in C2: a page header, a section index (sticky beside the panels at full width, two
+// even rows of four above them in the 960 window) and 8 logical sections: General, Microphone,
+// Dictation, Speech engine, Learning, AI features (optional), Meeting notes, and History & Updates.
+// Other dictation apps appears only when a conflicting app is actually running.
 import { useCallback, useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
-import type { EngineStatus, Settings as SettingsData, UpdateStatus, WatcherStatus } from "../lib/types";
+import type { DictationShortcut, EngineStatus, MeetingAudioSource, Settings as SettingsData, UpdateStatus, WatcherStatus } from "../lib/types";
 import { toSettingsTheme, type ThemeChoice } from "../lib/theme";
 import {
   appVersion,
@@ -28,6 +28,7 @@ import {
 import { formatBytes, formatNumber, joinNames, retentionLabel, whenLabel } from "../lib/format";
 import { spendLine, type ClaudeSpend } from "../lib/meetingText";
 import { currentSection, engineSpecs, withPickerState } from "../lib/settingsPage";
+import { defaultDictationShortcut } from "../lib/shortcut";
 import { downloadNote, pickerNote, pickerRows, type PickerRow } from "../lib/speechModels";
 import type { SpeechModelsState } from "../lib/useSpeechModels";
 import { DotProgress } from "../components/DotProgress";
@@ -39,20 +40,36 @@ import { Toggle } from "../components/Toggle";
 import { Button } from "../components/Button";
 import { Chip } from "../components/Chip";
 import { PageHeader } from "../components/PageHeader";
+import { ShortcutPicker } from "../components/ShortcutPicker";
 import { useToast } from "../components/Toast";
 import { FIX_PERMISSIONS_HINT, FixPermissionsButton } from "../components/FixPermissions";
-import { Check, CircleAlert, Download, Info, Mic, Monitor, Moon, RotateCw, Sun, Trash2, TriangleAlert, Wrench, WrenTile } from "../components/Icon";
+import {
+  Check,
+  CircleAlert,
+  Download,
+  Info,
+  Mic,
+  Monitor,
+  Moon,
+  Play,
+  RotateCw,
+  Sun,
+  Trash2,
+  TriangleAlert,
+  Wrench,
+  WrenTile,
+  Zap,
+} from "../components/Icon";
 
 const SECTIONS: Array<{ id: string; label: string }> = [
-  { id: "appearance", label: "Appearance" },
+  { id: "general", label: "General" },
   { id: "mic", label: "Microphone" },
   { id: "dictation", label: "Dictation" },
-  { id: "learning", label: "Learning" },
-  { id: "ai", label: "AI clean-up" },
-  { id: "meetings", label: "Meeting notes" },
   { id: "engine", label: "Speech engine" },
-  { id: "history", label: "History" },
-  { id: "updates", label: "Updates" },
+  { id: "learning", label: "Learning" },
+  { id: "ai", label: "AI features" },
+  { id: "meetings", label: "Meeting notes" },
+  { id: "history", label: "History & Updates" },
 ];
 
 /** Where the index's "you are here" line sits, in px below the top of the page area. */
@@ -75,6 +92,7 @@ function Group({ id, title, children }: { id: string; title: string; children: R
 }
 
 function SetRow({
+  id,
   title,
   desc,
   control,
@@ -82,6 +100,7 @@ function SetRow({
   htmlFor,
   lead,
 }: {
+  id?: string;
   title: string;
   desc?: ReactNode;
   control?: ReactNode;
@@ -91,7 +110,7 @@ function SetRow({
   lead?: ReactNode;
 }) {
   return (
-    <div className="setrow">
+    <div className="setrow" id={id} tabIndex={id ? -1 : undefined}>
       <div className="setrow__main">
         <div className="setrow__text">
           {htmlFor ? (
@@ -146,7 +165,7 @@ function Choice<T extends string>({
   options: Array<{ id: T; label: string; icon?: ReactNode }>;
   onChange: (id: T) => void;
   /** Name of the data attribute each button carries with its id (kept for the page checks). */
-  attr: "data-theme-opt" | "data-style-opt";
+  attr: "data-theme-opt" | "data-style-opt" | "data-source-opt";
 }) {
   return (
     <div className={`tabs choice ${options.length > 2 ? "choice--wide" : ""}`} role="group" aria-label={label}>
@@ -221,15 +240,16 @@ function useCurrentSection(rootRef: RefObject<HTMLElement | null>, ready: boolea
   }, [rootRef, ready]);
 
   const pick = useCallback((id: string) => {
-    picked.current = SECTIONS.some((s) => s.id === id) ? id : null;
+    const indexId = id === "updates" ? "history" : id;
+    picked.current = SECTIONS.some((s) => s.id === indexId) ? indexId : null;
     measureRef.current();
   }, []);
 
   return { current, pick };
 }
 
-/** The index's two rows in a narrow window, five sections and four. At full width they read as one column. */
-const INDEX_ROWS = [SECTIONS.slice(0, 5), SECTIONS.slice(5)];
+/** The index's two even rows in a narrow window (four and four). At full width they read as one column. */
+const INDEX_ROWS = [SECTIONS.slice(0, 4), SECTIONS.slice(4)];
 
 /** The section index: a column beside the panels, or two rows above them in a narrow window. */
 function SectionIndex({ current, onPick }: { current: string; onPick: (id: string) => void }) {
@@ -254,24 +274,49 @@ function SectionIndex({ current, onPick }: { current: string; onPick: (id: strin
   );
 }
 
-// ---------------------------------------------------------------- appearance
+// ---------------------------------------------------------------- general
 
-function AppearanceSection({
+function GeneralSection({
+  settings,
+  update,
   choice,
-  onSelect,
+  onSelectTheme,
   isMac,
-  starfield,
-  onStarfield,
+  onOpenWelcome,
 }: {
+  settings: SettingsData;
+  update: (patch: Partial<SettingsData>) => Promise<void>;
   choice: ThemeChoice;
-  onSelect: (next: ThemeChoice) => void;
+  onSelectTheme: (next: ThemeChoice) => void;
   isMac: boolean;
-  starfield: boolean;
-  onStarfield: (on: boolean) => void;
+  onOpenWelcome?: () => void;
 }) {
+  const [name, setName] = useState(settings.meetingName ?? "");
+  useEffect(() => setName(settings.meetingName ?? ""), [settings.meetingName]);
   const icon = { size: 14, strokeWidth: 1.5, "aria-hidden": true } as const;
+
   return (
-    <Group id="appearance" title="Appearance">
+    <Group id="general" title="General">
+      <SetRow
+        title="Your name"
+        desc="Used to greet you on Home, shown on your own lines in meeting transcripts, and used in meeting notes. Left empty, your lines say “Me”."
+        htmlFor="meeting-name"
+        control={
+          <input
+            id="meeting-name"
+            className="input setrow__field"
+            value={name}
+            maxLength={60}
+            placeholder="Your name"
+            onChange={(e) => setName(e.target.value)}
+            onBlur={() => {
+              const n = name.trim();
+              setName(n);
+              if (n !== settings.meetingName) void update({ meetingName: n });
+            }}
+          />
+        }
+      />
       <SetRow
         title="Colour theme"
         desc={`Choose Dark, Light, or follow your ${isMac ? "macOS" : "Windows"} theme automatically.`}
@@ -280,7 +325,7 @@ function AppearanceSection({
             label="Colour theme"
             value={choice}
             attr="data-theme-opt"
-            onChange={onSelect}
+            onChange={onSelectTheme}
             options={[
               { id: "dark", label: "Dark", icon: <Moon {...icon} /> },
               { id: "light", label: "Light", icon: <Sun {...icon} /> },
@@ -292,8 +337,34 @@ function AppearanceSection({
       <SetRow
         title="Starfield"
         desc="A small patch of stars behind the Wren logo, at the top of the sidebar."
-        control={<Toggle checked={starfield} onChange={onStarfield} label="Starfield" />}
+        control={<Toggle checked={settings.starfield} onChange={(on) => void update({ starfield: on })} label="Starfield" />}
       />
+      <SetRow
+        title={isMac ? "Start at login" : "Start with Windows"}
+        desc={
+          isMac
+            ? "Open Wren quietly in the menu bar when you sign in to your Mac."
+            : "Open Wren quietly in the system tray when you sign in to Windows."
+        }
+        control={
+          <Toggle
+            checked={settings.startWithWindows}
+            onChange={(v) => void update({ startWithWindows: v })}
+            label={isMac ? "Start at login" : "Start with Windows"}
+          />
+        }
+      />
+      {onOpenWelcome && (
+        <SetRow
+          title="Welcome guide"
+          desc="Walk through your name, dictation shortcut, microphone, and local speech setup again."
+          control={
+            <Button size="sm" variant="secondary" icon={<Play size={14} strokeWidth={1.8} />} onClick={onOpenWelcome}>
+              Run welcome guide
+            </Button>
+          }
+        />
+      )}
     </Group>
   );
 }
@@ -458,7 +529,6 @@ function TypingSpeed({ value, fallback, onSave }: { value: number; fallback: num
       )}
       <div
         className={`wpm__box ${rejected ? "is-invalid" : ""}`}
-        // The whole pill is the target: a press on the unit or the padding goes to the number too.
         onMouseDown={(e) => {
           if (e.target === inputRef.current) return;
           e.preventDefault();
@@ -493,14 +563,22 @@ function TypingSpeed({ value, fallback, onSave }: { value: number; fallback: num
   );
 }
 
-// ---------------------------------------------------------------- watcher + AI
+// ---------------------------------------------------------------- learning (correction watcher)
 
 function verdictTone(verdict: string | null): "ok" | "warn" | "info" {
   if (!verdict) return "info";
   return /^(readable|ok|pass|passed|fast|good)$/i.test(verdict.trim()) ? "ok" : "warn";
 }
 
-function WatcherSection({ settings, update }: { settings: SettingsData; update: (patch: Partial<SettingsData>) => Promise<void> }) {
+function WatcherSection({
+  settings,
+  update,
+  isMac,
+}: {
+  settings: SettingsData;
+  update: (patch: Partial<SettingsData>) => Promise<void>;
+  isMac: boolean;
+}) {
   const [status, setStatus] = useState<WatcherStatus | null>(null);
   useEffect(() => {
     void watcherStatus()
@@ -510,6 +588,9 @@ function WatcherSection({ settings, update }: { settings: SettingsData; update: 
 
   const automatic = settings.watcherEnabled === null;
   const on = settings.watcherEnabled ?? status?.enabled ?? false;
+  const fallbackOn = isMac
+    ? "Wren watches pasted text via macOS Accessibility to learn words you fix."
+    : "Wren reads pasted text via Windows UI Automation to learn words you fix.";
 
   return (
     <Group id="learning" title="Learning">
@@ -520,14 +601,14 @@ function WatcherSection({ settings, update }: { settings: SettingsData; update: 
       >
         <div className="setrow__foot">
           {status === null ? (
-            <Status tone="info">The check of the Claude app hasn't run yet.</Status>
+            <Status tone="info">Correction learning is ready when you dictate.</Status>
           ) : (
             <Status tone={verdictTone(status.verdict)}>
-              {status.reason ?? (status.enabled ? "The Claude app's text box can be read quickly." : "Off: the Claude app's text box couldn't be read quickly.")}
+              {status.reason ?? (status.enabled ? fallbackOn : "Off: correction learning is paused.")}
             </Status>
           )}
           {automatic ? (
-            <span className="setrow__aside">Wren chose this from the check</span>
+            <span className="setrow__aside">Automatic</span>
           ) : (
             <button type="button" className="bare" onClick={() => void update({ watcherEnabled: null })}>
               Go back to automatic
@@ -539,7 +620,14 @@ function WatcherSection({ settings, update }: { settings: SettingsData; update: 
   );
 }
 
-function MeetingNotesSection({
+// ---------------------------------------------------------------- AI features (optional, shared Claude key)
+
+const AI_MODELS: Array<{ id: string; label: string }> = [
+  { id: "claude-haiku-5-5", label: "Claude Haiku 5.5" },
+  { id: "claude-sonnet-5-5", label: "Claude Sonnet 5.5" },
+];
+
+function AiFeaturesSection({
   settings,
   update,
   isMac,
@@ -549,25 +637,27 @@ function MeetingNotesSection({
   isMac: boolean;
 }) {
   const toast = useToast();
-  const [name, setName] = useState(settings.meetingName ?? "");
   const [keySaved, setKeySaved] = useState<boolean | null>(null);
   const [key, setKey] = useState("");
   const [saving, setSaving] = useState(false);
   const [keyError, setKeyError] = useState<string | null>(null);
   const [spend, setSpend] = useState<ClaudeSpend | null>(null);
-  const [perm, setPerm] = useState<string | null>(null);
 
   useEffect(() => {
-    void claudeKeyStatus()
-      .then((k) => setKeySaved(k.saved))
-      .catch(() => setKeySaved(false));
-    void claudeSpendMonth().then(setSpend).catch(() => {});
-    if (!isMac) return;
-    const checkPerm = () => void systemAudioPermission().then(setPerm).catch(() => {});
-    checkPerm();
-    window.addEventListener("focus", checkPerm);
-    return () => window.removeEventListener("focus", checkPerm);
-  }, [isMac]);
+    const check = () => {
+      void claudeKeyStatus()
+        .then((k) => setKeySaved(k.saved))
+        .catch(() => setKeySaved(false));
+      void claudeSpendMonth().then(setSpend).catch(() => {});
+    };
+    check();
+    window.addEventListener(CLAUDE_KEY_EVENT, check);
+    window.addEventListener("focus", check);
+    return () => {
+      window.removeEventListener(CLAUDE_KEY_EVENT, check);
+      window.removeEventListener("focus", check);
+    };
+  }, []);
 
   async function saveKey() {
     setSaving(true);
@@ -595,34 +685,19 @@ function MeetingNotesSection({
     }
   }
 
-  const model = settings.claudeModel === "claude-sonnet-5-5" ? "claude-sonnet-5-5" : "claude-opus-5-5";
+  const ai = settings.aiCleanup;
+  const setAi = (patch: Partial<SettingsData["aiCleanup"]>) => void update({ aiCleanup: { ...ai, ...patch } });
+  const model = AI_MODELS.some((m) => m.id === ai.model) ? ai.model : AI_MODELS[0].id;
+  const style = ai.codingStyle === "tidy" ? "tidy" : "rewrite";
+  const noKey = keySaved === false;
+
   return (
-    <Group id="meetings" title="Meeting notes">
-      <SetRow
-        title="Your name"
-        desc="Used to greet you on Home, shown on your own lines in meeting transcripts and used in the notes. Left empty, your lines say “Me”."
-        htmlFor="meeting-name"
-        control={
-          <input
-            id="meeting-name"
-            className="input setrow__field"
-            value={name}
-            maxLength={60}
-            placeholder="Me"
-            onChange={(e) => setName(e.target.value)}
-            onBlur={() => {
-              const n = name.trim();
-              setName(n);
-              if (n !== settings.meetingName) void update({ meetingName: n });
-            }}
-          />
-        }
-      />
+    <Group id="ai" title="AI features (optional)">
       <SetRow
         title="Claude API key"
         desc={
           <>
-            Enhanced notes (and AI clean-up, if you turn it on) are written by Claude and billed to the Anthropic organisation the key belongs to (your API credits).{" "}
+            Optional. Powers AI clean-up (if switched on below) and Enhanced meeting notes, billed to your own Anthropic API credits. Dictation and local transcription work without a key.{" "}
             {isMac
               ? "The key is kept in a private file in Wren's folder that only your Mac account can open, never in Wren's settings or logs."
               : "The key is kept in Windows Credential Manager, never in Wren's files."}
@@ -668,94 +743,7 @@ function MeetingNotesSection({
           {keyError && <Status tone="bad">{keyError}</Status>}
         </div>
       </SetRow>
-      <SetRow
-        title="Model"
-        desc="Opus writes the best notes. Sonnet costs about half as much."
-        htmlFor="claude-model"
-        control={
-          <select id="claude-model" className="select" value={model} onChange={(e) => void update({ claudeModel: e.target.value })}>
-            <option value="claude-opus-5-5">Claude Opus 5.5</option>
-            <option value="claude-sonnet-5-5">Claude Sonnet 5.5</option>
-          </select>
-        }
-      />
       <SetRow title="This month" desc={spend ? spendLine(spend) : "Checking…"} />
-      <SetRow
-        title="Save call diagnostics"
-        desc="For testing who said what. During each call, Wren saves what Teams shows (who is speaking, everyone in the call by name, whether you’re muted) and the transcript lines to a file next to the meeting’s audio. It stays on this computer and is deleted with the audio after 24 hours, or when you delete the meeting. Starts with the next meeting."
-        control={
-          <Toggle checked={settings.saveCallDiagnostics ?? false} onChange={(v) => void update({ saveCallDiagnostics: v })} label="Save call diagnostics" />
-        }
-      />
-      {isMac && (
-        <SetRow
-          title="System audio recording"
-          desc={
-            perm === "granted"
-              ? "macOS needs this permission so Wren can hear the other people in your Teams calls."
-              : `macOS needs this permission so Wren can hear the other people in your Teams calls. ${FIX_PERMISSIONS_HINT}`
-          }
-          control={
-            perm === "granted" ? (
-              <Chip tone="accent" icon={<Check size={13} strokeWidth={2.2} aria-hidden="true" />}>
-                Allowed
-              </Chip>
-            ) : (
-              <span className="set-actions">
-                <Button size="sm" variant="primary" onClick={() => void openSystemAudioSettings()}>
-                  Open System Settings
-                </Button>
-                <FixPermissionsButton onDone={() => void systemAudioPermission().then(setPerm).catch(() => {})} />
-              </span>
-            )
-          }
-        />
-      )}
-    </Group>
-  );
-}
-
-const AI_MODELS: Array<{ id: string; label: string }> = [
-  { id: "claude-haiku-5-5", label: "Claude Haiku 5.5" },
-  { id: "claude-sonnet-5-5", label: "Claude Sonnet 5.5" },
-];
-
-function AiSection({
-  settings,
-  update,
-  isMac,
-  onGoToKey,
-}: {
-  settings: SettingsData;
-  update: (patch: Partial<SettingsData>) => Promise<void>;
-  isMac: boolean;
-  /** Scrolls to Meeting notes and puts the cursor in the key field. */
-  onGoToKey: () => void;
-}) {
-  const [keySaved, setKeySaved] = useState<boolean | null>(null);
-
-  useEffect(() => {
-    const check = () =>
-      void claudeKeyStatus()
-        .then((k) => setKeySaved(k.saved))
-        .catch(() => setKeySaved(false));
-    check();
-    window.addEventListener(CLAUDE_KEY_EVENT, check);
-    window.addEventListener("focus", check);
-    return () => {
-      window.removeEventListener(CLAUDE_KEY_EVENT, check);
-      window.removeEventListener("focus", check);
-    };
-  }, []);
-
-  const ai = settings.aiCleanup;
-  const set = (patch: Partial<SettingsData["aiCleanup"]>) => void update({ aiCleanup: { ...ai, ...patch } });
-  const model = AI_MODELS.some((m) => m.id === ai.model) ? ai.model : AI_MODELS[0].id;
-  const style = ai.codingStyle === "tidy" ? "tidy" : "rewrite";
-  const noKey = keySaved === false;
-
-  return (
-    <Group id="ai" title="AI clean-up">
       <SetRow
         title="Tidy text with Claude"
         desc={
@@ -765,25 +753,25 @@ function AiSection({
             voice never leaves {isMac ? "this Mac" : "this PC"}. If Claude is slow, Wren pastes the plain text.
           </>
         }
-        control={<Toggle checked={ai.enabled && !noKey} disabled={noKey} onChange={(v) => set({ enabled: v })} label="Tidy text with Claude" />}
+        control={<Toggle checked={ai.enabled && !noKey} disabled={noKey} onChange={(v) => setAi({ enabled: v })} label="Tidy text with Claude" />}
       >
         {noKey && (
           <div className="setrow__foot">
-            <Status tone={ai.enabled ? "bad" : "warn"}>Add your Claude key under Meeting notes to turn this on.</Status>
+            <Status tone={ai.enabled ? "bad" : "warn"}>Add your Claude API key above to turn this on.</Status>
             <div className="setrow__foot-actions">
-              <Button size="sm" variant="secondary" onClick={onGoToKey}>
-                Go to Meeting notes
+              <Button size="sm" variant="secondary" onClick={() => document.getElementById("claude-key")?.focus()}>
+                Enter API key
               </Button>
             </div>
           </div>
         )}
       </SetRow>
       <SetRow
-        title="Model"
+        title="Clean-up model"
         desc="Haiku is quick and costs a fraction of a cent a dictation. Sonnet can phrase things a little better and costs about 20 times as much."
         htmlFor="ai-model"
         control={
-          <select id="ai-model" className="select" value={model} onChange={(e) => set({ model: e.target.value })}>
+          <select id="ai-model" className="select" value={model} onChange={(e) => setAi({ model: e.target.value })}>
             {AI_MODELS.map((m) => (
               <option key={m.id} value={m.id}>
                 {m.label}
@@ -806,7 +794,7 @@ function AiSection({
             label="Clean-up style in coding apps"
             value={style}
             attr="data-style-opt"
-            onChange={(id) => set({ codingStyle: id })}
+            onChange={(id) => setAi({ codingStyle: id })}
             options={[
               { id: "rewrite", label: "Rewrite" },
               { id: "tidy", label: "Tidy" },
@@ -818,10 +806,96 @@ function AiSection({
   );
 }
 
+// ---------------------------------------------------------------- meeting notes
+
+function MeetingNotesSection({
+  settings,
+  update,
+  isMac,
+}: {
+  settings: SettingsData;
+  update: (patch: Partial<SettingsData>) => Promise<void>;
+  isMac: boolean;
+}) {
+  const [perm, setPerm] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!isMac) return;
+    const checkPerm = () => void systemAudioPermission().then(setPerm).catch(() => {});
+    checkPerm();
+    window.addEventListener("focus", checkPerm);
+    return () => window.removeEventListener("focus", checkPerm);
+  }, [isMac]);
+
+  const model = settings.claudeModel === "claude-sonnet-5-5" ? "claude-sonnet-5-5" : "claude-opus-5-5";
+  const audioSource: MeetingAudioSource = settings.meetingAudioSource === "allSound" ? "allSound" : "smart";
+
+  return (
+    <Group id="meetings" title="Meeting notes">
+      <SetRow
+        title="Default audio source"
+        desc="Smart isolates Microsoft Teams (with automatic speaker names) when Teams is active, and captures all system audio for Zoom, Google Meet, Slack, Discord, and browser calls."
+        control={
+          <Choice<MeetingAudioSource>
+            label="Default meeting audio source"
+            value={audioSource}
+            attr="data-source-opt"
+            onChange={(id) => void update({ meetingAudioSource: id })}
+            options={[
+              { id: "smart", label: "Smart" },
+              { id: "allSound", label: "All system audio" },
+            ]}
+          />
+        }
+      />
+      <SetRow
+        title="Enhanced notes model"
+        desc="Opus writes the best meeting notes. Sonnet costs about half as much. Uses your Claude API key under AI features."
+        htmlFor="claude-model"
+        control={
+          <select id="claude-model" className="select" value={model} onChange={(e) => void update({ claudeModel: e.target.value })}>
+            <option value="claude-opus-5-5">Claude Opus 5.5</option>
+            <option value="claude-sonnet-5-5">Claude Sonnet 5.5</option>
+          </select>
+        }
+      />
+      {isMac && (
+        <SetRow
+          title="System audio recording"
+          desc={
+            perm === "granted"
+              ? "macOS needs this permission so Wren can hear the other people in your calls."
+              : `macOS needs this permission so Wren can hear the other people in your calls. ${FIX_PERMISSIONS_HINT}`
+          }
+          control={
+            perm === "granted" ? (
+              <Chip tone="accent" icon={<Check size={13} strokeWidth={2.2} aria-hidden="true" />}>
+                Allowed
+              </Chip>
+            ) : (
+              <span className="set-actions">
+                <Button size="sm" variant="primary" onClick={() => void openSystemAudioSettings()}>
+                  Open System Settings
+                </Button>
+                <FixPermissionsButton onDone={() => void systemAudioPermission().then(setPerm).catch(() => {})} />
+              </span>
+            )
+          }
+        />
+      )}
+      <SetRow
+        title="Save call diagnostics"
+        desc="For debugging speaker attribution on Teams calls. Saves call speaker metadata and transcript lines next to the meeting’s audio. Stays on this computer and is deleted with the audio after 24 hours, or when you delete the meeting."
+        control={
+          <Toggle checked={settings.saveCallDiagnostics ?? false} onChange={(v) => void update({ saveCallDiagnostics: v })} label="Save call diagnostics" />
+        }
+      />
+    </Group>
+  );
+}
+
 // ---------------------------------------------------------------- engine
 
-/** One Model picker row: the radio mark, the name with its chip, the trade-off, the size on disk and the
- *  row's actions (lib/speechModels.ts pickerRows decides which). */
 function ModelRow({ row, models }: { row: PickerRow; models: SpeechModelsState }) {
   const onDisk = row.state === "active" || row.state === "loading" || row.state === "installed" || row.state === "custom";
   return (
@@ -884,7 +958,6 @@ function ModelRow({ row, models }: { row: PickerRow; models: SpeechModelsState }
   );
 }
 
-/** The Model picker (Settings → Speech engine): one row per speech model, plus a custom model from settings.json. */
 function ModelPicker({ models, engine, isMac }: { models: SpeechModelsState; engine: EngineStatus; isMac: boolean }) {
   const list = models.list;
   if (!list) return null;
@@ -918,18 +991,23 @@ function EngineSection({
   settings,
   isMac,
   onRepair,
+  onInstallBackupModel,
+  onUpgradeToGpu,
   models,
 }: {
   engine: EngineStatus;
   settings: SettingsData;
   isMac: boolean;
   onRepair?: () => void;
+  onInstallBackupModel?: () => void;
+  onUpgradeToGpu?: () => void;
   models?: SpeechModelsState;
 }) {
   const [restarting, setRestarting] = useState(false);
   const toast = useToast();
   const words = engineWords(engine);
   const broken = engine.state === "failed" || engine.state === "needsSetup";
+  const needsBackup = engine.state === "failed" && !!engine.backupModelMissing;
 
   async function restart() {
     setRestarting(true);
@@ -947,8 +1025,6 @@ function EngineSection({
     <Group id="engine" title="Speech engine">
       <SetRow
         title={words.text}
-        // The sidebar footer's own dot (frame.css), so "Ready" is the same green in both places and stays
-        // the only green in the app.
         lead={
           <span className={`setdot engine--${words.tone}`} aria-hidden="true">
             <span className="engine__dot" />
@@ -957,7 +1033,12 @@ function EngineSection({
         desc={broken ? <span className="is-bad">{engine.reason || "The engine stopped."}</span> : `Turns your voice into text, on ${isMac ? "this Mac" : "this PC"}.`}
         control={
           <div className="setrow__buttons">
-            {onRepair && broken && (
+            {onInstallBackupModel && needsBackup && (
+              <Button size="sm" variant="primary" icon={<Download size={14} strokeWidth={1.8} />} onClick={onInstallBackupModel}>
+                Download backup model
+              </Button>
+            )}
+            {onRepair && broken && !needsBackup && (
               <Button size="sm" variant="primary" icon={<Wrench size={14} strokeWidth={1.8} />} onClick={onRepair}>
                 {engine.state === "needsSetup" ? "Set up speech" : "Repair speech setup"}
               </Button>
@@ -976,15 +1057,52 @@ function EngineSection({
             </div>
           ))}
         </dl>
+        {models?.list?.runtimeTier === "windowsCpu" && models.list.runtimeTierNote && (
+          <div className="setrow__foot">
+            <Status tone="info">{models.list.runtimeTierNote}</Status>
+          </div>
+        )}
       </SetRow>
+      {models?.list?.gpuUpgradeAvailable && onUpgradeToGpu && (
+        <SetRow
+          title="NVIDIA graphics card detected"
+          desc="Switch from the lighter processor runtime to the GPU speech engine and Cohere Transcribe 2 Nano for faster dictation."
+          control={
+            <Button size="sm" variant="primary" icon={<Zap size={14} strokeWidth={1.8} />} onClick={onUpgradeToGpu}>
+              Switch to NVIDIA GPU
+            </Button>
+          }
+        />
+      )}
       {models && <ModelPicker models={models} engine={engine} isMac={isMac} />}
+      {onRepair && !broken && (
+        <SetRow
+          title="Speech runtime files"
+          desc="Re-check the local speech engine and models and repair any missing or damaged files."
+          control={
+            <Button size="sm" variant="secondary" icon={<Wrench size={14} strokeWidth={1.8} />} onClick={onRepair}>
+              Repair speech setup
+            </Button>
+          }
+        />
+      )}
     </Group>
   );
 }
 
-// ---------------------------------------------------------------- history
+// ---------------------------------------------------------------- history & updates
 
-function HistorySection() {
+function HistoryAndUpdatesSection({
+  version,
+  update,
+  onCheck,
+  onInstall,
+}: {
+  version: string;
+  update: UpdateStatus;
+  onCheck: () => Promise<void>;
+  onInstall: () => Promise<void>;
+}) {
   const constants = useConstants();
   const [confirming, setConfirming] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -1011,52 +1129,6 @@ function HistorySection() {
     }
   }
 
-  return (
-    <Group id="history" title="History">
-      <SetRow
-        title="Delete all history now"
-        desc={`Wren deletes dictations and their recordings after ${retentionLabel(constants.retentionHours)} anyway. This does it now. Your stats and dictionary stay.`}
-        control={
-          !confirming && (
-            <Button size="sm" variant="secondary" className="btn--danger-outline" icon={<Trash2 size={14} strokeWidth={1.8} />} onClick={() => setConfirming(true)}>
-              Delete all…
-            </Button>
-          )
-        }
-      >
-        {confirming && (
-          <div className="confirm" role="alertdialog" aria-label="Delete all history?">
-            <span className="confirm__text">
-              <TriangleAlert size={15} strokeWidth={1.8} aria-hidden="true" /> Delete every dictation and recording? This can't be undone.
-            </span>
-            <div className="confirm__actions">
-              <Button ref={cancelRef} size="sm" variant="quiet" onClick={() => setConfirming(false)}>
-                Cancel
-              </Button>
-              <Button size="sm" variant="danger" disabled={busy} onClick={() => void deleteAll()}>
-                Delete all
-              </Button>
-            </div>
-          </div>
-        )}
-      </SetRow>
-    </Group>
-  );
-}
-
-// ---------------------------------------------------------------- updates
-
-function UpdatesSection({
-  version,
-  update,
-  onCheck,
-  onInstall,
-}: {
-  version: string;
-  update: UpdateStatus;
-  onCheck: () => Promise<void>;
-  onInstall: () => Promise<void>;
-}) {
   const titleAndDot = (): { title: string; dot?: string } => {
     switch (update.state) {
       case "available":
@@ -1079,7 +1151,7 @@ function UpdatesSection({
   const { title, dot } = titleAndDot();
   const pct = update.state === "downloading" ? (update.percent ?? null) : null;
 
-  const control = (() => {
+  const updateControl = (() => {
     if (update.state === "available") {
       return (
         <Button size="sm" variant="primary" icon={<Download size={14} strokeWidth={1.8} />} onClick={() => void onInstall()}>
@@ -1128,12 +1200,40 @@ function UpdatesSection({
   })();
 
   return (
-    <Group id="updates" title="Updates">
+    <Group id="history" title="History & Updates">
       <SetRow
+        title="Delete all history now"
+        desc={`Wren deletes dictations and their recordings after ${retentionLabel(constants.retentionHours)} anyway. This does it now. Your stats and dictionary stay.`}
+        control={
+          !confirming && (
+            <Button size="sm" variant="secondary" className="btn--danger-outline" icon={<Trash2 size={14} strokeWidth={1.8} />} onClick={() => setConfirming(true)}>
+              Delete all…
+            </Button>
+          )
+        }
+      >
+        {confirming && (
+          <div className="confirm" role="alertdialog" aria-label="Delete all history?">
+            <span className="confirm__text">
+              <TriangleAlert size={15} strokeWidth={1.8} aria-hidden="true" /> Delete every dictation and recording? This can't be undone.
+            </span>
+            <div className="confirm__actions">
+              <Button ref={cancelRef} size="sm" variant="quiet" onClick={() => setConfirming(false)}>
+                Cancel
+              </Button>
+              <Button size="sm" variant="danger" disabled={busy} onClick={() => void deleteAll()}>
+                Delete all
+              </Button>
+            </div>
+          </div>
+        )}
+      </SetRow>
+      <SetRow
+        id="set-updates"
         title={title}
         lead={dot && <Dot tone={dot} />}
         desc={`You're running ${version ? `v${version}` : "this build"}. Updates come from GitHub and keep your history, dictionary and settings.`}
-        control={control}
+        control={updateControl}
       >
         {update.state === "available" && update.notes && (
           <div className="update-notes" aria-label="What changed in this update">
@@ -1189,13 +1289,16 @@ export default function Settings({
   themeChoice,
   onThemeChange,
   onRepairSpeech,
+  onInstallBackupModel,
+  onUpgradeToGpu,
+  onOpenWelcome,
   models,
   reloadKey = 0,
 }: {
   engine: EngineStatus;
   others: string[];
   onSaved: (s: SettingsData) => void;
-  focus?: { group: "engine" | "updates" | "meetings"; at: number } | null;
+  focus?: { group: "engine" | "updates" | "meetings" | "ai"; at: number } | null;
   update: UpdateStatus;
   onCheckUpdate: () => Promise<void>;
   onInstallUpdate: () => Promise<void>;
@@ -1203,6 +1306,12 @@ export default function Settings({
   onThemeChange: (next: ThemeChoice) => Promise<void>;
   /** Re-check the speech runtime and models and fix what is broken (opens the setup screen). */
   onRepairSpeech?: () => void;
+  /** Download the small.en backup model on demand after a CUDA failure. */
+  onInstallBackupModel?: () => void;
+  /** Upgrade a Windows CPU install to the NVIDIA GPU runtime. */
+  onUpgradeToGpu?: () => void;
+  /** Re-run the Welcome guide from Settings -> General. */
+  onOpenWelcome?: () => void;
   /** The Model picker's state and actions (App owns it, so the Cohere banner shares it). */
   models?: SpeechModelsState;
   /** Goes up when Rust changed settings itself (a model switch): the page reads them again. */
@@ -1227,9 +1336,6 @@ export default function Settings({
       .catch(() => setFailed(true));
   }, []);
 
-  // A model switch saves the engine model in Rust: read settings again so the page (and its next save) has it.
-  // Quietly: the page stays on screen while it reloads. Only Rust's picker fields are taken, so a field
-  // change whose save is still in flight isn't replaced by the older copy.
   const firstReload = useRef(true);
   useEffect(() => {
     if (firstReload.current) {
@@ -1257,10 +1363,10 @@ export default function Settings({
   const scrollToGroup = useCallback(
     (id: string) => {
       const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-      const heading = document.getElementById(`set-${id}`);
+      const target = document.getElementById(`set-${id}`);
       pick(id);
-      heading?.scrollIntoView({ block: "start", behavior: reduced ? "auto" : "smooth" });
-      heading?.focus({ preventScroll: true });
+      target?.scrollIntoView({ block: "start", behavior: reduced ? "auto" : "smooth" });
+      target?.focus({ preventScroll: true });
     },
     [pick],
   );
@@ -1271,13 +1377,6 @@ export default function Settings({
     return () => cancelAnimationFrame(id);
   }, [loaded, focus, scrollToGroup]);
 
-  const goToKey = useCallback(() => {
-    scrollToGroup("meetings");
-    window.setTimeout(() => document.getElementById("claude-key")?.focus({ preventScroll: true }), 350);
-  }, [scrollToGroup]);
-
-  // The top strip's Dark / Light switch saves the theme itself. Keep this page's copy in step, so the next
-  // change saved here (a switch, a field) doesn't write the old theme back.
   useEffect(() => {
     if (latest.current) latest.current = { ...latest.current, theme: toSettingsTheme(themeChoice) };
   }, [themeChoice]);
@@ -1301,6 +1400,20 @@ export default function Settings({
     [onSaved, toast],
   );
 
+  const onShortcutSaved = useCallback(
+    (nextShortcut: DictationShortcut) => {
+      if (!latest.current) return;
+      const next = { ...latest.current, dictationShortcut: nextShortcut };
+      latest.current = next;
+      setSettings(next);
+      onSaved(next);
+      toast.show("Dictation shortcut updated", { tone: "success", icon: <Check size={15} strokeWidth={2.5} /> });
+    },
+    [onSaved, toast],
+  );
+
+  const activeShortcut = settings?.dictationShortcut?.keys?.length ? settings.dictationShortcut : defaultDictationShortcut(isMac);
+
   return (
     <div className="page page--settings" ref={pageRef}>
       <PageHeader title="Settings" description="Changes save as you make them." />
@@ -1311,12 +1424,13 @@ export default function Settings({
           <SectionIndex current={current} onPick={scrollToGroup} />
 
           <div className="setgroups">
-            <AppearanceSection
+            <GeneralSection
+              settings={settings}
+              update={update}
               choice={themeChoice}
               isMac={isMac}
-              starfield={settings.starfield}
-              onStarfield={(on) => void update({ starfield: on })}
-              onSelect={(next) => {
+              onOpenWelcome={onOpenWelcome}
+              onSelectTheme={(next) => {
                 if (latest.current) {
                   latest.current = { ...latest.current, theme: toSettingsTheme(next) };
                   setSettings(latest.current);
@@ -1324,9 +1438,16 @@ export default function Settings({
                 void onThemeChange(next);
               }}
             />
+
             <MicSection settings={settings} update={update} isMac={isMac} />
 
             <Group id="dictation" title="Dictation">
+              <SetRow
+                title="Dictation shortcut"
+                desc="Pick a preset or record any single right-hand modifier or two-modifier combination. Wren never swallows regular typing keys."
+              >
+                <ShortcutPicker isMac={isMac} value={activeShortcut} onChange={onShortcutSaved} />
+              </SetRow>
               <SetRow
                 title="Your typing speed"
                 htmlFor="typing-wpm"
@@ -1338,48 +1459,36 @@ export default function Settings({
                 desc="A soft click when Wren starts and stops listening."
                 control={<Toggle checked={settings.sounds} onChange={(v) => void update({ sounds: v })} label="Sounds" />}
               />
-              <SetRow
-                title={isMac ? "Start at login" : "Start with Windows"}
-                desc={
-                  isMac
-                    ? "Open Wren quietly in the menu bar when you sign in to your Mac."
-                    : "Turn this on once Willow and Glaido no longer start with Windows, so only one app listens for the keys."
-                }
-                control={
-                  <Toggle
-                    checked={settings.startWithWindows}
-                    onChange={(v) => void update({ startWithWindows: v })}
-                    label={isMac ? "Start at login" : "Start with Windows"}
-                  />
-                }
-              />
             </Group>
 
-            <WatcherSection settings={settings} update={update} />
-            <AiSection settings={settings} update={update} isMac={isMac} onGoToKey={goToKey} />
+            <EngineSection
+              engine={engine}
+              settings={settings}
+              isMac={isMac}
+              onRepair={onRepairSpeech}
+              onInstallBackupModel={onInstallBackupModel}
+              onUpgradeToGpu={onUpgradeToGpu}
+              models={models}
+            />
+
+            <WatcherSection settings={settings} update={update} isMac={isMac} />
+            <AiFeaturesSection settings={settings} update={update} isMac={isMac} />
             <MeetingNotesSection settings={settings} update={update} isMac={isMac} />
-            <EngineSection engine={engine} settings={settings} isMac={isMac} onRepair={onRepairSpeech} models={models} />
-            <HistorySection />
+            <HistoryAndUpdatesSection version={version} update={appUpdate} onCheck={onCheckUpdate} onInstall={onInstallUpdate} />
 
-            <Group id="others" title="Other dictation apps">
-              <SetRow
-                title={others.length ? `${joinNames(others)} ${others.length === 1 ? "is" : "are"} running` : "No other dictation apps running"}
-                lead={others.length > 0 && <Dot tone="warn" />}
-                desc={
-                  others.length
-                    ? "If they use the same keys, you'll get two pastes. Close them, or turn off their shortcut. Wren never closes or changes them."
-                    : "Wren checks for Willow and Glaido when it starts. Running two at once can paste everything twice."
-                }
-              >
-                {others.length > 0 && (
+            {others.length > 0 && (
+              <Group id="others" title="Other dictation apps">
+                <SetRow
+                  title={`${joinNames(others)} ${others.length === 1 ? "is" : "are"} running`}
+                  lead={<Dot tone="warn" />}
+                  desc="If they use the same shortcut, you'll get two pastes. Close them, or change either app's shortcut. Wren never closes or changes other apps."
+                >
                   <div className="setrow__foot">
-                    <Status tone="warn">Double pastes are likely until {others.length === 1 ? "it's" : "they're"} closed.</Status>
+                    <Status tone="warn">Double pastes are likely until {others.length === 1 ? "it's" : "they're"} closed or given a different shortcut.</Status>
                   </div>
-                )}
-              </SetRow>
-            </Group>
-
-            <UpdatesSection version={version} update={appUpdate} onCheck={onCheckUpdate} onInstall={onInstallUpdate} />
+                </SetRow>
+              </Group>
+            )}
 
             <footer className="about">
               <WrenTile size={30} />

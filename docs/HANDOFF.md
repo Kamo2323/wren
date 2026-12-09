@@ -8,9 +8,9 @@
   - **Ticket 01 (`resolved`, `20fc57c`):** Hardware-tiered runtime setup (`gpu.rs`, `sidecar/cpu/pyproject.toml` + `uv.lock`, trimmed `AppleSilicon` / `WindowsGpu` plans, `WindowsCpu` tier, on-demand backup model, `gpuUpgradeAvailable`).
   - **Ticket 02 (`resolved`, `5fd2189`):** Customizable modifier-only **Dictation shortcut** (`DictationShortcut`, presets, validation, generalized `ChordMachine`, Windows `hook.rs` + macOS `macos.rs` live reload, `recorder.rs`, `useDictationShortcut.ts`).
   - **Ticket 03 (`resolved`, `b5ff821`):** General **Meeting audio source** (`Smart` -> `AllSound` fallback when Teams is absent, `AllSound` override, live `meeting_set_audio_source`, updated Meetings copy and status pill).
-  - **Combined verification (`8e34ac5`):** `cargo test --manifest-path src-tauri/Cargo.toml --lib`: `599 passed; 0 failed; 18 ignored` (18.05s); `npx tsc --noEmit`: exit `0`; `npm run build`: exit `0`; `node scripts/unit-tests.mjs`: exit `0`; `node scripts/check-pages.mjs`: exit `0`.
-- **Not done:** Tickets `04` (Settings cleanup and locale), `05` (Welcome guide onboarding UI), `06` (bundle ID, repo docs, `0.2.0` metadata), and `07` (two-axis review and Windows + macOS verification).
-- **Exact next step:** Implement Ticket `04` (`04-settings-cleanup-and-locale.md`) on `feat/v0.2.0-public-release`, then Ticket `05` (`05-welcome-guide-onboarding-ui.md`).
+  - **Ticket 04 (`resolved`):** Reorganized `Settings.tsx` into 8 sections (`General`, `Microphone`, `Dictation`, `Speech engine`, `Learning`, `AI features (optional)`, `Meeting notes`, `History & Updates`), built reusable `ShortcutPicker.tsx`, made `Other dictation apps` conditional, removed "Claude app's text box" copy (`watcher/mod.rs`), switched formatting to OS locale via `displayLocale()`. Verified: `cargo test --lib watcher` `29 passed; 0 failed`, `tsc` exit `0`, `npm run build` exit `0`, `unit-tests.mjs` exit `0`, `check-pages.mjs` `all checks passed`.
+- **Not done:** Tickets `05` (Welcome guide onboarding UI), `06` (bundle ID, repo docs, `0.2.0` metadata), and `07` (two-axis review and Windows + macOS verification).
+- **Exact next step:** Implement Ticket `05` (`05-welcome-guide-onboarding-ui.md`) on `feat/v0.2.0-public-release`.
 
 ## Cohere Transcribe 2 Nano default and Model picker: all 6 tickets resolved, ready to merge and release (2026-12-09)
 

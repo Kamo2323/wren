@@ -18,8 +18,10 @@ import {
   openAccessibilitySettings,
   otherAppsRunning,
   runtimeSetupCancel,
+  runtimeSetupInstallBackupModel,
   runtimeSetupStart,
   runtimeSetupStatus,
+  runtimeSetupUpgradeToGpu,
   saveSettings,
   setWindowTheme,
   showMainAfter,
@@ -125,7 +127,7 @@ function AppShell() {
   const [bannerHiddenFor, setBannerHiddenFor] = useState<string | null>(null);
   const [accessibilityOk, setAccessibilityOk] = useState(true);
   const [accessibilityDismissed, setAccessibilityDismissed] = useState(false);
-  const [settingsFocus, setSettingsFocus] = useState<{ group: "engine" | "updates" | "meetings"; at: number } | null>(null);
+  const [settingsFocus, setSettingsFocus] = useState<{ group: "engine" | "updates" | "meetings" | "ai"; at: number } | null>(null);
   const [meetingLive, setMeetingLive] = useState(false);
   const [confirmQuit, setConfirmQuit] = useState(false);
 
@@ -315,7 +317,7 @@ function AppShell() {
 
   const openMeetingSettings = useCallback(() => {
     setPage("settings");
-    setSettingsFocus({ group: "meetings", at: Date.now() });
+    setSettingsFocus({ group: "ai", at: Date.now() });
   }, []);
 
   const openEngine = useCallback(() => {
@@ -326,6 +328,24 @@ function AppShell() {
     setPage("settings");
     setSettingsFocus({ group: "engine", at: Date.now() });
   }, [engine.state, setup]);
+
+  const startBackupModel = useCallback(async () => {
+    setPage("setup");
+    try {
+      await runtimeSetupInstallBackupModel();
+    } catch (e) {
+      toast.show(e instanceof Error ? e.message : String(e || "Couldn't download the backup model."), { tone: "danger" });
+    }
+  }, [toast]);
+
+  const startGpuUpgrade = useCallback(async () => {
+    setPage("setup");
+    try {
+      await runtimeSetupUpgradeToGpu();
+    } catch (e) {
+      toast.show(e instanceof Error ? e.message : String(e || "Couldn't start the GPU upgrade."), { tone: "danger" });
+    }
+  }, [toast]);
 
   const startSetup = useCallback(
     async (repair = false, modelId?: string) => {
@@ -504,6 +524,8 @@ function AppShell() {
                   themeChoice={themeChoice}
                   onThemeChange={switchTheme}
                   onRepairSpeech={() => void startSetup(true)}
+                  onInstallBackupModel={() => void startBackupModel()}
+                  onUpgradeToGpu={() => void startGpuUpgrade()}
                   models={models}
                   reloadKey={settingsReload}
                 />

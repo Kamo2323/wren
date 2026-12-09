@@ -2,7 +2,7 @@
 // dictations), kept pure so scripts/unit-tests.mjs can check them against the C2 mock-up's own data.
 // The `.ts` import is on purpose: Node loads this file straight from the unit tests.
 import type { Stats } from "./types";
-import { computeTimeSavedMs, dayLabel, formatClock, formatNumber, formatSavedShort, hourLabel, plural, savedUnits, type Part } from "./format.ts";
+import { computeTimeSavedMs, dayLabel, displayLocale, formatClock, formatNumber, formatSavedShort, hourLabel, plural, savedUnits, type Part } from "./format.ts";
 
 /** A run of text in a line; `strong` ones are the figures, set in bold. */
 export interface Phrase {
@@ -24,7 +24,7 @@ export function greeting(hour: number, name: string): string {
 
 /** "Wednesday 2 December". */
 export function longDate(now: Date): string {
-  return now.toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" }).replace(",", "");
+  return now.toLocaleDateString(displayLocale(), { weekday: "long", day: "numeric", month: "long" }).replace(",", "");
 }
 
 /** Minutes saved against typing on each of the last `days` days, oldest first (the lead sparkline). */
