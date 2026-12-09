@@ -18,6 +18,7 @@ import type {
   ModelDownloadStatus,
   ModelError,
   PopupState,
+  RuntimeTier,
   Settings,
   SetupPlan,
   SetupStatus,
@@ -385,7 +386,12 @@ export function normaliseEngineStatus(raw: unknown): EngineStatus {
     if (inner.state !== "unknown") return inner;
     const t = tag.toLowerCase();
     if (t === "ready") return readyFrom(o);
-    if (t === "failed" || t === "error") return { state: "failed", reason: String(o.reason ?? o.message ?? "") };
+    if (t === "failed" || t === "error") {
+      const backupModelMissing = Boolean(o.backupModelMissing ?? o.backup_model_missing);
+      return backupModelMissing
+        ? { state: "failed", reason: String(o.reason ?? o.message ?? ""), backupModelMissing: true }
+        : { state: "failed", reason: String(o.reason ?? o.message ?? "") };
+    }
     if (t === "needssetup") return { state: "needsSetup", reason: String(o.reason ?? "") };
   }
   if ("Ready" in o || "ready" in o) return readyFrom((o.Ready ?? o.ready) as Record<string, unknown>);
@@ -439,7 +445,20 @@ export const engineRestart = (): Promise<void> => (inTauri ? call("engine_restar
 // through `app://model-download` events, so the pages can be clicked through without Tauri.
 let mockModels: SpeechModels = sample
   ? sample.mockSpeechModels(detectMockPlatform(), mockParams.get("models"))
-  : { supported: false, models: [], activeModel: "", showUpgradeOffer: false, meetingActive: false, setupRunning: false, runtimeUpdateNeeded: false, download: { state: "idle" } };
+  : {
+      supported: false,
+      runtimeTier: "unsupported",
+      runtimeTierNote: "Automatic speech setup isn't available on this computer. Wren needs Windows on an x64 PC or a Mac with Apple Silicon.",
+      gpuUpgradeAvailable: false,
+      backupModelInstalled: false,
+      models: [],
+      activeModel: "",
+      showUpgradeOffer: false,
+      meetingActive: false,
+      setupRunning: false,
+      runtimeUpdateNeeded: false,
+      download: { state: "idle" },
+    };
 mock.settings.engine.model = mockModels.activeModel;
 mock.settings.engine.computeType = mockModels.models.find((m) => m.active)?.computeType ?? "";
 mock.settings.cohereOfferResolved = !mockModels.showUpgradeOffer;
@@ -562,25 +581,43 @@ const mockSetupListeners = new Set<(s: SetupStatus) => void>();
 
 function mockPlan(done = false): SetupPlan {
   const mac = detectMockPlatform() === "macos";
-  const parts = mac
-    ? [
-        { id: "runtime", label: "Speech engine (Python and its packages)", bytes: 371_674_623, done },
-        { id: "model:cohere-transcribe-2.0-nano-8bit", label: "Speech model (Cohere Transcribe 2 Nano)", bytes: 566_585_224, done },
-        { id: "model:small.en", label: "Backup model for slower computers (small.en)", bytes: 486_098_798, done },
-      ]
-    : [
-        { id: "runtime", label: "Speech engine (Python and its packages)", bytes: 1_508_612_025, done },
-        { id: "model:cohere-transcribe-2.0-nano", label: "Speech model (Cohere Transcribe 2 Nano)", bytes: 1_105_958_356, done },
-        { id: "model:small.en", label: "Backup model for slower computers (small.en)", bytes: 486_098_798, done },
-      ];
+  const unsupported = mockParams.get("setup") === "unsupported";
+  const cpuTier = !mac && !unsupported && mockParams.get("tier") === "cpu";
+  const runtimeTier: RuntimeTier = unsupported ? "unsupported" : mac ? "appleSilicon" : cpuTier ? "windowsCpu" : "windowsGpu";
+  const runtimeTierNote = unsupported
+    ? "Automatic speech setup isn't available on this computer. Wren needs Windows on an x64 PC or a Mac with Apple Silicon."
+    : mac
+      ? "Apple Silicon Mac detected. Wren will install the MLX speech engine and Cohere Transcribe 2 Nano."
+      : cpuTier
+        ? "No NVIDIA graphics card detected. Wren will install a smaller CPU speech engine (~600 MB). Dictation runs locally on your processor and is slower than on a graphics card."
+        : "NVIDIA graphics card detected. Wren will install the GPU speech engine and Cohere Transcribe 2 Nano.";
+  const parts = unsupported
+    ? []
+    : mac
+      ? [
+          { id: "runtime", label: "Speech engine (Python and its packages)", bytes: 381_674_623, done },
+          { id: "model:cohere-transcribe-2.0-nano-8bit", label: "Speech model (Cohere Transcribe 2 Nano)", bytes: 566_585_224, done },
+        ]
+      : cpuTier
+        ? [
+            { id: "runtime", label: "Speech engine (Python and its packages)", bytes: 137_612_025, done },
+            { id: "model:small.en", label: "Speech model (small.en)", bytes: 486_098_798, done },
+          ]
+        : [
+            { id: "runtime", label: "Speech engine (Python and its packages)", bytes: 1_947_612_025, done },
+            { id: "model:cohere-transcribe-2.0-nano", label: "Speech model (Cohere Transcribe 2 Nano)", bytes: 921_389_065, done },
+          ];
   const downloadBytes = parts.filter((p) => !p.done).reduce((n, p) => n + p.bytes, 0);
   return {
-    supported: mockParams.get("setup") !== "unsupported",
+    supported: !unsupported,
     platform: mac ? "macos" : "windows",
+    runtimeTier,
+    runtimeTierNote,
+    gpuUpgradeAvailable: mockParams.get("models") === "gpu-upgrade",
     location: mac ? "/Users/you/Library/Application Support/Wren" : "C:\\Users\\you\\AppData\\Local\\Wren",
     parts,
     downloadBytes,
-    neededBytes: done ? 0 : mac ? 2_620_000_000 : 6_210_000_000,
+    neededBytes: done || unsupported ? 0 : mac ? 2_350_000_000 : cpuTier ? 1_260_000_000 : 6_340_000_000,
     freeBytes: mockParams.get("setup") === "nospace" ? 3_400_000_000 : 212_400_000_000,
     logPath: mac ? "/Users/you/Library/Application Support/Wren/logs/runtime-setup.log" : "C:\\Users\\you\\AppData\\Local\\Wren\\logs\\runtime-setup.log",
   };
@@ -644,8 +681,19 @@ export const runtimeSetupStatus = (): Promise<SetupStatus> =>
 
 /** Start, resume, or (`repair`) re-check and repair the speech runtime. Progress arrives as events.
  * `modelId` is the Model picker model that needs the runtime update: Setup fetches it too. */
-export const runtimeSetupStart = async (repair = false, modelId?: string): Promise<void> => {
-  if (inTauri) return call("runtime_setup_start", { repair, modelId: modelId ?? null });
+export const runtimeSetupStart = async (
+  repair = false,
+  modelId?: string,
+  opts?: { upgradeToGpu?: boolean; backupModel?: boolean },
+): Promise<void> => {
+  if (inTauri) {
+    return call("runtime_setup_start", {
+      repair,
+      modelId: modelId ?? null,
+      upgradeToGpu: opts?.upgradeToGpu ?? null,
+      backupModel: opts?.backupModel ?? null,
+    });
+  }
   mockSetupCancelled = false;
   const plan = mockPlan();
   const steps: Array<[string, string, number]> = [
@@ -668,12 +716,25 @@ export const runtimeSetupStart = async (repair = false, modelId?: string): Promi
   // Setup brings the runtime up to date and puts the active model and the one the user asked for on
   // disk. It never fetches a model nobody uses.
   mockModels.runtimeUpdateNeeded = false;
+  if (opts?.backupModel) mockModels.backupModelInstalled = true;
+  if (opts?.upgradeToGpu) {
+    mockModels.runtimeTier = "windowsGpu";
+    mockModels.gpuUpgradeAvailable = false;
+  }
   for (const m of mockModels.models) {
     m.needsRuntimeUpdate = false;
     if ((m.active || m.id === modelId) && !m.installed) Object.assign(m, { installed: true, diskBytes: m.downloadBytes, downloadable: false, removable: !m.active });
   }
-  emitMockSetup({ state: "done", model: mock.settings.engine.model, device: "cuda" });
+  emitMockSetup({ state: "done", model: mock.settings.engine.model, device: plan.runtimeTier === "windowsCpu" ? "cpu" : "cuda" });
 };
+
+/** Download the `small.en` backup model on demand (after a CUDA failure on Windows GPU). */
+export const runtimeSetupInstallBackupModel = (): Promise<void> =>
+  inTauri ? call("runtime_setup_install_backup_model") : runtimeSetupStart(false, undefined, { backupModel: true });
+
+/** Upgrade a `WindowsCpu` install to the `WindowsGpu` runtime + Cohere Transcribe 2 Nano. */
+export const runtimeSetupUpgradeToGpu = (): Promise<void> =>
+  inTauri ? call("runtime_setup_upgrade_to_gpu") : runtimeSetupStart(false, undefined, { upgradeToGpu: true });
 
 export const runtimeSetupCancel = (): Promise<void> => {
   if (inTauri) return call("runtime_setup_cancel");

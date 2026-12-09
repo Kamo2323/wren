@@ -70,9 +70,8 @@ fn plan_counts_only_what_is_missing() {
     let l = layout_in(&root);
     let p = default_plan(&l);
     assert!(p.supported);
-    assert_eq!(p.parts.len(), 3, "runtime + main model + fallback");
+    assert_eq!(p.parts.len(), 2, "runtime + primary model only (small.en skipped on GPU/Apple Silicon)");
     assert_eq!(p.parts[1].label, "Speech model (Cohere Transcribe 2 Nano)", "the friendly name, not the folder");
-    assert_eq!(p.parts[2].label, "Backup model for slower computers (small.en)");
     assert!(p.parts.iter().all(|x| !x.done));
     assert_eq!(p.download_bytes, p.parts.iter().map(|x| x.bytes).sum::<u64>());
     assert!(p.download_bytes > 900_000_000, "a realistic size: {}", p.download_bytes);
@@ -85,11 +84,11 @@ fn plan_counts_only_what_is_missing() {
     assert!(p.parts.iter().all(|x| x.done));
     assert_eq!((p.download_bytes, p.needed_bytes), (0, 0));
 
-    // Only the fallback missing: only its bytes are counted.
+    // Only the primary model missing: only its bytes are counted.
     let (pins, _) = manifest::platform().unwrap();
-    std::fs::remove_dir_all(l.models.join(&pins.models[1])).unwrap();
+    std::fs::remove_dir_all(l.models.join(&pins.models[0])).unwrap();
     let p = default_plan(&l);
-    assert_eq!(p.download_bytes, manifest::manifest().models[&pins.models[1]].bytes());
+    assert_eq!(p.download_bytes, manifest::manifest().models[&pins.models[0]].bytes());
     let _ = std::fs::remove_dir_all(&root);
 }
 
@@ -242,7 +241,7 @@ fn a_no_change_repair_waits_for_the_new_engine_not_the_old_ones_shutdown() {
     // Repair found nothing to change and started engine 5 in place of engine 4.
     starting(&svc, &l, 4);
     // The old engine's last words arrive first (it is being shut down) ...
-    svc.on_engine_status(4, &EngineStatus::Failed { reason: "The speech engine has been shut down.".into() });
+    svc.on_engine_status(4, &EngineStatus::failed("The speech engine has been shut down."));
     svc.on_engine_status(4, &EngineStatus::Ready { model: "old".into(), device: "cuda".into(), vram_mb: 1 });
     assert!(matches!(svc.status(), SetupStatus::Starting { .. }), "nothing from the old engine counts");
     // ... then the new one warms up and is Ready.
@@ -289,7 +288,7 @@ fn repair_intent_survives_pause_retry_and_relaunch_and_ends_only_on_the_new_engi
 
     // Pause during the run: the intent stays.
     svc.inner.cancel.store(true, Ordering::SeqCst);
-    let hooks = Hooks { quiesce: Box::new(|| {}), installed: Box::new(|| 1) };
+    let hooks = Hooks { quiesce: Box::new(|| {}), installed: Box::new(|| 1), configure_engine: None };
     if manifest::platform().is_some() {
         let err = svc.inner.run(true, &hooks).unwrap_err();
         assert!(err.1.downcast_ref::<Cancelled>().is_some(), "{:#}", err.1);
@@ -410,7 +409,7 @@ fn done_only_after_the_real_engine_is_ready() {
 
     // A failed warm-up after setup is shown as a setup error with the engine's reason.
     starting(&svc, &l, 0);
-    svc.on_engine_status(1, &EngineStatus::Failed { reason: "no speech model could be loaded".into() });
+    svc.on_engine_status(1, &EngineStatus::failed("no speech model could be loaded"));
     match svc.status() {
         SetupStatus::Failed { step, message, paused, .. } => {
             assert_eq!(step, "engine");
@@ -449,14 +448,17 @@ fn an_unfinished_setup_stays_open_even_when_the_main_model_works() {
     let root = temp("unfinished");
     let l = layout_in(&root);
     fake_installed(&l);
-    // Wren's own setup was interrupted while the backup model downloaded.
-    std::fs::remove_dir_all(l.models.join(&pins.models[1])).unwrap();
-    std::fs::create_dir_all(l.cache.join("models").join(&pins.models[1])).unwrap();
+    // Wren's own setup was interrupted while downloading a model (cache folder left behind).
+    let primary = &pins.models[0];
+    std::fs::remove_dir_all(l.models.join(primary)).unwrap();
+    std::fs::create_dir_all(l.cache.join("models").join(primary)).unwrap();
     let (svc, _) = service(&l);
-    assert!(matches!(svc.status(), SetupStatus::Needed { ref reason, .. } if reason.contains("didn't finish")));
+    assert!(matches!(svc.status(), SetupStatus::Needed { .. }));
+    // Even if an engine happens to report Ready (e.g. on fallback), unfinished setup stays open.
     svc.on_engine_status(0, &EngineStatus::Ready { model: "m".into(), device: "cuda".into(), vram_mb: 1 });
-    assert!(matches!(svc.status(), SetupStatus::Needed { .. }), "a working main model does not close an unfinished setup");
-    // Without Wren's setup folder a missing backup model is the user's own business (e.g. a script install).
+    assert!(matches!(svc.status(), SetupStatus::Needed { .. }), "a working model does not close an unfinished setup");
+    // Once the model is put in place and the cache is gone, no setup is needed.
+    touch(&l.models.join(primary).join(&manifest::manifest().models[primary].required[0]));
     std::fs::remove_dir_all(&l.cache).unwrap();
     let (svc, _) = service(&l);
     assert_eq!(svc.status(), SetupStatus::NotNeeded);
@@ -501,20 +503,20 @@ pub(super) fn old_venv(l: &Layout) {
 
 #[test]
 fn a_pre_v0_1_20_venv_needs_setup_for_cohere_and_parakeet_while_whisper_keeps_working() {
-    let Some((pins, _)) = manifest::platform() else { return };
+    if manifest::platform().is_none() {
+        return;
+    }
     let root = temp("old-venv");
     let l = layout_in(&root);
     old_venv(&l);
     let python = venv_python(&l.venv());
-    // On disk: Whisper, Parakeet and the backup model; Cohere Nano is not downloaded yet.
+    // On disk: Whisper and Parakeet; Cohere Nano is not downloaded yet.
     let whisper = picked("whisper-turbo");
     let parakeet = picked("parakeet-v2");
     let cohere = picked("cohere-nano");
     for s in [&whisper, &parakeet] {
         touch(&l.models.join(&s.model).join(&manifest::manifest().models[&s.model].required[0]));
     }
-    let fallback = &pins.models[1];
-    touch(&l.models.join(fallback).join(&manifest::manifest().models[fallback].required[0]));
     assert!(!venv_has_platform_packages(&l.venv()));
 
     // A Whisper user keeps dictating: no setup.
@@ -528,7 +530,6 @@ fn a_pre_v0_1_20_venv_needs_setup_for_cohere_and_parakeet_while_whisper_keeps_wo
     let p = default_plan(&l);
     assert!(!p.parts[0].done, "an old venv without the platform packages is rebuilt");
     assert!(!p.parts[1].done, "Cohere Nano is not downloaded yet");
-    assert!(p.parts[2].done, "the backup model (small.en) is kept");
     touch(&l.models.join(&cohere.model).join(&manifest::manifest().models[&cohere.model].required[0]));
     assert!(engine_files_missing(&python, &l.models, &cohere).unwrap().contains("update"), "cohere present, venv old");
 
@@ -1071,7 +1072,7 @@ fn first_run_setup_fetches_the_manifest_list() {
 }
 
 #[test]
-fn a_parakeet_users_repair_checks_parakeet_and_the_backup_model_and_never_fetches_cohere() {
+fn a_parakeet_users_repair_checks_parakeet_and_never_fetches_cohere_or_backup() {
     if manifest::platform().is_none() {
         return;
     }
@@ -1081,10 +1082,10 @@ fn a_parakeet_users_repair_checks_parakeet_and_the_backup_model_and_never_fetche
     let parakeet = picked("parakeet-v2");
     let cohere = picked("cohere-nano");
     put_model(&l, &parakeet.model);
-    put_model(&l, BACKUP_MODEL);
     let models = setup_models(&l, &parakeet.model, None);
-    assert_eq!(models, vec![parakeet.model.clone(), BACKUP_MODEL.to_string()]);
+    assert_eq!(models, vec![parakeet.model.clone()]);
     assert!(!models.contains(&cohere.model), "Repair never downloads Cohere for a Parakeet user");
+    assert!(!models.contains(&BACKUP_MODEL.to_string()), "Repair never forces small.en on GPU/Apple Silicon");
     let svc = service_on(&l, &parakeet);
     assert_eq!(svc.status(), SetupStatus::NotNeeded);
     let p = svc.inner.plan();
@@ -1107,10 +1108,9 @@ fn a_runtime_update_for_a_picked_model_fetches_that_model_and_not_cohere() {
     let parakeet = picked("parakeet-v2");
     let cohere = picked("cohere-nano");
     put_model(&l, &whisper.model);
-    put_model(&l, BACKUP_MODEL);
     assert_eq!(
         setup_models(&l, &whisper.model, Some(&parakeet.model)),
-        vec![whisper.model.clone(), parakeet.model.clone(), BACKUP_MODEL.to_string()]
+        vec![whisper.model.clone(), parakeet.model.clone()]
     );
     let svc = service_on(&l, &whisper);
     svc.inner.set_request(Some("parakeet-v2")).unwrap();
@@ -1140,7 +1140,6 @@ fn a_parakeet_user_whose_model_folder_is_missing_gets_setup_for_parakeet() {
     current_venv(&l);
     let parakeet = picked("parakeet-v2");
     let cohere = picked("cohere-nano");
-    put_model(&l, BACKUP_MODEL);
     let python = venv_python(&l.venv());
     // Before: no word, and the engine fell back to small.en on the CPU.
     assert!(engine_files_missing(&python, &l.models, &parakeet).unwrap().contains("model"));
@@ -1148,7 +1147,7 @@ fn a_parakeet_user_whose_model_folder_is_missing_gets_setup_for_parakeet() {
     match svc.status() {
         SetupStatus::Needed { plan, .. } => {
             let ids = part_ids(&plan);
-            assert_eq!(ids, vec![parakeet.model.clone(), BACKUP_MODEL.to_string()]);
+            assert_eq!(ids, vec![parakeet.model.clone()]);
             assert!(!ids.contains(&cohere.model));
         }
         other => panic!("{other:?}"),
@@ -1159,13 +1158,222 @@ fn a_parakeet_user_whose_model_folder_is_missing_gets_setup_for_parakeet() {
 }
 
 #[test]
-fn a_custom_model_user_outside_first_run_gets_only_the_backup_model() {
+fn a_custom_model_user_outside_first_run_fetches_no_extra_models_on_gpu_or_mac() {
     if manifest::platform().is_none() {
         return;
     }
     let root = temp("custom-repair");
     let l = layout_in(&root);
     current_venv(&l);
-    assert_eq!(setup_models(&l, "my-own-model", None), vec![BACKUP_MODEL.to_string()]);
+    assert_eq!(setup_models(&l, "my-own-model", None), Vec::<String>::new());
+    // On Windows CPU tier, repair still keeps the CPU model in place.
+    assert_eq!(
+        setup_models_for_tier(&l, RuntimeTier::WindowsCpu, "my-own-model", None, SetupMode::Normal),
+        vec![BACKUP_MODEL.to_string()]
+    );
     let _ = std::fs::remove_dir_all(&root);
+}
+
+// ---- Hardware-tiered runtime setup (ADR-0004, Ticket 01) ----
+
+#[test]
+fn all_three_runtime_tiers_produce_expected_plans_and_sizes() {
+    let root = temp("tiers");
+    let l = layout_in(&root);
+
+    // 1. Apple Silicon: MLX runtime + Cohere Nano 8-bit (~930 MB, no small.en).
+    let mac_models = setup_models_for_tier(&l, RuntimeTier::AppleSilicon, "cohere-transcribe-2.0-nano-8bit", None, SetupMode::Normal);
+    assert_eq!(mac_models, vec!["cohere-transcribe-2.0-nano-8bit"]);
+    let mac_plan = plan_for_tier(&l, RuntimeTier::AppleSilicon, &mac_models, RuntimeTier::AppleSilicon, "cohere-transcribe-2.0-nano-8bit");
+    assert!(mac_plan.supported);
+    assert_eq!(mac_plan.runtime_tier, RuntimeTier::AppleSilicon);
+    assert!(!mac_plan.gpu_upgrade_available);
+    assert_eq!(part_ids(&mac_plan), vec!["cohere-transcribe-2.0-nano-8bit"]);
+    assert!(mac_plan.download_bytes > 900_000_000 && mac_plan.download_bytes < 1_050_000_000, "Apple Silicon ~930 MB: {}", mac_plan.download_bytes);
+
+    // 2. Windows GPU: CUDA runtime + Cohere Nano FP16 (~2.9 GB, no small.en).
+    let gpu_models = setup_models_for_tier(&l, RuntimeTier::WindowsGpu, "cohere-transcribe-2.0-nano", None, SetupMode::Normal);
+    assert_eq!(gpu_models, vec!["cohere-transcribe-2.0-nano"]);
+    let gpu_plan = plan_for_tier(&l, RuntimeTier::WindowsGpu, &gpu_models, RuntimeTier::WindowsGpu, "cohere-transcribe-2.0-nano");
+    assert!(gpu_plan.supported);
+    assert_eq!(gpu_plan.runtime_tier, RuntimeTier::WindowsGpu);
+    assert!(!gpu_plan.gpu_upgrade_available);
+    assert_eq!(part_ids(&gpu_plan), vec!["cohere-transcribe-2.0-nano"]);
+    assert!(gpu_plan.download_bytes > 2_700_000_000 && gpu_plan.download_bytes < 3_050_000_000, "Windows GPU ~2.9 GB: {}", gpu_plan.download_bytes);
+
+    // 3. Windows CPU: CPU-only runtime + small.en (~600 MB, even if default settings name Cohere).
+    let cpu_models = setup_models_for_tier(&l, RuntimeTier::WindowsCpu, "cohere-transcribe-2.0-nano", None, SetupMode::Normal);
+    assert_eq!(cpu_models, vec!["small.en"]);
+    let cpu_plan = plan_for_tier(&l, RuntimeTier::WindowsCpu, &cpu_models, RuntimeTier::WindowsCpu, "small.en");
+    assert!(cpu_plan.supported);
+    assert_eq!(cpu_plan.runtime_tier, RuntimeTier::WindowsCpu);
+    assert!(!cpu_plan.gpu_upgrade_available);
+    assert!(cpu_plan.runtime_tier_note.contains("No NVIDIA") && cpu_plan.runtime_tier_note.contains("slower"), "{}", cpu_plan.runtime_tier_note);
+    assert_eq!(part_ids(&cpu_plan), vec!["small.en"]);
+    assert!(cpu_plan.download_bytes > 550_000_000 && cpu_plan.download_bytes < 700_000_000, "Windows CPU ~600 MB: {}", cpu_plan.download_bytes);
+
+    // 4. Unsupported hardware.
+    let unsup_plan = plan_for_tier(&l, RuntimeTier::Unsupported, &[], RuntimeTier::Unsupported, "");
+    assert!(!unsup_plan.supported);
+    assert_eq!(unsup_plan.runtime_tier, RuntimeTier::Unsupported);
+    assert!(unsup_plan.parts.is_empty());
+
+    // JSON shape exposes camelCase runtimeTier, runtimeTierNote, gpuUpgradeAvailable.
+    let v = serde_json::to_value(&cpu_plan).unwrap();
+    assert_eq!(v["runtimeTier"], "windowsCpu");
+    assert!(v["runtimeTierNote"].as_str().is_some_and(|s| !s.is_empty()));
+    assert_eq!(v["gpuUpgradeAvailable"], false);
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+#[test]
+fn env_overrides_control_windows_tier_deterministically() {
+    assert_eq!(gpu::parse_tier_override(Some("1"), None), Some(false));
+    assert_eq!(gpu::parse_tier_override(Some("true"), None), Some(false));
+    assert_eq!(gpu::parse_tier_override(None, Some("1")), Some(true));
+    assert_eq!(gpu::parse_tier_override(Some("1"), Some("1")), Some(false), "FORCE_CPU wins if both are set");
+    assert_eq!(gpu::parse_tier_override(Some("0"), Some("0")), None);
+    assert_eq!(gpu::parse_tier_override(None, None), None);
+
+    // Override short-circuits the hardware probe so CPU/GPU tests are deterministic without touching hardware.
+    assert!(!gpu::resolve_windows_gpu(Some("1"), None, || panic!("probe must not run when WREN_FORCE_CPU_TIER=1")));
+    assert!(gpu::resolve_windows_gpu(None, Some("1"), || panic!("probe must not run when WREN_FORCE_GPU_TIER=1")));
+    assert!(gpu::resolve_windows_gpu(None, None, || true));
+    assert!(!gpu::resolve_windows_gpu(None, None, || false));
+
+    #[cfg(all(windows, target_arch = "x86_64"))]
+    {
+        assert_eq!(gpu::tier_for_target(true), RuntimeTier::WindowsGpu);
+        assert_eq!(gpu::tier_for_target(false), RuntimeTier::WindowsCpu);
+        // Live probe runs cleanly without crashing or popping dialogs.
+        let tier = detect_runtime_tier();
+        assert!(matches!(tier, RuntimeTier::WindowsGpu | RuntimeTier::WindowsCpu));
+    }
+    #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
+    {
+        assert_eq!(gpu::tier_for_target(false), RuntimeTier::AppleSilicon);
+        assert_eq!(detect_runtime_tier(), RuntimeTier::AppleSilicon);
+    }
+}
+
+#[test]
+fn on_demand_backup_model_download_plans_only_small_en() {
+    let root = temp("backup-ondemand");
+    let l = layout_in(&root);
+    current_venv(&l);
+    put_model(&l, "cohere-transcribe-2.0-nano");
+    assert!(!backup_model_installed(&l.models));
+
+    let models = setup_models_for_tier(&l, RuntimeTier::WindowsGpu, "cohere-transcribe-2.0-nano", None, SetupMode::BackupModel);
+    assert_eq!(models, vec![BACKUP_MODEL]);
+    let p = plan_for_tier(&l, RuntimeTier::WindowsGpu, &models, RuntimeTier::WindowsGpu, "cohere-transcribe-2.0-nano");
+    assert!(p.parts[0].done, "GPU venv is already installed");
+    assert_eq!(p.parts[1].id, "model:small.en");
+    assert_eq!(p.parts[1].label, "Backup model for slower computers (small.en)");
+    assert!(!p.parts[1].done);
+    assert_eq!(p.download_bytes, manifest::manifest().models[BACKUP_MODEL].bytes());
+
+    put_model(&l, BACKUP_MODEL);
+    assert!(backup_model_installed(&l.models));
+    let p2 = plan_for_tier(&l, RuntimeTier::WindowsGpu, &models, RuntimeTier::WindowsGpu, "cohere-transcribe-2.0-nano");
+    assert_eq!(p2.download_bytes, 0);
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+#[test]
+fn gpu_upgrade_available_only_for_cpu_install_on_gpu_machine() {
+    let root = temp("gpu-upgrade");
+    let l = layout_in(&root);
+
+    // Nothing installed yet: no upgrade banner.
+    assert!(!gpu_upgrade_available_for(&l, "small.en", RuntimeTier::WindowsGpu));
+    assert!(!gpu_upgrade_available_for(&l, "small.en", RuntimeTier::WindowsCpu));
+
+    // Installed CPU venv with marker + small.en.
+    old_venv(&l);
+    put_model(&l, BACKUP_MODEL);
+    let cpu_pins = &manifest::manifest().platforms["windows-x86_64-cpu"];
+    write_runtime_marker(&l, RuntimeTier::WindowsCpu, cpu_pins);
+
+    assert_eq!(installed_runtime_tier(&l, BACKUP_MODEL), Some(RuntimeTier::WindowsCpu));
+    assert!(venv_has_packages_for_tier(&l.venv(), RuntimeTier::WindowsCpu));
+    assert!(!gpu_upgrade_available_for(&l, BACKUP_MODEL, RuntimeTier::WindowsCpu), "still no NVIDIA GPU");
+    assert!(gpu_upgrade_available_for(&l, BACKUP_MODEL, RuntimeTier::WindowsGpu), "NVIDIA GPU now available");
+
+    // Normal status on a GPU machine keeps CPU install running without forcing a surprise download,
+    // while flagging gpuUpgradeAvailable on both Plan and SpeechModels.
+    let eff = effective_tier_for(&l, BACKUP_MODEL, None, SetupMode::Normal, RuntimeTier::WindowsGpu);
+    assert_eq!(eff, RuntimeTier::WindowsCpu);
+    let cpu_settings = Settings {
+        engine: EngineSettings { model: BACKUP_MODEL.into(), compute_type: "int8".into(), ..EngineSettings::default() },
+        ..Settings::default()
+    };
+    let list = models::catalog_status_for_tier(&l, &cpu_settings, &models::ModelDownloadStatus::Idle, models::Locks::default(), RuntimeTier::WindowsGpu);
+    assert_eq!(list.runtime_tier, RuntimeTier::WindowsCpu);
+    assert!(list.gpu_upgrade_available);
+    assert!(list.backup_model_installed);
+    assert!(list.runtime_tier_note.contains("NVIDIA"), "{}", list.runtime_tier_note);
+
+    // Explicit GPU upgrade plan targets WindowsGpu + Cohere Nano, marking the CPU venv as not done.
+    let up_models = setup_models_for_tier(&l, RuntimeTier::WindowsGpu, BACKUP_MODEL, None, SetupMode::UpgradeToGpu);
+    assert_eq!(up_models, vec!["cohere-transcribe-2.0-nano"]);
+    let up_plan = plan_for_tier(&l, RuntimeTier::WindowsGpu, &up_models, RuntimeTier::WindowsGpu, BACKUP_MODEL);
+    assert_eq!(up_plan.runtime_tier, RuntimeTier::WindowsGpu);
+    assert!(up_plan.gpu_upgrade_available);
+    assert!(!up_plan.parts[0].done, "CPU venv must be replaced with GPU venv");
+    assert!(!up_plan.parts[1].done, "Cohere Nano must be downloaded");
+
+    // Once upgraded to GPU packages, gpuUpgradeAvailable clears.
+    add_platform_packages(&l.venv());
+    let gpu_pins = &manifest::manifest().platforms["windows-x86_64"];
+    write_runtime_marker(&l, RuntimeTier::WindowsGpu, gpu_pins);
+    assert!(!gpu_upgrade_available_for(&l, "cohere-transcribe-2.0-nano", RuntimeTier::WindowsGpu));
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+#[test]
+fn fresh_windows_cpu_profile_defaults_to_small_en_int8_without_breaking_existing_settings() {
+    let mut fresh = Settings::default();
+    assert!(configure_fresh_profile_for_tier(&mut fresh, false, RuntimeTier::WindowsCpu));
+    assert_eq!(fresh.engine.model, "small.en");
+    assert_eq!(fresh.engine.compute_type, "int8");
+    assert!(fresh.cohere_offer_resolved);
+
+    // Existing settings.json is never overwritten.
+    let mut existing = Settings::default();
+    assert!(!configure_fresh_profile_for_tier(&mut existing, true, RuntimeTier::WindowsCpu));
+    assert_eq!(existing, Settings::default());
+
+    // GPU and Apple Silicon fresh installs stay on Cohere Nano.
+    for tier in [RuntimeTier::WindowsGpu, RuntimeTier::AppleSilicon, RuntimeTier::Unsupported] {
+        let mut s = Settings::default();
+        assert!(!configure_fresh_profile_for_tier(&mut s, false, tier));
+        assert_eq!(s, Settings::default());
+    }
+}
+
+#[test]
+fn cpu_sidecar_project_and_lock_have_no_cuda_wheels_and_are_bundled() {
+    let sidecar = Path::new(env!("CARGO_MANIFEST_DIR")).join("..").join("sidecar");
+    let pyproj = std::fs::read_to_string(sidecar.join("cpu").join("pyproject.toml")).expect("sidecar/cpu/pyproject.toml");
+    let lock = std::fs::read_to_string(sidecar.join("cpu").join("uv.lock")).expect("sidecar/cpu/uv.lock");
+    for req in ["faster-whisper==1.2.1", "ctranslate2==4.8.4", "numpy>=2,<3"] {
+        assert!(pyproj.contains(req), "{req} in sidecar/cpu/pyproject.toml");
+    }
+    for pkg in ["name = \"faster-whisper\"", "name = \"ctranslate2\"", "name = \"numpy\""] {
+        assert!(lock.contains(pkg), "{pkg} in sidecar/cpu/uv.lock");
+    }
+    for forbidden in ["onnxruntime-gpu", "nvidia-cublas", "nvidia-cudnn", "nvidia-cuda-runtime", "nvidia-cufft"] {
+        assert!(!pyproj.contains(forbidden), "{forbidden} must not be in cpu pyproject.toml");
+        assert!(!lock.contains(forbidden), "{forbidden} must not be in cpu uv.lock");
+    }
+    let tauri_conf: serde_json::Value = serde_json::from_str(include_str!("../../tauri.conf.json")).unwrap();
+    let resources: Vec<&str> = tauri_conf["bundle"]["resources"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|v| v.as_str())
+        .collect();
+    assert!(resources.contains(&"../sidecar/cpu/pyproject.toml"), "{resources:?}");
+    assert!(resources.contains(&"../sidecar/cpu/uv.lock"), "{resources:?}");
 }

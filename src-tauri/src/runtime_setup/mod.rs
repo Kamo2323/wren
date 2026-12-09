@@ -15,14 +15,16 @@
 //! - Network use is only here, only after the user presses the button. The engine stays offline.
 
 pub mod download;
+pub mod gpu;
 pub mod manifest;
 pub mod models;
 
 use crate::engine::EngineStatus;
 use crate::paths::Paths;
-use crate::settings::EngineSettings;
+use crate::settings::{EngineSettings, Settings};
 use anyhow::{Context, Result, anyhow, bail};
 use download::Cancelled;
+pub use gpu::{FORCE_CPU_TIER_ENV, FORCE_GPU_TIER_ENV, RuntimeTier, detect_runtime_tier, windows_has_cuda_gpu};
 pub use manifest::BACKUP_MODEL;
 use manifest::{ModelPins, PlatformPins, UvBuild};
 use parking_lot::Mutex;
@@ -64,6 +66,12 @@ pub struct Plan {
     pub supported: bool,
     /// "windows", "macos" or "other".
     pub platform: String,
+    /// Detected or target **Runtime tier** (`appleSilicon`, `windowsGpu`, `windowsCpu`, `unsupported`).
+    pub runtime_tier: RuntimeTier,
+    /// Plain-English summary of the selected tier (e.g. calm CPU notice on `windowsCpu`).
+    pub runtime_tier_note: String,
+    /// True when the installed runtime is CPU-only on a Windows PC that now has an NVIDIA GPU.
+    pub gpu_upgrade_available: bool,
     /// Folder everything goes in (shown so the user knows where the space goes).
     pub location: String,
     pub parts: Vec<Part>,
@@ -74,6 +82,18 @@ pub struct Plan {
     /// Free space on that drive now (`None` if it could not be read).
     pub free_bytes: Option<u64>,
     pub log_path: String,
+}
+
+/// Which kind of setup run the user triggered.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum SetupMode {
+    /// Normal first-run, resume, repair, or Model picker runtime update.
+    #[default]
+    Normal,
+    /// Download the `small.en` **Backup model** on demand (e.g. after a CUDA failure at runtime).
+    BackupModel,
+    /// Upgrade a `WindowsCpu` install to the `WindowsGpu` runtime + Cohere Transcribe 2 Nano.
+    UpgradeToGpu,
 }
 
 #[derive(Debug, Clone, Serialize, PartialEq)]
@@ -172,28 +192,162 @@ fn has_dist_info(site_packages: &Path, dist_prefix: &str) -> bool {
     })
 }
 
-/// Filesystem check (fast): a venv with a real `site-packages` holds the packages v0.1.20 added for
-/// this platform (`onnxruntime-gpu` and the CUDA runtime on Windows, `parakeet-mlx` on the Mac). A
-/// venv built by v0.1.19 or older has only Whisper and the CPU `onnxruntime`. A bare test stub with
-/// no `site-packages` passes, so tests that only touch the interpreter keep working.
-pub(crate) fn venv_has_platform_packages(venv: &Path) -> bool {
+/// True when `venv`'s `site-packages` exists and actually contains the Windows CUDA/GPU distributions.
+fn venv_has_gpu_dist_info(venv: &Path) -> bool {
     let sp = venv_site_packages(venv);
     if !sp.is_dir() {
-        return true;
+        return false;
     }
     #[cfg(all(windows, target_arch = "x86_64"))]
     {
         has_dist_info(&sp, "onnxruntime_gpu-") && has_dist_info(&sp, "nvidia_cuda_runtime_cu12-")
     }
+    #[cfg(not(all(windows, target_arch = "x86_64")))]
+    {
+        let _ = sp;
+        false
+    }
+}
+
+/// Filesystem check (fast): a venv with a real `site-packages` holds the packages required for `tier`.
+/// A bare test stub with no `site-packages` passes, so tests that only touch the interpreter keep working.
+pub(crate) fn venv_has_packages_for_tier(venv: &Path, tier: RuntimeTier) -> bool {
+    let sp = venv_site_packages(venv);
+    if !sp.is_dir() {
+        return true;
+    }
+    match tier {
+        RuntimeTier::WindowsGpu => {
+            #[cfg(all(windows, target_arch = "x86_64"))]
+            {
+                has_dist_info(&sp, "onnxruntime_gpu-") && has_dist_info(&sp, "nvidia_cuda_runtime_cu12-")
+            }
+            #[cfg(not(all(windows, target_arch = "x86_64")))]
+            {
+                let _ = sp;
+                true
+            }
+        }
+        RuntimeTier::WindowsCpu => {
+            #[cfg(all(windows, target_arch = "x86_64"))]
+            {
+                sp.join("faster_whisper").is_dir() || has_dist_info(&sp, "faster_whisper-")
+            }
+            #[cfg(not(all(windows, target_arch = "x86_64")))]
+            {
+                let _ = sp;
+                true
+            }
+        }
+        RuntimeTier::AppleSilicon => {
+            #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
+            {
+                sp.join("parakeet_mlx").is_dir() || has_dist_info(&sp, "parakeet_mlx-")
+            }
+            #[cfg(not(all(target_os = "macos", target_arch = "aarch64")))]
+            {
+                let _ = sp;
+                true
+            }
+        }
+        RuntimeTier::Unsupported => true,
+    }
+}
+
+/// Filesystem check (fast): a venv with a real `site-packages` holds the GPU/MLX packages v0.1.20
+/// added for this platform (`onnxruntime-gpu` and the CUDA runtime on Windows, `parakeet-mlx` on the
+/// Mac). A venv built by v0.1.19 or older, or a `WindowsCpu` venv, has only Whisper and CPU packages.
+/// A bare test stub with no `site-packages` passes, so tests that only touch the interpreter keep working.
+pub(crate) fn venv_has_platform_packages(venv: &Path) -> bool {
+    #[cfg(all(windows, target_arch = "x86_64"))]
+    {
+        venv_has_packages_for_tier(venv, RuntimeTier::WindowsGpu)
+    }
     #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
     {
-        sp.join("parakeet_mlx").is_dir() || has_dist_info(&sp, "parakeet_mlx-")
+        venv_has_packages_for_tier(venv, RuntimeTier::AppleSilicon)
     }
     #[cfg(not(any(all(windows, target_arch = "x86_64"), all(target_os = "macos", target_arch = "aarch64"))))]
     {
-        let _ = sp;
+        let _ = venv;
         true
     }
+}
+
+/// Reads the installed **Runtime tier** from `.wren-runtime.json` and the `.venv` on disk, or `None`
+/// when no speech runtime is installed yet.
+pub fn installed_runtime_tier(layout: &Layout, active_model: &str) -> Option<RuntimeTier> {
+    let venv = layout.venv();
+    if !venv_python(&venv).is_file() {
+        return None;
+    }
+    if let Ok(text) = std::fs::read_to_string(layout.runtime.join(RUNTIME_MARKER))
+        && let Ok(val) = serde_json::from_str::<serde_json::Value>(&text)
+    {
+        let tier = val.get("tier").and_then(|v| v.as_str());
+        let platform = val.get("platform").and_then(|v| v.as_str());
+        if tier == Some("windowsCpu") || platform == Some("windows-x86_64-cpu") {
+            return Some(if venv_has_gpu_dist_info(&venv) { RuntimeTier::WindowsGpu } else { RuntimeTier::WindowsCpu });
+        }
+        if tier == Some("windowsGpu") {
+            return Some(RuntimeTier::WindowsGpu);
+        }
+        if tier == Some("appleSilicon") {
+            return Some(RuntimeTier::AppleSilicon);
+        }
+    }
+    #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
+    {
+        let _ = active_model;
+        Some(RuntimeTier::AppleSilicon)
+    }
+    #[cfg(all(windows, target_arch = "x86_64"))]
+    {
+        if venv_has_platform_packages(&venv) {
+            Some(RuntimeTier::WindowsGpu)
+        } else if active_model == BACKUP_MODEL {
+            Some(RuntimeTier::WindowsCpu)
+        } else {
+            // Pre-v0.1.20 Whisper install on a GPU PC (needs runtime update for Cohere/Parakeet).
+            Some(RuntimeTier::WindowsGpu)
+        }
+    }
+    #[cfg(not(any(all(windows, target_arch = "x86_64"), all(target_os = "macos", target_arch = "aarch64"))))]
+    {
+        let _ = active_model;
+        None
+    }
+}
+
+/// True when the installed runtime is CPU-only on a Windows PC where an NVIDIA GPU is detected now.
+pub(crate) fn gpu_upgrade_available_for(layout: &Layout, active_model: &str, detected: RuntimeTier) -> bool {
+    detected == RuntimeTier::WindowsGpu && installed_runtime_tier(layout, active_model) == Some(RuntimeTier::WindowsCpu)
+}
+
+/// True when the installed runtime is CPU-only on a Windows PC that now has an NVIDIA GPU.
+pub fn gpu_upgrade_available(layout: &Layout, active_model: &str) -> bool {
+    gpu_upgrade_available_for(layout, active_model, gpu::detect_runtime_tier())
+}
+
+/// True when the `small.en` **Backup model** is present on disk.
+pub fn backup_model_installed(models_dir: &Path) -> bool {
+    manifest::manifest()
+        .models
+        .get(BACKUP_MODEL)
+        .is_some_and(|m| m.present_in(&models_dir.join(BACKUP_MODEL)))
+}
+
+/// On a fresh profile (no `settings.json` yet) running on `WindowsCpu`, configure `small.en` + `int8`
+/// in memory so startup and setup target CPU cleanly without attempting CUDA first.
+/// Returns true when `settings` was updated.
+pub fn configure_fresh_profile_for_tier(settings: &mut Settings, file_existed: bool, tier: RuntimeTier) -> bool {
+    if file_existed || tier != RuntimeTier::WindowsCpu {
+        return false;
+    }
+    settings.engine.model = BACKUP_MODEL.into();
+    settings.engine.compute_type = "int8".into();
+    settings.cohere_offer_resolved = true;
+    true
 }
 
 /// True when model folder `model` is a Model picker model that needs the v0.1.20 platform packages
@@ -212,11 +366,20 @@ fn venv_of(python: &Path) -> Option<&Path> {
 /// The setup models and the Model picker models are checked for presence; a custom model name is
 /// the user's own business.
 pub fn engine_files_missing(python: &Path, models_dir: &Path, settings: &EngineSettings) -> Option<String> {
+    engine_files_missing_for_tier(python, models_dir, settings, gpu::detect_runtime_tier())
+}
+
+pub(crate) fn engine_files_missing_for_tier(
+    python: &Path,
+    models_dir: &Path,
+    settings: &EngineSettings,
+    tier: RuntimeTier,
+) -> Option<String> {
     if !python.is_file() {
         return Some("Speech recognition isn't set up on this computer yet.".into());
     }
-    manifest::platform()?;
-    if is_setup_model(&settings.model) {
+    manifest::platform_for_tier(tier)?;
+    if is_known_manifest_model(&settings.model) {
         let model = &manifest::manifest().models[&settings.model];
         if !model.present_in(&models_dir.join(&settings.model)) {
             return Some("The speech model hasn't been downloaded yet.".into());
@@ -228,27 +391,60 @@ pub fn engine_files_missing(python: &Path, models_dir: &Path, settings: &EngineS
     None
 }
 
-/// True when setup can fetch model folder `name` on this platform: one of the platform's setup
-/// models (the default Speech model and the Backup model) or a Model picker model.
-fn is_setup_model(name: &str) -> bool {
-    let Some((pins, _)) = manifest::platform() else { return false };
+/// True when `name` is a known model pinned by the manifest for this platform (including `small.en`
+/// and Model picker models). Custom user model folders return false.
+fn is_known_manifest_model(name: &str) -> bool {
     manifest::manifest().models.contains_key(name)
-        && (pins.models.iter().any(|n| n == name) || manifest::catalog_entry_for_folder(name).is_some())
+        && (name == BACKUP_MODEL || manifest::catalog_entry_for_folder(name).is_some())
 }
 
-/// The model folders a setup run puts in place, and the Setup screen lists, the Backup model last.
-/// - First run (no speech runtime yet): the manifest's list, which is the default Speech model and
-///   the Backup model. The active model is added when settings name another picker model, so the
-///   engine has its model once setup ends.
-/// - Every other run (a Repair, a runtime update the Model picker asked for, an active model whose
-///   folder is missing): the active model when it is a picker model, the model the user asked for,
-///   and the Backup model. A model nobody uses is never fetched.
-pub(crate) fn setup_models(layout: &Layout, active: &str, requested: Option<&str>) -> Vec<String> {
-    let Some((pins, _)) = manifest::platform() else { return Vec::new() };
+/// True when setup for `tier` can fetch model folder `name`. On `WindowsCpu`, GPU-only models
+/// (`requires_platform_packages == true`) are excluded so CPU-only PCs never fetch CUDA weights.
+fn is_setup_model_for_tier(name: &str, tier: RuntimeTier) -> bool {
+    let Some((pins, _)) = manifest::platform_for_tier(tier) else { return false };
+    if !manifest::manifest().models.contains_key(name) {
+        return false;
+    }
+    if pins.models.iter().any(|n| n == name) || name == BACKUP_MODEL {
+        return true;
+    }
+    match manifest::catalog_entry_for_folder(name) {
+        Some((entry, _)) => !(tier == RuntimeTier::WindowsCpu && entry.requires_platform_packages),
+        None => false,
+    }
+}
+
+/// The model folders a setup run puts in place for `tier`, and the Setup screen lists.
+/// - `AppleSilicon` / `WindowsGpu`: first run installs Cohere Transcribe 2 Nano only (no `small.en`);
+///   later runs install/check the active picker model and any requested model.
+/// - `WindowsCpu`: installs `small.en` only (never GPU-only models).
+/// - `SetupMode::BackupModel`: downloads `small.en` only on demand.
+/// - `SetupMode::UpgradeToGpu`: installs `WindowsGpu`'s default (`cohere-transcribe-2.0-nano`).
+pub(crate) fn setup_models_for_tier(
+    layout: &Layout,
+    tier: RuntimeTier,
+    active: &str,
+    requested: Option<&str>,
+    mode: SetupMode,
+) -> Vec<String> {
+    let Some((pins, _)) = manifest::platform_for_tier(tier) else { return Vec::new() };
+    if mode == SetupMode::BackupModel {
+        return vec![BACKUP_MODEL.to_string()];
+    }
+    if mode == SetupMode::UpgradeToGpu {
+        let mut out = pins.models.clone();
+        if let Some(r) = requested
+            && is_setup_model_for_tier(r, tier)
+            && !out.iter().any(|n| n == r)
+        {
+            out.push(r.to_string());
+        }
+        return out;
+    }
     let first_run = !venv_python(&layout.venv()).is_file();
     let mut out: Vec<String> = Vec::new();
     let mut add = |name: &str| {
-        if name != BACKUP_MODEL && is_setup_model(name) && !out.iter().any(|n| n == name) {
+        if is_setup_model_for_tier(name, tier) && !out.iter().any(|n| n == name) {
             out.push(name.to_string());
         }
     };
@@ -259,10 +455,15 @@ pub(crate) fn setup_models(layout: &Layout, active: &str, requested: Option<&str
     if let Some(r) = requested {
         add(r);
     }
-    if is_setup_model(BACKUP_MODEL) {
+    if out.is_empty() && tier == RuntimeTier::WindowsCpu {
         out.push(BACKUP_MODEL.to_string());
     }
     out
+}
+
+/// Convenience wrapper using the detected **Runtime tier** and normal setup mode.
+pub(crate) fn setup_models(layout: &Layout, active: &str, requested: Option<&str>) -> Vec<String> {
+    setup_models_for_tier(layout, gpu::detect_runtime_tier(), active, requested, SetupMode::Normal)
 }
 
 /// Wren's own setup started (its temporary folder is still there) and one of its models is still
@@ -348,12 +549,21 @@ fn platform_label() -> &'static str {
     }
 }
 
-/// What setup would do now for model folders `models` (see `setup_models`; no network; quick).
-pub fn plan(layout: &Layout, models: &[String]) -> Plan {
+/// What setup would do now for `tier` and model folders `models` (no network; quick).
+pub fn plan_for_tier(layout: &Layout, tier: RuntimeTier, models: &[String], detected: RuntimeTier, active_model: &str) -> Plan {
     let free = free_space(&layout.runtime);
+    let gpu_upgrade = gpu_upgrade_available_for(layout, active_model, detected);
+    let note = if gpu_upgrade && tier == RuntimeTier::WindowsCpu {
+        RuntimeTier::gpu_upgrade_note()
+    } else {
+        tier.note()
+    };
     let mut plan = Plan {
         supported: false,
         platform: platform_label().into(),
+        runtime_tier: tier,
+        runtime_tier_note: note.into(),
+        gpu_upgrade_available: gpu_upgrade,
         location: layout.runtime.parent().unwrap_or(&layout.runtime).display().to_string(),
         parts: Vec::new(),
         download_bytes: 0,
@@ -361,9 +571,9 @@ pub fn plan(layout: &Layout, models: &[String]) -> Plan {
         free_bytes: free,
         log_path: layout.log.display().to_string(),
     };
-    let Some((pins, uv)) = manifest::platform() else { return plan };
+    let Some((pins, uv)) = manifest::platform_for_tier(tier) else { return plan };
     plan.supported = true;
-    let venv_done = venv_python(&layout.venv()).is_file() && venv_has_platform_packages(&layout.venv());
+    let venv_done = venv_python(&layout.venv()).is_file() && venv_has_packages_for_tier(&layout.venv(), tier);
     plan.parts.push(Part {
         id: "runtime".into(),
         label: "Speech engine (Python and its packages)".into(),
@@ -379,7 +589,11 @@ pub fn plan(layout: &Layout, models: &[String]) -> Plan {
         plan.parts.push(Part {
             id: format!("model:{name}"),
             label: if name == BACKUP_MODEL {
-                format!("Backup model for slower computers ({name})")
+                if tier == RuntimeTier::WindowsCpu {
+                    format!("Speech model ({name})")
+                } else {
+                    format!("Backup model for slower computers ({name})")
+                }
             } else {
                 let shown = manifest::catalog_entry_for_folder(name).map_or(name.as_str(), |(c, _)| c.label.as_str());
                 format!("Speech model ({shown})")
@@ -397,10 +611,16 @@ pub fn plan(layout: &Layout, models: &[String]) -> Plan {
     plan
 }
 
+/// What setup would do now for model folders `models` on the detected **Runtime tier** (no network; quick).
+pub fn plan(layout: &Layout, models: &[String]) -> Plan {
+    let detected = gpu::detect_runtime_tier();
+    plan_for_tier(layout, detected, models, detected, "")
+}
+
 // ----------------------------------------------------------------------------------- service
 
-/// What the app does around setup: stop the engine before files it may hold are replaced, and
-/// start a fresh one once everything is in place.
+/// What the app does around setup: stop the engine before files it may hold are replaced, optionally
+/// update engine settings for a tier transition, and start a fresh engine once everything is in place.
 pub struct Hooks {
     pub quiesce: Box<dyn Fn() + Send + Sync>,
     /// Start a fresh engine with the current settings: after a finished setup (its Ready completes
@@ -408,6 +628,9 @@ pub struct Hooks {
     /// Returns a generation floor (`AppEnv::replace_engine`): setup completes on the first Ready of
     /// an engine installed after the call, so a settings change that overtakes it still finishes setup.
     pub installed: Box<dyn Fn() -> u64 + Send + Sync>,
+    /// Optional hook called just before `installed` when setup installs a tier that requires a
+    /// matching engine configuration (`WindowsCpu` -> `small.en` + `int8`, `UpgradeToGpu` -> Cohere + `fp16`).
+    pub configure_engine: Option<Box<dyn Fn(&str, &str) + Send + Sync>>,
 }
 
 type Emit = Box<dyn Fn(&SetupStatus) + Send + Sync>;
@@ -420,6 +643,9 @@ struct Inner {
     /// Folder of the Model picker model that sent the user to Setup (a runtime update), kept across
     /// a pause and cleared when setup is done.
     requested: Mutex<Option<String>>,
+    /// Active setup mode (normal, on-demand backup model, or CPU->GPU upgrade), kept across a pause
+    /// and reset to `Normal` when setup is done.
+    mode: Mutex<SetupMode>,
     status: Mutex<SetupStatus>,
     emit: Emit,
     cancel: AtomicBool,
@@ -441,17 +667,25 @@ pub struct Service {
 impl Service {
     pub fn new(layout: Layout, python: &Path, engine: EngineReader, emit: Emit) -> Self {
         let settings = engine();
-        let models = setup_models(&layout, &settings.model, None);
-        let initial = match engine_files_missing(python, &layout.models, &settings).or_else(|| unfinished(&layout, &models)) {
-            Some(reason) => SetupStatus::Needed { reason, plan: plan(&layout, &models) },
+        let detected = gpu::detect_runtime_tier();
+        let effective = effective_tier_for(&layout, &settings.model, None, SetupMode::Normal, detected);
+        let models = setup_models_for_tier(&layout, effective, &settings.model, None, SetupMode::Normal);
+        let initial = match engine_files_missing_for_tier(python, &layout.models, &settings, effective)
+            .or_else(|| unfinished(&layout, &models))
+        {
+            Some(reason) => SetupStatus::Needed {
+                reason,
+                plan: plan_for_tier(&layout, effective, &models, detected, &settings.model),
+            },
             None => SetupStatus::NotNeeded,
         };
-        tracing::info!(needed = !matches!(initial, SetupStatus::NotNeeded), "speech setup check");
+        tracing::info!(needed = !matches!(initial, SetupStatus::NotNeeded), ?effective, ?detected, "speech setup check");
         Self {
             inner: Arc::new(Inner {
                 layout,
                 engine,
                 requested: Mutex::new(None),
+                mode: Mutex::new(SetupMode::Normal),
                 status: Mutex::new(initial),
                 emit,
                 cancel: AtomicBool::new(false),
@@ -480,8 +714,30 @@ impl Service {
     /// `requested` is the Model picker id that sent the user here to update the runtime: setup fetches
     /// it too. A resume without one keeps the earlier request.
     pub fn start(&self, repair: bool, requested: Option<&str>, hooks: Hooks) -> Result<(), String> {
-        if manifest::platform().is_none() {
+        self.start_with_mode(repair, requested, SetupMode::Normal, hooks)
+    }
+
+    /// Download the `small.en` **Backup model** on demand (for when CUDA fails at runtime on a
+    /// `WindowsGpu` install that skipped `small.en` at first run), then restart the engine.
+    pub fn start_backup_model(&self, hooks: Hooks) -> Result<(), String> {
+        self.start_with_mode(false, None, SetupMode::BackupModel, hooks)
+    }
+
+    /// Upgrade a `WindowsCpu` install to the `WindowsGpu` runtime + Cohere Transcribe 2 Nano.
+    pub fn start_gpu_upgrade(&self, hooks: Hooks) -> Result<(), String> {
+        if gpu::detect_runtime_tier() != RuntimeTier::WindowsGpu {
+            return Err("No NVIDIA graphics card was detected on this computer.".into());
+        }
+        self.start_with_mode(false, None, SetupMode::UpgradeToGpu, hooks)
+    }
+
+    pub fn start_with_mode(&self, repair: bool, requested: Option<&str>, mode: SetupMode, hooks: Hooks) -> Result<(), String> {
+        let detected = gpu::detect_runtime_tier();
+        if !detected.supported() {
             return Err("Automatic speech setup isn't available on this computer.".into());
+        }
+        if mode == SetupMode::UpgradeToGpu && detected != RuntimeTier::WindowsGpu {
+            return Err("No NVIDIA graphics card was detected on this computer.".into());
         }
         if self.inner.running.swap(true, Ordering::SeqCst) {
             return Err("Speech setup is already running.".into());
@@ -489,6 +745,9 @@ impl Service {
         if let Err(e) = self.inner.set_request(requested) {
             self.inner.running.store(false, Ordering::SeqCst);
             return Err(e);
+        }
+        if mode != SetupMode::Normal || repair || requested.is_some() {
+            *self.inner.mode.lock() = mode;
         }
         // Written before anything changes; a retry or relaunch then repairs again (see `repair_marker`).
         if repair && let Err(e) = set_repair_pending(&self.inner.layout) {
@@ -569,9 +828,10 @@ impl Service {
                     let _ = std::fs::remove_file(repair_marker(&self.inner.layout));
                     *self.inner.awaiting.lock() = None;
                     *self.inner.requested.lock() = None;
+                    *self.inner.mode.lock() = SetupMode::Normal;
                     Some(SetupStatus::Done { model: model.clone(), device: device.clone() })
                 }
-                (SetupStatus::Starting { plan }, EngineStatus::Failed { reason }) => Some(SetupStatus::Failed {
+                (SetupStatus::Starting { plan }, EngineStatus::Failed { reason, .. }) => Some(SetupStatus::Failed {
                     plan: plan.clone(),
                     step: "engine".into(),
                     message: format!("The speech engine didn't start: {reason}"),
@@ -668,14 +928,53 @@ impl<T> StepContext<T> for Result<T> {
     }
 }
 
+/// Picks the active **Runtime tier** for planning or running setup:
+/// - `UpgradeToGpu` always targets `WindowsGpu`.
+/// - A Model picker update for a GPU-only model (`cohere-nano`, `parakeet-v2`) targets `detected`.
+/// - An existing `WindowsCpu` install running `small.en` stays on `WindowsCpu` during normal checks
+///   or repairs so adding a GPU later offers an opt-in upgrade instead of a surprise 2.9 GB download.
+pub(crate) fn effective_tier_for(
+    layout: &Layout,
+    active_model: &str,
+    requested: Option<&str>,
+    mode: SetupMode,
+    detected: RuntimeTier,
+) -> RuntimeTier {
+    if mode == SetupMode::UpgradeToGpu {
+        return RuntimeTier::WindowsGpu;
+    }
+    if requested.is_some_and(needs_platform_packages) {
+        return detected;
+    }
+    if detected == RuntimeTier::WindowsGpu
+        && installed_runtime_tier(layout, active_model) == Some(RuntimeTier::WindowsCpu)
+        && active_model == BACKUP_MODEL
+    {
+        return RuntimeTier::WindowsCpu;
+    }
+    detected
+}
+
 impl Inner {
-    /// The model folders this run (or the next) puts in place: see `setup_models`.
+    fn effective_tier(&self) -> (RuntimeTier, RuntimeTier, SetupMode, String) {
+        let detected = gpu::detect_runtime_tier();
+        let active = (self.engine)().model;
+        let requested = self.requested.lock().clone();
+        let mode = *self.mode.lock();
+        let target = effective_tier_for(&self.layout, &active, requested.as_deref(), mode, detected);
+        (target, detected, mode, active)
+    }
+
+    /// The model folders this run (or the next) puts in place: see `setup_models_for_tier`.
     fn models(&self) -> Vec<String> {
-        setup_models(&self.layout, &(self.engine)().model, self.requested.lock().as_deref())
+        let (target, _, mode, active) = self.effective_tier();
+        setup_models_for_tier(&self.layout, target, &active, self.requested.lock().as_deref(), mode)
     }
 
     fn plan(&self) -> Plan {
-        plan(&self.layout, &self.models())
+        let (target, detected, mode, active) = self.effective_tier();
+        let models = setup_models_for_tier(&self.layout, target, &active, self.requested.lock().as_deref(), mode);
+        plan_for_tier(&self.layout, target, &models, detected, &active)
     }
 
     /// Records the Model picker model that sent the user to Setup. `None` keeps an earlier request
@@ -708,12 +1007,18 @@ impl Inner {
     }
 
     fn run(&self, repair: bool, hooks: &Hooks) -> Result<(), StepError> {
-        let (pins, uv) = manifest::platform().ok_or_else(|| ("check".to_string(), anyhow!("unsupported computer")))?;
+        let (target_tier, detected, mode, active) = self.effective_tier();
+        let (pins, uv) = manifest::platform_for_tier(target_tier)
+            .ok_or_else(|| ("check".to_string(), anyhow!("unsupported computer")))?;
         let layout = &self.layout;
-        self.log(&format!("--- speech setup (repair: {repair}, uv {}, python {})", manifest::manifest().uv.version, manifest::manifest().python));
+        self.log(&format!(
+            "--- speech setup (tier: {target_tier:?}, mode: {mode:?}, repair: {repair}, uv {}, python {})",
+            manifest::manifest().uv.version,
+            manifest::manifest().python
+        ));
         // Fixed for the whole run: the list must not change when the new runtime is swapped in.
-        let models = self.models();
-        let first_plan = plan(layout, &models);
+        let models = setup_models_for_tier(layout, target_tier, &active, self.requested.lock().as_deref(), mode);
+        let first_plan = plan_for_tier(layout, target_tier, &models, detected, &active);
         {
             // Show something at once; the import check below can take a few seconds.
             let mut p = Progress::new(self, first_plan.clone(), vec![Step { id: "check", label: "Checking what's already here", weight: 1.0 }]);
@@ -722,7 +1027,11 @@ impl Inner {
 
         // 1. What is already usable?
         cleanup_stale(layout);
-        let venv_ok = venv_python(&layout.venv()).is_file() && verify_imports(&venv_python(&layout.venv()), pins, &self.cancel).is_ok();
+        let venv_ok = if mode == SetupMode::BackupModel {
+            venv_python(&layout.venv()).is_file()
+        } else {
+            venv_python(&layout.venv()).is_file() && verify_imports(&venv_python(&layout.venv()), pins, &self.cancel).is_ok()
+        };
         self.check_cancel().at("check")?;
         let mut models_needed = Vec::new();
         for name in &models {
@@ -825,9 +1134,21 @@ impl Inner {
         }
 
         // 6. Hand over to the engine; Done comes from `on_engine_status`.
-        write_runtime_marker(layout, pins);
+        write_runtime_marker(layout, target_tier, pins);
+        if let Some(configure) = &hooks.configure_engine {
+            if target_tier == RuntimeTier::WindowsCpu && mode != SetupMode::BackupModel {
+                let cur = (self.engine)();
+                if cur.model != BACKUP_MODEL || cur.compute_type != "int8" {
+                    configure(BACKUP_MODEL, "int8");
+                }
+            } else if mode == SetupMode::UpgradeToGpu {
+                let (model, compute) = EngineSettings::default_model_and_compute();
+                configure(model, compute);
+            }
+        }
         progress.begin("engine", "Loading the model and transcribing a short test clip.");
-        let final_plan = plan(layout, &models);
+        let active_after = (self.engine)().model;
+        let final_plan = plan_for_tier(layout, target_tier, &models, detected, &active_after);
         self.log("files in place; starting the engine");
         {
             // Under the status lock, so not even the new engine's first event can arrive before we
@@ -1216,14 +1537,15 @@ pub(crate) fn install_model(
     Ok(())
 }
 
-fn write_runtime_marker(layout: &Layout, pins: &PlatformPins) {
+fn write_runtime_marker(layout: &Layout, tier: RuntimeTier, pins: &PlatformPins) {
     let project_src = if pins.project.is_empty() { layout.sidecar_dir.clone() } else { layout.sidecar_dir.join(&pins.project) };
     let lock_sha = download::sha256_file(&project_src.join("uv.lock"), &AtomicBool::new(false)).unwrap_or_default();
     let marker = serde_json::json!({
         "uv": manifest::manifest().uv.version,
         "python": manifest::manifest().python,
         "lockSha256": lock_sha,
-        "platform": manifest::platform_key(),
+        "platform": tier.manifest_platform_key(),
+        "tier": tier,
         "app": env!("CARGO_PKG_VERSION"),
         "installedAt": chrono::Utc::now().to_rfc3339(),
     });

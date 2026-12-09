@@ -32,10 +32,22 @@ pub enum EngineStatus {
     /// `device` is "cuda" or "cpu" (the CPU fallback, which the UI must announce).
     Ready { model: String, device: String, vram_mb: u64 },
     /// Gave up (too many failures) or shut down. `reason` is user-facing.
-    Failed { reason: String },
+    /// `backup_model_missing` is true when GPU initialization failed on a `WindowsGpu` install and
+    /// `small.en` is not on disk yet, so the UI can offer a one-click download.
+    Failed {
+        reason: String,
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        backup_model_missing: bool,
+    },
     /// The runtime or the main model is not installed yet (first run): nothing is launched until
     /// in-app setup puts the files in place and restarts the engine. `reason` is user-facing.
     NeedsSetup { reason: String },
+}
+
+impl EngineStatus {
+    pub fn failed(reason: impl Into<String>) -> Self {
+        Self::Failed { reason: reason.into(), backup_model_missing: false }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -431,6 +443,14 @@ mod tests {
         assert_eq!(
             serde_json::to_string(&EngineStatus::NeedsSetup { reason: "r".into() }).unwrap(),
             r#"{"state":"needsSetup","reason":"r"}"#
+        );
+        assert_eq!(
+            serde_json::to_string(&EngineStatus::failed("r")).unwrap(),
+            r#"{"state":"failed","reason":"r"}"#
+        );
+        assert_eq!(
+            serde_json::to_string(&EngineStatus::Failed { reason: "r".into(), backup_model_missing: true }).unwrap(),
+            r#"{"state":"failed","reason":"r","backupModelMissing":true}"#
         );
     }
 

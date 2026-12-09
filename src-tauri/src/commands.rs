@@ -443,29 +443,90 @@ pub fn runtime_setup_status(setup: State<'_, crate::runtime_setup::Service>) -> 
     setup.status()
 }
 
+fn runtime_setup_hooks(app: &AppHandle, services: &State<'_, Services>) -> crate::runtime_setup::Hooks {
+    let quiet = services.env.clone();
+    let fresh = services.env.clone();
+    let cfg_app = app.clone();
+    crate::runtime_setup::Hooks {
+        // Before files the engine may hold open are replaced (Windows locks open DLLs and models).
+        quiesce: Box::new(move || quiet.engine().shutdown()),
+        // A brand-new engine with the current settings; its Ready is what completes setup.
+        installed: Box::new(move || fresh.replace_engine()),
+        // Persist tier-specific engine settings (WindowsCpu -> small.en/int8, GPU upgrade -> Cohere/fp16).
+        configure_engine: Some(Box::new(move |model: &str, compute_type: &str| {
+            let state = cfg_app.state::<AppState>();
+            let _one_writer = SETTINGS_WRITE.lock();
+            let mut settings = state.settings.read().clone();
+            settings.engine.model = model.to_string();
+            settings.engine.compute_type = compute_type.to_string();
+            settings.resolve_cohere_offer();
+            if let Err(err) = settings.save(&state.paths.settings_file()) {
+                tracing::warn!(%err, model, compute_type, "could not save runtime tier engine settings");
+            }
+            *state.settings.write() = settings;
+        })),
+    }
+}
+
 /// Starts, resumes or (with `repair`) re-checks and repairs the speech runtime and models. Returns
 /// at once; progress arrives as `app://runtime-setup` events. `model_id` is the Model picker model
 /// that needs the runtime update: setup fetches it too.
 #[tauri::command(async)]
+#[allow(clippy::too_many_arguments)]
 pub fn runtime_setup_start(
+    app: AppHandle,
     setup: State<'_, crate::runtime_setup::Service>,
     services: State<'_, Services>,
     downloads: State<'_, picker::Downloads>,
     repair: Option<bool>,
     model_id: Option<String>,
+    upgrade_to_gpu: Option<bool>,
+    backup_model: Option<bool>,
 ) -> Result<(), String> {
     if downloads.is_running() {
         return Err("A speech model is downloading. Wait for it to finish or cancel it, then try again.".into());
     }
-    let quiet = services.env.clone();
-    let fresh = services.env.clone();
-    let hooks = crate::runtime_setup::Hooks {
-        // Before files the engine may hold open are replaced (Windows locks open DLLs and models).
-        quiesce: Box::new(move || quiet.engine().shutdown()),
-        // A brand-new engine with the current settings; its Ready is what completes setup.
-        installed: Box::new(move || fresh.replace_engine()),
+    let mode = if backup_model.unwrap_or(false) {
+        crate::runtime_setup::SetupMode::BackupModel
+    } else if upgrade_to_gpu.unwrap_or(false) {
+        crate::runtime_setup::SetupMode::UpgradeToGpu
+    } else {
+        crate::runtime_setup::SetupMode::Normal
     };
-    setup.start(repair.unwrap_or(false), model_id.as_deref(), hooks)
+    let hooks = runtime_setup_hooks(&app, &services);
+    setup.start_with_mode(repair.unwrap_or(false), model_id.as_deref(), mode, hooks)
+}
+
+/// Download the `small.en` **Backup model** on demand (for when CUDA initialization fails at runtime
+/// on a `WindowsGpu` install that skipped `small.en` at first run), then restart the engine.
+#[tauri::command(async)]
+pub fn runtime_setup_install_backup_model(
+    app: AppHandle,
+    setup: State<'_, crate::runtime_setup::Service>,
+    services: State<'_, Services>,
+    downloads: State<'_, picker::Downloads>,
+) -> Result<(), String> {
+    if downloads.is_running() {
+        return Err("A speech model is downloading. Wait for it to finish or cancel it, then try again.".into());
+    }
+    let hooks = runtime_setup_hooks(&app, &services);
+    setup.start_backup_model(hooks)
+}
+
+/// Upgrade a `WindowsCpu` install to the `WindowsGpu` runtime + Cohere Transcribe 2 Nano on a PC
+/// where an NVIDIA GPU is now detected.
+#[tauri::command(async)]
+pub fn runtime_setup_upgrade_to_gpu(
+    app: AppHandle,
+    setup: State<'_, crate::runtime_setup::Service>,
+    services: State<'_, Services>,
+    downloads: State<'_, picker::Downloads>,
+) -> Result<(), String> {
+    if downloads.is_running() {
+        return Err("A speech model is downloading. Wait for it to finish or cancel it, then try again.".into());
+    }
+    let hooks = runtime_setup_hooks(&app, &services);
+    setup.start_gpu_upgrade(hooks)
 }
 
 /// Pause: the current step stops; downloaded files are kept for the next try.

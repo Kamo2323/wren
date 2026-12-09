@@ -1,7 +1,7 @@
 // Made-up sample data for screenshots and for running the UI in a plain browser (no Tauri).
 // Never real transcripts. British English, the sort of thing someone dictates to Claude while coding.
 
-import type { DictionaryEntry, SpeechModelEntry, SpeechModels, Stats, TranscriptionRow } from "./types";
+import type { DictionaryEntry, RuntimeTier, SpeechModelEntry, SpeechModels, Stats, TranscriptionRow } from "./types";
 
 const MIN = 60_000;
 
@@ -276,14 +276,24 @@ function pickerCatalog(platform: PickerPlatform): SpeechModelEntry[] {
  *  meeting         a meeting is recording: Use is off, downloads stay on
  *  custom          settings.json names a model of its own
  *  offer           an updater on Parakeet: the Cohere banner
- *  offer-old       an updater on Whisper with a pre-v0.1.20 speech runtime: downloads go through Setup */
+ *  offer-old       an updater on Whisper with a pre-v0.1.20 speech runtime: downloads go through Setup
+ *  cpu             a Windows CPU-only install running small.en (no NVIDIA GPU)
+ *  gpu-upgrade     a Windows CPU-only install on a PC that now has an NVIDIA GPU */
 export function mockSpeechModels(platform: PickerPlatform, scenario: string | null): SpeechModels {
   const models = pickerCatalog(platform);
   const [cohere, parakeet, whisper] = models;
   const install = (m: SpeechModelEntry, removable = true) => Object.assign(m, { installed: true, diskBytes: m.downloadBytes, downloadable: false, removable });
   const use = (m: SpeechModelEntry) => Object.assign(install(m, false), { active: true });
+  const mac = platform === "macos";
+  const defaultTier: RuntimeTier = mac ? "appleSilicon" : "windowsGpu";
   const list: SpeechModels = {
     supported: true,
+    runtimeTier: defaultTier,
+    runtimeTierNote: mac
+      ? "Apple Silicon Mac detected. Wren will install the MLX speech engine and Cohere Transcribe 2 Nano."
+      : "NVIDIA graphics card detected. Wren will install the GPU speech engine and Cohere Transcribe 2 Nano.",
+    gpuUpgradeAvailable: false,
+    backupModelInstalled: false,
     models,
     activeModel: "",
     showUpgradeOffer: false,
@@ -291,6 +301,21 @@ export function mockSpeechModels(platform: PickerPlatform, scenario: string | nu
     setupRunning: false,
     runtimeUpdateNeeded: false,
     download: { state: "idle" },
+  };
+  const cpuRow: SpeechModelEntry = {
+    id: "custom",
+    label: "small.en",
+    description: "CPU speech model for PCs without an NVIDIA graphics card.",
+    model: "small.en",
+    computeType: "int8",
+    downloadBytes: 0,
+    diskBytes: 486_098_798,
+    installed: true,
+    active: true,
+    downloadable: false,
+    removable: false,
+    needsRuntimeUpdate: false,
+    custom: true,
   };
   switch (scenario) {
     case "installed":
@@ -336,9 +361,25 @@ export function mockSpeechModels(platform: PickerPlatform, scenario: string | nu
       cohere.needsRuntimeUpdate = true;
       parakeet.needsRuntimeUpdate = true;
       break;
+    case "cpu":
+      list.runtimeTier = "windowsCpu";
+      list.runtimeTierNote = "No NVIDIA graphics card detected. Wren will install a smaller CPU speech engine (~600 MB). Dictation runs locally on your processor and is slower than on a graphics card.";
+      list.backupModelInstalled = true;
+      list.models = [whisper, cpuRow];
+      break;
+    case "gpu-upgrade":
+      list.runtimeTier = "windowsCpu";
+      list.runtimeTierNote = "An NVIDIA graphics card is available on this PC. Upgrade from the CPU engine to the GPU speech engine for faster, more accurate dictation.";
+      list.gpuUpgradeAvailable = true;
+      list.backupModelInstalled = true;
+      list.runtimeUpdateNeeded = true;
+      cohere.needsRuntimeUpdate = true;
+      parakeet.needsRuntimeUpdate = true;
+      models.push(cpuRow);
+      break;
     default:
       use(cohere);
   }
-  list.activeModel = models.find((m) => m.active)?.model ?? "";
+  list.activeModel = list.models.find((m) => m.active)?.model ?? "";
   return list;
 }
