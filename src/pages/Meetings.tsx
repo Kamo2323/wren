@@ -92,7 +92,7 @@ function SystemAudioCard({ onFixed }: { onFixed: () => void }) {
       </span>
       <p className="perm-card__text">
         <strong>Allow Wren to hear your meetings.</strong> macOS needs the System Audio Recording permission so Wren can transcribe
-        what others say in Teams. {FIX_PERMISSIONS_HINT}
+        what others say on calls (Zoom, Meet, Teams, Slack, and more). {FIX_PERMISSIONS_HINT}
       </p>
       <div className="perm-card__actions">
         <Button size="sm" variant="primary" onClick={() => void openSystemAudioSettings()}>
@@ -147,8 +147,8 @@ function NoMeetings() {
         </ul>
       }
     >
-      Join your Teams call, then press <strong>Start meeting notes</strong>. Wren transcribes both sides live and writes up the notes
-      when you stop.
+      Join any call (Zoom, Google Meet, Teams, Slack, or in your browser), then press <strong>Start meeting notes</strong>. Wren
+      transcribes both sides live, labels speakers automatically in Teams, and writes up the notes when you stop.
     </EmptyState>
   );
 }
@@ -235,7 +235,7 @@ function MeetingList({ userName, onOpen }: { userName: string; onOpen: (id: stri
     <div className="page page--meetings">
       <PageHeader
         title="Meetings"
-        description="Who said what on your Teams calls, your own notes, and Claude's notes."
+        description="Transcripts from your calls, your own notes, and Claude's notes."
         actions={
           ready && (
             <Button

@@ -8,7 +8,7 @@ import { copyTextWith } from "../src/lib/copy.ts";
 import { appName, chartDay, computeTimeSavedMs, dayLabel, formatBytes, formatClock, formatSavedShort, hourLabel, whenLabel } from "../src/lib/format.ts";
 import { THEME_STORAGE_KEY, cachedThemeChoice, normalizeThemePreference, resolveTheme, themeGuess, toSettingsTheme } from "../src/lib/theme.ts";
 import { dismissMsFor } from "../src/popup/dismiss.ts";
-import { assignColours, speakerColour, groupRuns, formatElapsed, displayName, captureNote, footerLabel, footerParts, spendLine, durationLabel } from "../src/lib/meetingText.ts";
+import { assignColours, speakerColour, groupRuns, formatElapsed, displayName, captureHint, captureNote, footerLabel, footerParts, spendLine, durationLabel } from "../src/lib/meetingText.ts";
 import { meetingPeople, speakerLook } from "../src/pages/meeting/speakers.ts";
 import { buildManifest, computeVersion, stampCargoVersion } from "./ci-release-meta.mjs";
 import { emailHtml, pdfDocument, plainText, buildDocx, exportFileName } from "../src/lib/notesExport.ts";
@@ -341,10 +341,13 @@ test("displayName falls back by source", () => {
   assert.equal(displayName(seg(1, "me", null, 0, "x"), "Maximilian"), "Maximilian");
   assert.equal(displayName(seg(1, "them", "Sarah", 0, "x"), "Maximilian"), "Sarah");
 });
-test("captureNote copy per mode", () => {
-  assert.equal(captureNote("teams_only"), "Teams only");
-  assert.equal(captureNote("all_sound"), "Capturing all computer sound");
-  assert.equal(captureNote("mic_only"), "Teams isn't open — only your mic is being recorded");
+test("captureNote and captureHint copy per mode", () => {
+  assert.equal(captureNote("teams_only"), "Capturing Teams");
+  assert.equal(captureNote("all_sound"), "Capturing system audio");
+  assert.equal(captureNote("mic_only"), "Mic only");
+  assert.ok(captureHint("teams_only").includes("Teams"));
+  assert.ok(captureHint("all_sound").includes("Zoom"));
+  assert.ok(captureHint("mic_only").includes("microphone"));
 });
 test("footerParts: the note's line in parts, so the narrow window can leave one out", () => {
   const note = { model: "claude-opus-5-5", inputTokens: 300, outputTokens: 200, cacheReadTokens: 0, cacheWriteTokens: 0, costUsd: 0.004, createdAtUtc: "2026-11-24T14:32:00.000Z" };

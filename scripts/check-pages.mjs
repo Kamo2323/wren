@@ -1067,6 +1067,18 @@ check("sidebar shows the recording dot", (await page.locator('.nav-item[data-pag
 await page.locator(".meetings-start").click();
 await page.waitForSelector(".meeting-view");
 check("recording meeting opens on Transcript", (await selectedTab())?.startsWith("Transcript"));
+check("capture pill shows Capturing Teams with a one-click All system audio switch",
+  (await page.locator(".mh-capture__label").textContent()) === "Capturing Teams" &&
+  (await page.getByRole("button", { name: "All system audio" }).count()) === 1);
+await page.getByRole("button", { name: "All system audio" }).click();
+await page.waitForFunction(() => document.querySelector(".mh-capture__label")?.textContent === "Capturing system audio", null, { timeout: 2000 });
+check("clicking All system audio switches live to Capturing system audio with Use Smart",
+  (await page.locator(".mh-capture__label").textContent()) === "Capturing system audio" &&
+  (await page.getByRole("button", { name: "Use Smart" }).count()) === 1);
+await page.getByRole("button", { name: "Use Smart" }).click();
+await page.waitForFunction(() => document.querySelector(".mh-capture__label")?.textContent === "Capturing Teams", null, { timeout: 2000 });
+check("clicking Use Smart returns to Capturing Teams",
+  (await page.locator(".mh-capture__label").textContent()) === "Capturing Teams");
 check("pending row shows while someone talks", (await page.locator(".tline--pending").count()) >= 1);
 const t1 = await page.locator(".mh-timer").textContent();
 await wait(1300);

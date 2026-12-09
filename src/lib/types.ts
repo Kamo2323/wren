@@ -1,5 +1,8 @@
 // Shapes shared with the Rust side. Rust structs use serde camelCase; these mirror them.
 import type { ResolvedTheme } from "./theme";
+import type { MeetingAudioSource } from "./meetingTypes";
+
+export type { MeetingAudioSource };
 
 /** What the session (Task 8) emits on "popup://state". Rust: enum with serde tag = "kind", camelCase. */
 export type PopupState =
@@ -101,6 +104,8 @@ export interface Settings {
   starfield: boolean;
   /** Name on the user's own meeting lines. */
   meetingName: string;
+  /** Default Meeting audio source: `"smart"` (Teams isolated when active, else all system audio) or `"allSound"`. */
+  meetingAudioSource: MeetingAudioSource;
   /** "claude-opus-5-5" | "claude-sonnet-5-5" */
   claudeModel: string;
   /** Save each meeting's Teams readings and lines next to its audio (off by default). */

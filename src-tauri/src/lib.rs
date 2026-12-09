@@ -456,6 +456,7 @@ pub fn run() {
             meetings::commands::meeting_start,
             meetings::commands::meeting_pause,
             meetings::commands::meeting_resume,
+            meetings::commands::meeting_set_audio_source,
             meetings::commands::meeting_stop,
             meetings::commands::meeting_stop_and_quit,
             meetings::commands::meeting_active,

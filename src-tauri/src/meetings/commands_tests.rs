@@ -54,15 +54,27 @@ fn active_meeting_serialises_camel_case() {
         started_at_utc: "2026-11-24T10:00:00.000Z".into(),
         elapsed_ms: 1234,
         capture_mode: CaptureMode::TeamsOnly,
+        audio_source: crate::settings::MeetingAudioSource::Smart,
         catching_up: false,
         speaking_me: true,
         speaking_them: false,
     };
     let v = serde_json::to_value(&a).unwrap();
-    for k in ["id", "status", "startedAtUtc", "elapsedMs", "captureMode", "catchingUp", "speakingMe", "speakingThem"] {
+    for k in [
+        "id",
+        "status",
+        "startedAtUtc",
+        "elapsedMs",
+        "captureMode",
+        "audioSource",
+        "catchingUp",
+        "speakingMe",
+        "speakingThem",
+    ] {
         assert!(v.get(k).is_some(), "missing {k}: {v}");
     }
     assert_eq!(v["captureMode"], "teams_only");
+    assert_eq!(v["audioSource"], "smart");
     assert_eq!(v["status"], "recording");
 }
 

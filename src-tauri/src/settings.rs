@@ -62,6 +62,20 @@ pub enum CodingStyle {
     Rewrite,
 }
 
+/// Default Meeting audio source: where Wren captures the other side of a call.
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Default)]
+#[serde(rename_all = "camelCase")]
+pub enum MeetingAudioSource {
+    /// Always capture all system audio (excluding Wren's own process tree).
+    #[serde(alias = "all_sound")]
+    AllSound,
+    /// Isolate Microsoft Teams when active, or capture all system audio otherwise.
+    /// An unknown value in the file reads as this.
+    #[default]
+    #[serde(other)]
+    Smart,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(default, rename_all = "camelCase")]
 pub struct AiCleanupSettings {
@@ -458,6 +472,9 @@ pub struct Settings {
     /// The user's name: on their own meeting lines (meetings spec §5.3) and the Home greeting.
     /// Empty on a fresh profile (meeting lines then say "Me"); a name the user saved is kept.
     pub meeting_name: String,
+    /// Default Meeting audio source: `Smart` (Teams isolated when active, else all system audio) or
+    /// `AllSound` (always all system audio, excluding Wren).
+    pub meeting_audio_source: MeetingAudioSource,
     /// Claude model for enhanced meeting notes (meetings spec §5.4).
     pub claude_model: String,
     /// Save each meeting's Teams readings and lines to `call-diagnostics.jsonl` (off; deleted with the audio).
@@ -489,6 +506,7 @@ impl Default for Settings {
             theme: Some("dark".into()),
             starfield: false,
             meeting_name: String::new(),
+            meeting_audio_source: MeetingAudioSource::Smart,
             claude_model: "claude-opus-5-5".into(),
             save_call_diagnostics: false,
             cohere_offer_resolved: true,
@@ -962,5 +980,38 @@ mod tests {
             Settings::load(&path).dictation_shortcut.keys,
             vec![ModifierKey::LeftCtrl, ModifierKey::LeftMeta]
         );
+    }
+
+    #[test]
+    fn meeting_audio_source_defaults_migrates_and_round_trips() {
+        assert_eq!(Settings::default().meeting_audio_source, MeetingAudioSource::Smart);
+        assert_eq!(serde_json::to_value(MeetingAudioSource::Smart).unwrap(), "smart");
+        assert_eq!(serde_json::to_value(MeetingAudioSource::AllSound).unwrap(), "allSound");
+
+        let dir = temp_dir("meeting-audio-source");
+        let _cleanup = Cleanup(dir.clone());
+        let path = dir.join("settings.json");
+
+        // Pre-existing settings.json missing meetingAudioSource migrates cleanly to Smart.
+        std::fs::write(&path, r#"{"version":1,"typingWpm":60,"meetingName":"Max"}"#).unwrap();
+        let migrated = Settings::load(&path);
+        assert_eq!(migrated.meeting_audio_source, MeetingAudioSource::Smart);
+        assert_eq!(migrated.meeting_name, "Max");
+        assert!(!dir.join("settings.json.bad").exists());
+
+        // Round-trip AllSound in camelCase.
+        let mut s = migrated;
+        s.meeting_audio_source = MeetingAudioSource::AllSound;
+        s.save(&path).unwrap();
+        let raw = std::fs::read_to_string(&path).unwrap();
+        assert!(raw.contains(r#""meetingAudioSource": "allSound""#), "{raw}");
+        assert_eq!(Settings::load(&path).meeting_audio_source, MeetingAudioSource::AllSound);
+
+        // Snake-case alias and unknown values don't throw the file away.
+        std::fs::write(&path, r#"{"version":1,"meetingAudioSource":"all_sound"}"#).unwrap();
+        assert_eq!(Settings::load(&path).meeting_audio_source, MeetingAudioSource::AllSound);
+        std::fs::write(&path, r#"{"version":1,"typingWpm":64,"meetingAudioSource":"futureMode"}"#).unwrap();
+        let unknown = Settings::load(&path);
+        assert_eq!((unknown.typing_wpm, unknown.meeting_audio_source), (64, MeetingAudioSource::Smart));
     }
 }
