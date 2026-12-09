@@ -1,6 +1,6 @@
 # Ticket 06: Bundle identifier, public repo docs, and v0.2.0 release metadata
 
-**Status:** ready-for-agent
+**Status:** resolved
 **Type:** task
 **Spec:** `.scratch/public-release/spec.md` (Decision 7)
 **Blocked by:** 05
@@ -34,3 +34,6 @@ Switch Wren to its neutral open-source bundle identifier (`io.github.kamo2323.wr
 - All image links in `README.md` resolve to committed PNG files.
 
 ## Comments
+
+- Resolved on `feat/v0.2.0-public-release`: switched bundle identifier to `io.github.kamo2323.wren` (`tauri.conf.json`, `.github/workflows/release.yml`, `docs/RELEASING.md`), bumped metadata to `0.2.0` (`package.json`, `src-tauri/Cargo.toml`, `src-tauri/Cargo.lock`, `tauri.conf.json`), rewrote `README.md` with fresh C2 screenshots committed in `docs/screenshots/readme/`, and added `CONTRIBUTING.md` and `.github/ISSUE_TEMPLATE/{bug_report,feature_request}.yml`.
+- Verified: `git grep 'com\.maximilian\.wren'` clean outside historical docs/handoff, `node scripts/nsis-template.mjs --check` exit 0, `npm run build` exit 0, `node scripts/unit-tests.mjs` (`all unit tests passed`), `cargo test --manifest-path src-tauri/Cargo.toml --lib` (`600 passed; 0 failed; 18 ignored`).

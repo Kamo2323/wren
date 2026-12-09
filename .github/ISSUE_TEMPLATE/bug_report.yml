@@ -1,0 +1,61 @@
+name: Bug report
+description: Report a problem with Wren
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: Thanks for reporting a bug. Please include your OS, hardware, and clear steps so we can reproduce it.
+  - type: dropdown
+    id: platform
+    attributes:
+      label: Operating system
+      options:
+        - Windows 11 (x64)
+        - Windows 10 (x64)
+        - macOS (Apple Silicon)
+        - Other
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Wren version
+      description: Found in Settings -> History & Updates.
+      placeholder: e.g. 0.2.0
+    validations:
+      required: true
+  - type: input
+    id: hardware
+    attributes:
+      label: Hardware and speech tier
+      description: Mention your GPU/CPU (e.g. NVIDIA RTX 3060, Windows CPU-only, Apple M2) and active speech model.
+      placeholder: e.g. RTX 3060 Ti, Cohere Transcribe 2 Nano
+  - type: textarea
+    id: description
+    attributes:
+      label: What happened?
+      description: Describe the bug clearly.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Open Wren
+        2. Hold your dictation shortcut
+        3. ...
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behavior
+      description: What did you expect to happen instead?
+  - type: textarea
+    id: logs
+    attributes:
+      label: Relevant logs (optional)
+      description: Logs live in `%LOCALAPPDATA%\Wren\logs\` on Windows or `~/Library/Application Support/Wren/logs/` on macOS. Wren logs never record your spoken words.
+      render: text

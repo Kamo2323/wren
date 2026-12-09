@@ -1,8 +1,10 @@
 [package]
 name = "wren"
-version = "0.1.0"
-description = "Wren — local dictation"
+version = "0.2.0"
+description = "Free, local desktop dictation and meeting transcription for Windows and macOS"
 authors = ["Maximilian Haskell"]
+homepage = "https://github.com/Kamo2323/wren"
+repository = "https://github.com/Kamo2323/wren"
 license = "MIT"
 edition = "2024"
 

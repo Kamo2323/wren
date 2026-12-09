@@ -1,6 +1,6 @@
 # Wren — handoff and decision log
 
-## Wren v0.2.0 public open-source release: Tickets 01 to 05 resolved, Ticket 06 next (2026-12-09)
+## Wren v0.2.0 public open-source release: Tickets 01 to 06 resolved, Ticket 07 next (2026-12-09)
 
 - **Branch:** `feat/v0.2.0-public-release`. Not pushed; no PR opened yet (will supersede placeholder PR #16 `plan/onboarding`).
 - **Completed:**
@@ -9,9 +9,10 @@
   - **Ticket 02 (`resolved`, `5fd2189`):** Customizable modifier-only **Dictation shortcut** (`DictationShortcut`, presets, validation, generalized `ChordMachine`, Windows `hook.rs` + macOS `macos.rs` live reload, `recorder.rs`, `useDictationShortcut.ts`).
   - **Ticket 03 (`resolved`, `b5ff821`):** General **Meeting audio source** (`Smart` -> `AllSound` fallback when Teams is absent, `AllSound` override, live `meeting_set_audio_source`, updated Meetings copy and status pill).
   - **Ticket 04 (`resolved`, `c42e2b0`):** Reorganized `Settings.tsx` into 8 sections (`General`, `Microphone`, `Dictation`, `Speech engine`, `Learning`, `AI features (optional)`, `Meeting notes`, `History & Updates`), built reusable `ShortcutPicker.tsx`, made `Other dictation apps` conditional, removed "Claude app's text box" copy (`watcher/mod.rs`), switched formatting to OS locale via `displayLocale()`.
-  - **Ticket 05 (`resolved`):** Built the full-window C2 **Welcome guide** (`WelcomeGuide.tsx`, `welcome.css`, `onboarding_completed` migration in `settings.rs` + `lib.rs`, background speech setup on Step 1, auto-skip Step 5 when ready, Settings replay). Verified: `cargo test --lib` `600 passed; 0 failed; 18 ignored`, `tsc` exit `0`, `npm run build` exit `0`, `unit-tests.mjs` `all unit tests passed`, `check-pages.mjs` `all checks passed`, Windows + Mac `shots.mjs` clean and visually inspected.
-- **Not done:** Tickets `06` (bundle ID `io.github.kamo2323.wren`, `0.2.0` metadata, public `README.md`, `CONTRIBUTING.md`, issue templates) and `07` (two-axis review and Windows + macOS verification).
-- **Exact next step:** Implement Ticket `06` (`06-bundle-id-repo-docs-and-release-prep.md`) on `feat/v0.2.0-public-release`.
+  - **Ticket 05 (`resolved`, `db634ee`):** Built the full-window C2 **Welcome guide** (`WelcomeGuide.tsx`, `welcome.css`, `onboarding_completed` migration in `settings.rs` + `lib.rs`, background speech setup on Step 1, auto-skip Step 5 when ready, Settings replay). Verified: `cargo test --lib` `600 passed; 0 failed; 18 ignored`, `tsc` exit `0`, `npm run build` exit `0`, `unit-tests.mjs` `all unit tests passed`, `check-pages.mjs` `all checks passed`, Windows + Mac `shots.mjs` clean and visually inspected.
+  - **Ticket 06 (`resolved`):** Switched bundle ID to `io.github.kamo2323.wren` (`tauri.conf.json`, `.github/workflows/release.yml`, `docs/RELEASING.md`), updated package metadata to `0.2.0` (`package.json`, `src-tauri/Cargo.toml`, `src-tauri/Cargo.lock`, `tauri.conf.json`), rewrote `README.md` with 4 fresh C2 screenshots in `docs/screenshots/readme/`, and added `CONTRIBUTING.md` plus `.github/ISSUE_TEMPLATE/{bug_report,feature_request}.yml`. Verified: `nsis-template.mjs --check`, `npm run build`, `unit-tests.mjs`, and `cargo test --lib` (`600 passed; 0 failed; 18 ignored`) all passed.
+- **Not done:** Ticket `07` (two-axis code review, fixes, Windows + linked Mac automated tests, visual & live verification, PR superseding PR #16).
+- **Exact next step:** Execute Ticket `07` (`07-review-and-cross-platform-verification.md`) on `feat/v0.2.0-public-release`.
 
 ## Cohere Transcribe 2 Nano default and Model picker: all 6 tickets resolved, ready to merge and release (2026-12-09)
 
