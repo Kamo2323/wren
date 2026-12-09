@@ -239,6 +239,72 @@ def test_gpu_biased_select_matches_trie(tr):
         assert got == trie.apply_and_select(logits)
 
 
+# ---------------------------------------------------------------- runaway guard (finding 5)
+# The token cap and the repeat trim live in cohere_guard.py, shared with the Windows decoder. These
+# check that both MLX loops (plain and glossary-biased) call them. They wrap the compiled step so it
+# returns a chosen token instead of the model's, and restore it afterwards.
+
+LOOP_TOKEN = 1000
+
+
+def _forced_steps(tr, monkeypatch, attr, tokens):
+    """Make runner.<attr> return the next token from `tokens` (an iterator), with the real KV cache."""
+    mx = tr._mx
+    real = getattr(tr.runner, attr)
+    calls = {"n": 0}
+
+    def forced(*args):
+        out = real(*args)
+        calls["n"] += 1
+        return (mx.array([next(tokens)], dtype=mx.int32), *out[1:])
+
+    monkeypatch.setattr(tr.runner, attr, forced)
+    return calls
+
+
+def _short_chunk():
+    return cmb._default_read_wav(FIX_SHORT)[: 16000 * 3]
+
+
+@needs_model
+@pytest.mark.parametrize("biased", [False, True])
+def test_a_runaway_loop_is_trimmed_to_one_copy(tr, monkeypatch, biased):
+    import itertools
+
+    attr = "step_biased_fn" if biased else "step_fn"
+    calls = _forced_steps(tr, monkeypatch, attr, itertools.repeat(LOOP_TOKEN))
+    trie, _ = tr._glossary(["Wren"] if biased else [])
+    mel, seq_len = tr.mel_extractor(_short_chunk())
+    ids = tr.runner.decode_chunk(mel, seq_len, tr.prompt_tokens("en", "verbatim"), trie=trie, max_tokens=400)
+    assert ids[-1] == LOOP_TOKEN and ids.count(LOOP_TOKEN) == 1, ids
+    assert calls["n"] < 40, "stopped by the repeat trim, not by the 400-token budget"
+
+
+@needs_model
+@pytest.mark.parametrize("biased", [False, True])
+def test_the_token_budget_stops_a_decoder_that_never_repeats(tr, monkeypatch, biased):
+    import itertools
+
+    attr = "step_biased_fn" if biased else "step_fn"
+    _forced_steps(tr, monkeypatch, attr, itertools.count(2000))
+    trie, _ = tr._glossary(["Wren"] if biased else [])
+    mel, seq_len = tr.mel_extractor(_short_chunk())
+    ids = tr.runner.decode_chunk(mel, seq_len, tr.prompt_tokens("en", "verbatim"), trie=trie, max_tokens=37)
+    assert len(ids) == 37
+
+
+@needs_model
+def test_each_chunk_gets_the_duration_budget(tr, monkeypatch):
+    from wren_sidecar import cohere_guard
+
+    seen = []
+    real = tr.runner.decode_chunk
+    monkeypatch.setattr(tr.runner, "decode_chunk", lambda *a, **kw: seen.append(kw.get("max_tokens")) or real(*a, **kw))
+    chunk = _short_chunk()
+    tr._decode_chunk(chunk, tr.prompt_tokens("en", "verbatim"), None)
+    assert seen == [cohere_guard.max_tokens_for_duration(chunk.shape[0] / 16000)]
+
+
 @needs_model
 def test_trie_root_check_uses_contents_not_identity(tr):
     """The real glossary_bias module may return fresh arrays; decoding must not depend on identity."""

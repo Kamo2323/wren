@@ -46,8 +46,10 @@ from typing import Any, Callable
 import numpy as np
 
 try:
+    from .cohere_guard import max_tokens_for_duration, stop_decoding
     from .glossary_bias import ConservativeGlossaryPostCorrector, GlossaryTrie
 except ImportError:  # standalone dev checkout next to the glossary_bias shim
+    from cohere_guard import max_tokens_for_duration, stop_decoding  # type: ignore[no-redef]
     from glossary_bias import ConservativeGlossaryPostCorrector, GlossaryTrie  # type: ignore[no-redef]
 
 SAMPLE_RATE = 16000
@@ -733,8 +735,17 @@ class _CompiledCohereRunner:
     # ---- decoding
 
     def decode_chunk(
-        self, mel: Any, seq_len: int, prompt_ids: tuple[int, ...], *, trie: GlossaryTrie | None = None
+        self,
+        mel: Any,
+        seq_len: int,
+        prompt_ids: tuple[int, ...],
+        *,
+        trie: GlossaryTrie | None = None,
+        max_tokens: int | None = None,
     ) -> list[int]:
+        """Greedy decode of one chunk. `max_tokens` is the chunk's runaway budget
+        (`cohere_guard.max_tokens_for_duration`); the repeat trim runs on every token. On a chunk that
+        doesn't loop and stays under the budget, the tokens are exactly what the model chose."""
         mx = self.mx
         if self.shapeless:
             # Frames past seq_len are zero, the same as the convolutions' own zero padding.
@@ -754,6 +765,8 @@ class _CompiledCohereRunner:
         logits0, kv = pre[0], pre[1:]
         offset = len(prompt_ids)
         budget = self.max_decode_len - offset
+        if max_tokens is not None:
+            budget = min(budget, int(max_tokens))
         if budget <= 0:
             return []
         eos = self.eos_token_id
@@ -769,10 +782,13 @@ class _CompiledCohereRunner:
                 if tok == eos:
                     return tokens
                 tokens.append(tok)
+                if stop_decoding(tokens, budget):
+                    return tokens
                 cur, kv = out[0], out[1:]
             tok = int(cur.item())
             if tok != eos:
                 tokens.append(tok)
+                stop_decoding(tokens, budget)
             return tokens
 
         # Glossary biasing. Most tokens leave the trie at its root, so step i+1 is queued with the
@@ -798,6 +814,8 @@ class _CompiledCohereRunner:
             if tok == eos:
                 return tokens
             tokens.append(tok)
+            if stop_decoding(tokens, budget):
+                return tokens
             trie.step(tok)
             ids, deltas = trie.active_biases()
             ids = np.asarray(ids, dtype=np.int32)
@@ -811,6 +829,7 @@ class _CompiledCohereRunner:
         tok = int(cur.item())
         if tok != eos:
             tokens.append(tok)
+            stop_decoding(tokens, budget)
         return tokens
 
 
@@ -946,7 +965,8 @@ class CohereMlxTranscriber:
         mel, seq_len = self.mel_extractor(chunk)
         if seq_len <= 0:
             return ""
-        ids = self.runner.decode_chunk(mel, seq_len, prompt_ids, trie=trie)
+        budget = max_tokens_for_duration(chunk.shape[0] / SAMPLE_RATE)
+        ids = self.runner.decode_chunk(mel, seq_len, prompt_ids, trie=trie, max_tokens=budget)
         return self.tokenizer.decode(ids, skip_special_tokens=True).strip() if ids else ""
 
     def transcribe_array(

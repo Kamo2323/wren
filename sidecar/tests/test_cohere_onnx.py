@@ -571,28 +571,7 @@ def test_split_matches_upstream_reference_including_last_window_edge():
 # --------------------------------------------------------------------------- loop guards
 
 
-def test_repetition_guard_keeps_short_real_repeats_and_trims_runaway_loops():
-    from wren_sidecar import cohere_onnx_backend as cob
-
-    guard = cob.CohereOnnxTranscriber._detect_repetition_trim
-    # Real speech: "ha ha ha ha ha ha ha ha" is one token x8; "no, no, no, no" is a 2-gram x4.
-    assert guard([605] * 8) is None
-    assert guard([697, 13784] * 4 + [697]) is None
-    assert guard([7, 8, 9] + [102, 110, 120] * 5) is None
-    # Runaway loops: keep one copy of the loop, drop the rest.
-    assert guard([1, 2, 3] + [605] * 16) == 4
-    assert guard([9] + [102, 110] * 8) == 3
-    assert guard([5] + [102, 110, 120, 130] * 8) == 5
-
-
-def test_token_budget_scales_with_audio_duration():
-    from wren_sidecar import cohere_onnx_backend as cob
-
-    caps = [cob.max_tokens_for_duration(s) for s in (0.5, 1.0, 5.0, 10.0, 35.0)]
-    assert caps == sorted(caps)
-    assert caps[1] < 64
-    assert caps[-1] <= 506
-    assert cob.max_tokens_for_duration(1000.0) == 506
+# The repeat trim and the token budget are tested in test_cohere_guard.py (shared with the Mac backend).
 
 
 # --------------------------------------------------------------------------- decoder file selection
