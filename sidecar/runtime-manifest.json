@@ -1,5 +1,5 @@
 {
-  "_comment": "Pinned speech runtime for Wren's in-app first-run setup (src-tauri/src/runtime_setup). The developer scripts scripts/setup-runtime.ps1 and scripts/setup-runtime.sh use the same model repos and revisions (scripts/unit-tests.mjs checks they agree). Byte counts for Python and packages are estimates for the UI; model files are exact and SHA-256 verified.",
+  "_comment": "Pinned speech runtime for Wren's in-app first-run setup (src-tauri/src/runtime_setup). The developer scripts scripts/setup-runtime.ps1 and scripts/setup-runtime.sh use the same model repos and revisions (scripts/unit-tests.mjs checks they agree). Byte counts for Python and packages are estimates for the UI; model files are exact and SHA-256 verified. catalog lists the Model picker's rows. A model file may set remotePath (its path inside the repo; it still lands flat under name) and repo + revision (when it comes from another repo than its model).",
   "version": 1,
   "python": "3.12",
   "uv": {
@@ -23,13 +23,16 @@
       "verifyImports": [
         "ctranslate2",
         "faster_whisper",
-        "onnxruntime"
+        "onnxruntime",
+        "tokenizers",
+        "dist:onnxruntime-gpu",
+        "dist:nvidia-cuda-runtime-cu12"
       ],
       "pythonDownloadBytes": 30000000,
       "packagesDownloadBytes": 1900000000,
       "runtimeDiskBytes": 3200000000,
       "models": [
-        "parakeet-tdt-v2",
+        "cohere-transcribe-2.0-nano",
         "small.en"
       ]
     },
@@ -39,18 +42,108 @@
         "mlx.core",
         "parakeet_mlx",
         "mlx_whisper",
-        "faster_whisper"
+        "faster_whisper",
+        "tokenizers"
       ],
       "pythonDownloadBytes": 20000000,
       "packagesDownloadBytes": 345000000,
       "runtimeDiskBytes": 1120000000,
       "models": [
-        "parakeet-tdt-v2-q8",
+        "cohere-transcribe-2.0-nano-8bit",
         "small.en"
       ]
     }
   },
   "models": {
+    "cohere-transcribe-2.0-nano": {
+      "repo": "Masterx/cohere-transcribe-2.0-nano-ONNX",
+      "revision": "631c0c4e359270fa367d66941638e028265efdc4",
+      "required": [
+        "decoder_static_fp16.onnx_data"
+      ],
+      "files": [
+        {
+          "name": "config.json",
+          "size": 1936,
+          "sha256": "257e3681520efc671c34dc065cb04efdb93cb0688ace7654ea2662e5ee506d95"
+        },
+        {
+          "name": "tokenizer.json",
+          "size": 1816684,
+          "sha256": "e1d0e811976d86979b8d4320d26b52c626b45588b1d9bb39846613bdb054fee5"
+        },
+        {
+          "name": "encoder_model_fp16.onnx",
+          "size": 959736,
+          "sha256": "b2ea3019521d6f700d7ef1365d6962e097a1ae84bd0d6a77a1847efd63167168",
+          "remotePath": "onnx/encoder_model_fp16.onnx"
+        },
+        {
+          "name": "encoder_model_fp16.onnx_data",
+          "size": 733889024,
+          "sha256": "86f4cf1b42cc3f48e15e2222b2970386d4e6a4709f890c75843196951add1d65",
+          "remotePath": "onnx/encoder_model_fp16.onnx_data"
+        },
+        {
+          "name": "decoder_static_fp16.onnx",
+          "size": 137493,
+          "sha256": "7f33ad3979fda605381d2ff300136ece810b8cb0731d214c5c914d01460114de",
+          "repo": "Kamo23/cohere-transcribe-2.0-nano-wren-onnx",
+          "revision": "6921adc6fb75f31880f7eacfd3ce5060b70bfa72"
+        },
+        {
+          "name": "decoder_static_fp16.onnx_data",
+          "size": 184584192,
+          "sha256": "085c304099e9f41c8b8787bfe242032bbfc48971d58af725c7257a6b7bee6b40",
+          "repo": "Kamo23/cohere-transcribe-2.0-nano-wren-onnx",
+          "revision": "6921adc6fb75f31880f7eacfd3ce5060b70bfa72"
+        }
+      ]
+    },
+    "cohere-transcribe-2.0-nano-8bit": {
+      "repo": "mlx-community/cohere-transcribe-2.0-nano-8bit",
+      "revision": "a672c2ff33b580749bd81473b4526a1a0b021e9f",
+      "required": [
+        "model.safetensors"
+      ],
+      "files": [
+        {
+          "name": "model.safetensors",
+          "size": 564756357,
+          "sha256": "f2f6c7d47702ff49b4b17d94f1876d92e136d6abfd74cc2364ddf0769764790f"
+        },
+        {
+          "name": "config.json",
+          "size": 2422,
+          "sha256": "1d19bb6e8606415cc7471971fc8dd9fb06793167c2205a926584f1e98a73bc59"
+        },
+        {
+          "name": "tokenizer.json",
+          "size": 1816684,
+          "sha256": "e1d0e811976d86979b8d4320d26b52c626b45588b1d9bb39846613bdb054fee5"
+        },
+        {
+          "name": "processor_config.json",
+          "size": 1187,
+          "sha256": "c6b8badb39b4621af0348edf9c2fca088ff178d8b6e664933c5023ced493b773"
+        },
+        {
+          "name": "generation_config.json",
+          "size": 250,
+          "sha256": "66f1c7bee7c16a0ec29b660a9c178693aa3aebc527b5b49491eae5485f947bf4"
+        },
+        {
+          "name": "special_tokens_map.json",
+          "size": 4086,
+          "sha256": "d385b32b139031cd70ae6d5010b6ad47803e4e5e672418a8e2a10353eddb09bf"
+        },
+        {
+          "name": "tokenizer_config.json",
+          "size": 4238,
+          "sha256": "9acb489676f6933e83f121cb0974d1f055b283dca5b7bf7c99cc647c7942abc3"
+        }
+      ]
+    },
     "parakeet-tdt-v2": {
       "repo": "csukuangfj/sherpa-onnx-nemo-parakeet-tdt-0.6b-v2-fp16",
       "revision": "a6cc4e24ed264a93a17575dad416dacc4238497a",
@@ -189,5 +282,55 @@
         }
       ]
     }
-  }
+  },
+  "catalog": [
+    {
+      "id": "cohere-nano",
+      "label": "Cohere Transcribe 2 Nano",
+      "description": "Fewer errors than Parakeet in Wren's tests. Drops ums from dictation.",
+      "requiresPlatformPackages": true,
+      "platforms": {
+        "windows-x86_64": {
+          "model": "cohere-transcribe-2.0-nano",
+          "computeType": "fp16"
+        },
+        "macos-aarch64": {
+          "model": "cohere-transcribe-2.0-nano-8bit",
+          "computeType": "q8"
+        }
+      }
+    },
+    {
+      "id": "parakeet-v2",
+      "label": "Parakeet TDT v2",
+      "description": "Fastest. English only.",
+      "requiresPlatformPackages": true,
+      "platforms": {
+        "windows-x86_64": {
+          "model": "parakeet-tdt-v2",
+          "computeType": "fp16"
+        },
+        "macos-aarch64": {
+          "model": "parakeet-tdt-v2-q8",
+          "computeType": "q8"
+        }
+      }
+    },
+    {
+      "id": "whisper-turbo",
+      "label": "Whisper Large v3 Turbo",
+      "description": "Slower. Takes your Dictionary as a text prompt.",
+      "requiresPlatformPackages": false,
+      "platforms": {
+        "windows-x86_64": {
+          "model": "large-v3-turbo",
+          "computeType": "int8_float16"
+        },
+        "macos-aarch64": {
+          "model": "large-v3-turbo-q4",
+          "computeType": "q4"
+        }
+      }
+    }
+  ]
 }

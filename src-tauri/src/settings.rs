@@ -22,12 +22,17 @@ pub struct EngineSettings {
     pub cpu_fallback_model: String,
 }
 
+impl EngineSettings {
+    /// The default Speech model folder and its compute type: Cohere Transcribe 2 Nano (8-bit MLX on
+    /// the Mac, FP16 ONNX on Windows).
+    pub fn default_model_and_compute() -> (&'static str, &'static str) {
+        if cfg!(target_os = "macos") { ("cohere-transcribe-2.0-nano-8bit", "q8") } else { ("cohere-transcribe-2.0-nano", "fp16") }
+    }
+}
+
 impl Default for EngineSettings {
     fn default() -> Self {
-        #[cfg(target_os = "macos")]
-        let (model, compute_type) = ("parakeet-tdt-v2-q8", "q8");
-        #[cfg(not(target_os = "macos"))]
-        let (model, compute_type) = ("parakeet-tdt-v2", "fp16");
+        let (model, compute_type) = Self::default_model_and_compute();
         Self {
             model: model.into(),
             compute_type: compute_type.into(),
@@ -117,6 +122,11 @@ pub struct Settings {
     pub claude_model: String,
     /// Save each meeting's Teams readings and lines to `call-diagnostics.jsonl` (off; deleted with the audio).
     pub save_call_diagnostics: bool,
+    /// The one-time offer to switch to Cohere Transcribe 2 Nano has been answered (dismissed, or a
+    /// model picked in the Model picker). A new install starts answered; a settings file saved before
+    /// the flag existed reads `false`, so an updater on Parakeet or Whisper sees the offer once.
+    #[serde(default)]
+    pub cohere_offer_resolved: bool,
 }
 
 impl Default for Settings {
@@ -137,11 +147,36 @@ impl Default for Settings {
             meeting_name: String::new(),
             claude_model: "claude-opus-5-5".into(),
             save_call_diagnostics: false,
+            cohere_offer_resolved: true,
         }
     }
 }
 
 impl Settings {
+    /// Show the Cohere Transcribe 2 Nano offer: not answered yet, and the engine is an unmodified
+    /// prior default (a Model picker model other than Cohere Nano, with that model's compute type).
+    /// A custom model or compute type is the user's own choice and is never offered a switch.
+    pub fn show_cohere_upgrade_offer(&self) -> bool {
+        use crate::runtime_setup::manifest;
+        !self.cohere_offer_resolved
+            && manifest::catalog_entry_for_folder(&self.engine.model)
+                .is_some_and(|(entry, pick)| entry.id != "cohere-nano" && pick.compute_type == self.engine.compute_type)
+    }
+
+    /// The offer is answered for good.
+    pub fn resolve_cohere_offer(&mut self) {
+        self.cohere_offer_resolved = true;
+    }
+
+    /// Only the Model picker commands change the engine model, its compute type and the offer flag.
+    /// A whole-settings save from a page that loaded its copy earlier keeps the current values, so a
+    /// later switch or field change can't put the previous model back.
+    pub fn keep_picker_state(&mut self, current: &Settings) {
+        self.engine.model = current.engine.model.clone();
+        self.engine.compute_type = current.engine.compute_type.clone();
+        self.cohere_offer_resolved = current.cohere_offer_resolved;
+    }
+
     /// Load from `path`; a missing or unreadable file gives defaults (a corrupt file is kept aside as `.bad`).
     pub fn load(path: &Path) -> Self {
         match std::fs::read_to_string(path) {
@@ -328,6 +363,94 @@ mod tests {
         let s = Settings::load(&path);
         assert_eq!((s.typing_wpm, s.ai_cleanup.coding_style), (61, CodingStyle::Rewrite));
         assert_eq!(serde_json::to_value(CodingStyle::Tidy).unwrap(), "tidy");
+    }
+
+    /// A settings file from before the Cohere update, on the given engine.
+    fn pre_update_file(dir: &std::path::Path, model: &str, compute: &str) -> std::path::PathBuf {
+        let path = dir.join("settings.json");
+        let text = format!(
+            r#"{{"version":1,"engine":{{"model":"{model}","computeType":"{compute}","beamSize":1,"language":"en","vadFilter":true,"conditionOnPreviousText":false,"cpuFallbackModel":"small.en"}},"typingWpm":60}}"#
+        );
+        std::fs::write(&path, text).unwrap();
+        path
+    }
+
+    /// The prior defaults on this platform: Parakeet (v0.1.20 to now) and Whisper (v0.1.19 and older).
+    fn prior_defaults() -> [(&'static str, &'static str); 2] {
+        if cfg!(target_os = "macos") {
+            [("parakeet-tdt-v2-q8", "q8"), ("large-v3-turbo-q4", "q4")]
+        } else {
+            [("parakeet-tdt-v2", "fp16"), ("large-v3-turbo", "int8_float16")]
+        }
+    }
+
+    #[test]
+    fn a_new_install_starts_on_cohere_nano_with_the_offer_answered() {
+        let d = Settings::default();
+        let (model, compute) = EngineSettings::default_model_and_compute();
+        assert_eq!((d.engine.model.as_str(), d.engine.compute_type.as_str()), (model, compute));
+        if cfg!(target_os = "macos") {
+            assert_eq!((model, compute), ("cohere-transcribe-2.0-nano-8bit", "q8"));
+        } else {
+            assert_eq!((model, compute), ("cohere-transcribe-2.0-nano", "fp16"));
+        }
+        assert!(d.cohere_offer_resolved);
+        assert!(!d.show_cohere_upgrade_offer());
+        let dir = temp_dir("cohere-new");
+        let _cleanup = Cleanup(dir.clone());
+        assert!(Settings::load(&dir.join("settings.json")).cohere_offer_resolved, "no file yet");
+    }
+
+    #[test]
+    fn an_updater_keeps_parakeet_or_whisper_and_is_offered_cohere_once() {
+        let dir = temp_dir("cohere-update");
+        let _cleanup = Cleanup(dir.clone());
+        for (model, compute) in prior_defaults() {
+            let mut s = Settings::load(&pre_update_file(&dir, model, compute));
+            assert_eq!((s.engine.model.as_str(), s.engine.compute_type.as_str()), (model, compute), "kept as it was");
+            assert!(!s.cohere_offer_resolved, "{model}: a file from before the flag existed");
+            assert_eq!(s.show_cohere_upgrade_offer(), crate::runtime_setup::manifest::platform_key().is_some(), "{model}");
+            // Dismissed (or a model picked): gone for good, across a save and a restart.
+            s.resolve_cohere_offer();
+            assert!(!s.show_cohere_upgrade_offer());
+            let path = dir.join("saved.json");
+            s.save(&path).unwrap();
+            let again = Settings::load(&path);
+            assert!(again.cohere_offer_resolved && !again.show_cohere_upgrade_offer());
+            assert_eq!(again.engine.model, model);
+        }
+    }
+
+    #[test]
+    fn a_custom_or_changed_engine_is_left_alone_and_never_offered() {
+        let dir = temp_dir("cohere-custom");
+        let _cleanup = Cleanup(dir.clone());
+        let (parakeet, _) = prior_defaults()[0];
+        for (model, compute) in [("my-own-model", "int8"), ("D:/models/tuned-whisper", "float16"), (parakeet, "int8")] {
+            let s = Settings::load(&pre_update_file(&dir, model, compute));
+            assert_eq!((s.engine.model.as_str(), s.engine.compute_type.as_str()), (model, compute), "untouched");
+            assert!(!s.cohere_offer_resolved);
+            assert!(!s.show_cohere_upgrade_offer(), "{model}/{compute} is not an unmodified prior default");
+        }
+        // Already on Cohere Nano: nothing to offer.
+        let (model, compute) = EngineSettings::default_model_and_compute();
+        assert!(!Settings::load(&pre_update_file(&dir, model, compute)).show_cohere_upgrade_offer());
+    }
+
+    #[test]
+    fn a_stale_settings_save_cannot_undo_the_model_pickers_choice() {
+        let mut current = Settings::default();
+        let (parakeet, fp) = prior_defaults()[0];
+        current.engine.model = parakeet.into();
+        current.engine.compute_type = fp.into();
+        current.cohere_offer_resolved = true;
+        // The Settings page still holds the copy it loaded before the switch.
+        let mut incoming = Settings { cohere_offer_resolved: false, typing_wpm: 72, ..Settings::default() };
+        incoming.engine.beam_size = 3;
+        incoming.keep_picker_state(&current);
+        assert_eq!((incoming.engine.model.as_str(), incoming.engine.compute_type.as_str()), (parakeet, fp));
+        assert!(incoming.cohere_offer_resolved);
+        assert_eq!((incoming.typing_wpm, incoming.engine.beam_size), (72, 3), "everything else is the page's");
     }
 
     #[test]

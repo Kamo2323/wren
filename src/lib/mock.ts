@@ -1,7 +1,7 @@
 // Made-up sample data for screenshots and for running the UI in a plain browser (no Tauri).
 // Never real transcripts. British English, the sort of thing someone dictates to Claude while coding.
 
-import type { DictionaryEntry, Stats, TranscriptionRow } from "./types";
+import type { DictionaryEntry, SpeechModelEntry, SpeechModels, Stats, TranscriptionRow } from "./types";
 
 const MIN = 60_000;
 
@@ -237,4 +237,108 @@ export function mockDictionary(now = Date.now()): DictionaryEntry[] {
     // the user said no to this one
     rep("affect", "effect", "learnedPaste", 0, 5, "disabled", 2),
   ];
+}
+
+// ---------- Model picker (Ticket 05) ----------
+
+type PickerPlatform = "windows" | "macos";
+
+/** The three picker models as `speech_models_list` reports them on each platform (sizes from
+ *  sidecar/runtime-manifest.json). Nothing installed and nothing active: the scenario says which. */
+function pickerCatalog(platform: PickerPlatform): SpeechModelEntry[] {
+  const mac = platform === "macos";
+  const entry = (id: string, label: string, description: string, model: string, computeType: string, downloadBytes: number): SpeechModelEntry => ({
+    id,
+    label,
+    description,
+    model,
+    computeType,
+    downloadBytes,
+    diskBytes: 0,
+    installed: false,
+    active: false,
+    downloadable: true,
+    removable: false,
+    needsRuntimeUpdate: false,
+    custom: false,
+  });
+  return [
+    entry("cohere-nano", "Cohere Transcribe 2 Nano", "Fewer errors than Parakeet in Wren's tests. Drops ums from dictation.", mac ? "cohere-transcribe-2.0-nano-8bit" : "cohere-transcribe-2.0-nano", mac ? "q8" : "fp16", mac ? 566_585_224 : 921_389_065),
+    entry("parakeet-v2", "Parakeet TDT v2", "Fastest. English only.", mac ? "parakeet-tdt-v2-q8" : "parakeet-tdt-v2", mac ? "q8" : "fp16", mac ? 736_523_035 : 1_257_157_987),
+    entry("whisper-turbo", "Whisper Large v3 Turbo", "Slower. Takes your Dictionary as a text prompt.", mac ? "large-v3-turbo-q4" : "large-v3-turbo", mac ? "q4" : "int8_float16", mac ? 463_665_005 : 1_621_665_983),
+  ];
+}
+
+/** Picker states for the browser mock, picked with `?models=`:
+ *  (none)          a new install: Cohere Transcribe 2 Nano active, nothing else on disk
+ *  installed       Cohere active, Parakeet on disk (Use and Remove)
+ *  downloading     Cohere active, Parakeet 40% downloaded
+ *  meeting         a meeting is recording: Use is off, downloads stay on
+ *  custom          settings.json names a model of its own
+ *  offer           an updater on Parakeet: the Cohere banner
+ *  offer-old       an updater on Whisper with a pre-v0.1.20 speech runtime: downloads go through Setup */
+export function mockSpeechModels(platform: PickerPlatform, scenario: string | null): SpeechModels {
+  const models = pickerCatalog(platform);
+  const [cohere, parakeet, whisper] = models;
+  const install = (m: SpeechModelEntry, removable = true) => Object.assign(m, { installed: true, diskBytes: m.downloadBytes, downloadable: false, removable });
+  const use = (m: SpeechModelEntry) => Object.assign(install(m, false), { active: true });
+  const list: SpeechModels = {
+    supported: true,
+    models,
+    activeModel: "",
+    showUpgradeOffer: false,
+    meetingActive: false,
+    setupRunning: false,
+    runtimeUpdateNeeded: false,
+    download: { state: "idle" },
+  };
+  switch (scenario) {
+    case "installed":
+      use(cohere);
+      install(parakeet);
+      break;
+    case "downloading":
+      use(cohere);
+      parakeet.downloadable = false;
+      list.download = { state: "downloading", modelId: parakeet.id, label: parakeet.label, doneBytes: Math.round(parakeet.downloadBytes * 0.4), totalBytes: parakeet.downloadBytes, fraction: 0.4 };
+      break;
+    case "meeting":
+      use(cohere);
+      install(parakeet);
+      list.meetingActive = true;
+      break;
+    case "custom":
+      install(cohere);
+      models.push({
+        id: "custom",
+        label: "distil-large-v3",
+        description: "Your own model, set in settings.json.",
+        model: "distil-large-v3",
+        computeType: "int8_float16",
+        downloadBytes: 0,
+        diskBytes: 1_512_000_000,
+        installed: true,
+        active: true,
+        downloadable: false,
+        removable: false,
+        needsRuntimeUpdate: false,
+        custom: true,
+      });
+      break;
+    case "offer":
+      use(parakeet);
+      list.showUpgradeOffer = true;
+      break;
+    case "offer-old":
+      use(whisper);
+      list.showUpgradeOffer = true;
+      list.runtimeUpdateNeeded = true;
+      cohere.needsRuntimeUpdate = true;
+      parakeet.needsRuntimeUpdate = true;
+      break;
+    default:
+      use(cohere);
+  }
+  list.activeModel = models.find((m) => m.active)?.model ?? "";
+  return list;
 }

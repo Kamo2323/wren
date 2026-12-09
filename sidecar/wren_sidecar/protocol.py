@@ -15,6 +15,8 @@ VERSION = 1
 ENGINE = "faster-whisper"
 ERROR_CODES = ("OOM", "BAD_AUDIO", "NOT_READY", "INTERNAL")
 LOG_LEVELS = ("info", "warn", "error")
+TRANSCRIPT_MODES = ("clean", "verbatim")
+DEFAULT_TRANSCRIPT_MODE = "verbatim"
 TYPES = (
     "ready",
     "transcribe",
@@ -33,7 +35,10 @@ TYPES = (
 
 
 class ProtocolError(ValueError):
-    """A line that is not a valid v1 message. The message never quotes the line itself."""
+    """A line that is not a valid v1 message. The message never quotes the line itself.
+    `request_id` is the request's id when the line was a v1 object with a string id, else None."""
+
+    request_id: str | None = None
 
 
 def encode(msg: dict[str, Any]) -> str:
@@ -41,7 +46,43 @@ def encode(msg: dict[str, Any]) -> str:
     return json.dumps(msg, ensure_ascii=False, separators=(",", ":")) + "\n"
 
 
+def _parse_transcript_mode(msg: dict[str, Any]) -> str:
+    raw = msg.get("transcript_mode")
+    if raw is None:
+        return DEFAULT_TRANSCRIPT_MODE
+    if isinstance(raw, str) and raw in TRANSCRIPT_MODES:
+        return raw
+    raise ProtocolError("transcript_mode must be 'clean' or 'verbatim'")
+
+
 def parse(line: str | bytes) -> dict[str, Any]:
+    """The message on `line`, checked. Raises ProtocolError; see `rejection` for the reply."""
+    try:
+        return _parse(line)
+    except ProtocolError as e:
+        if e.request_id is None:
+            e.request_id = _readable_id(line)
+        raise
+
+
+def _readable_id(line: str | bytes) -> str | None:
+    """The id of a v1 request that failed a check, so the error can answer that request."""
+    try:
+        msg = json.loads(line)
+    except (json.JSONDecodeError, UnicodeDecodeError):
+        return None
+    if not isinstance(msg, dict) or msg.get("v") != VERSION:
+        return None
+    rid = msg.get("id")
+    return rid if isinstance(rid, str) and rid else None
+
+
+def rejection(e: ProtocolError) -> dict[str, Any]:
+    """The error reply to a line that failed `parse`: it names the request when its id could be read."""
+    return error(e.request_id, "INTERNAL", f"bad request: {e}")
+
+
+def _parse(line: str | bytes) -> dict[str, Any]:
     if isinstance(line, bytes):
         try:
             line = line.decode("utf-8")
@@ -71,6 +112,7 @@ def parse(line: str | bytes) -> dict[str, Any]:
         if not isinstance(prompt, str):
             raise ProtocolError("prompt must be a string")
         msg["prompt"] = prompt
+        msg["transcript_mode"] = _parse_transcript_mode(msg)
     elif kind == "stream_start":
         if not isinstance(msg.get("id"), str) or not msg["id"]:
             raise ProtocolError("stream_start needs an id")
@@ -82,6 +124,7 @@ def parse(line: str | bytes) -> dict[str, Any]:
         if not isinstance(prompt, str):
             raise ProtocolError("prompt must be a string")
         msg["prompt"] = prompt
+        msg["transcript_mode"] = _parse_transcript_mode(msg)
     elif kind == "stream_audio":
         if not isinstance(msg.get("id"), str) or not msg["id"]:
             raise ProtocolError("stream_audio needs an id")

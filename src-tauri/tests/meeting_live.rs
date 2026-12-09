@@ -11,7 +11,7 @@
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
-use wren_lib::engine::{Engine, EngineConfig, EngineStatus, TranscribeRequest};
+use wren_lib::engine::{Engine, EngineConfig, EngineStatus, TranscribeRequest, TranscriptMode};
 use wren_lib::meetings::capture::mic::MicSource;
 use wren_lib::meetings::capture::AudioSource;
 use wren_lib::meetings::session::{Deps, MeetingService, Transcriber};
@@ -46,8 +46,14 @@ fn real_local_dir() -> PathBuf {
 
 struct EngineT(Arc<Engine>);
 impl Transcriber for EngineT {
-    fn transcribe(&self, wav: &Path, clip_ms: u64, bias: &[String]) -> Result<String, String> {
-        let req = TranscribeRequest { id: uuid::Uuid::new_v4().to_string(), audio_path: wav.into(), bias_terms: bias.to_vec(), prompt: String::new() };
+    fn transcribe(&self, wav: &Path, clip_ms: u64, bias: &[String], mode: TranscriptMode) -> Result<String, String> {
+        let req = TranscribeRequest {
+            id: uuid::Uuid::new_v4().to_string(),
+            audio_path: wav.into(),
+            bias_terms: bias.to_vec(),
+            prompt: String::new(),
+            transcript_mode: mode,
+        };
         let r = self.0.transcribe(req, Duration::from_secs(60)).map_err(|e| e.to_string())?;
         let g = wren_lib::pipeline::guards::apply(&r.text, r.speech_ms, clip_ms, "");
         Ok(wren_lib::pipeline::tidy::normalise_whitespace(&g.text))
@@ -122,7 +128,13 @@ fn meeting_round_trip_on_the_real_engine() {
         let mut v = Vec::new();
         for _ in 0..6 {
             let t = Instant::now();
-            let req = TranscribeRequest { id: uuid::Uuid::new_v4().to_string(), audio_path: probe.clone(), bias_terms: vec![], prompt: String::new() };
+            let req = TranscribeRequest {
+                id: uuid::Uuid::new_v4().to_string(),
+                audio_path: probe.clone(),
+                bias_terms: vec![],
+                prompt: String::new(),
+                transcript_mode: TranscriptMode::Clean,
+            };
             engine.transcribe(req, Duration::from_secs(60)).expect("dictation transcribes");
             v.push(t.elapsed().as_millis() as u64);
             std::thread::sleep(Duration::from_millis(400));

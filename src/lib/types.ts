@@ -76,6 +76,9 @@ export interface Settings {
   claudeModel: string;
   /** Save each meeting's Teams readings and lines next to its audio (off by default). */
   saveCallDiagnostics: boolean;
+  /** The one-time Cohere Transcribe 2 Nano offer is answered. Only `dismiss_cohere_upgrade_offer` and
+   *  `speech_model_select` change it; `save_settings` keeps Rust's value (and Rust's engine model). */
+  cohereOfferResolved?: boolean;
 }
 
 /** Task 4 `Mode`. Serialised in camelCase; "handsfree" is accepted too (it is how the DB stores it). */
@@ -186,6 +189,71 @@ export type SetupStatus =
   | { state: "failed"; plan: SetupPlan; step: string; message: string; paused: boolean }
   | { state: "starting"; plan: SetupPlan }
   | { state: "done"; model: string; device: string };
+
+/** One Model picker row (`runtime_setup::models::SpeechModelEntry`). */
+export interface SpeechModelEntry {
+  /** "cohere-nano" | "parakeet-v2" | "whisper-turbo" | "custom" */
+  id: string;
+  label: string;
+  description: string;
+  /** Model folder on this platform (for "custom", whatever `engine.model` holds). */
+  model: string;
+  computeType: string;
+  /** Exact download size of the pinned files (0 for "custom"). */
+  downloadBytes: number;
+  /** Size on disk now (0 when not installed). */
+  diskBytes: number;
+  installed: boolean;
+  active: boolean;
+  downloadable: boolean;
+  removable: boolean;
+  /** Needs Setup to update an old (pre-v0.1.20) speech runtime first. */
+  needsRuntimeUpdate: boolean;
+  custom: boolean;
+}
+
+/** Model picker download (`runtime_setup::models::ModelDownloadStatus`, event `app://model-download`). */
+export type ModelDownloadStatus =
+  | { state: "idle" }
+  | { state: "downloading"; modelId: string; label: string; doneBytes: number; totalBytes: number; fraction: number; checking?: boolean }
+  | { state: "done"; modelId: string; label: string; switched: boolean; message: string }
+  | { state: "failed"; modelId: string; label: string; message: string };
+
+/** `speech_models_list` (also returned by `speech_model_select` and `speech_model_remove`). */
+export interface SpeechModels {
+  supported: boolean;
+  models: SpeechModelEntry[];
+  activeModel: string;
+  showUpgradeOffer: boolean;
+  meetingActive: boolean;
+  /** Speech setup is running: Use and Remove are off until it ends. */
+  setupRunning: boolean;
+  runtimeUpdateNeeded: boolean;
+  download: ModelDownloadStatus;
+}
+
+/** `speech_model_select`: the list, and whether the engine reloads (false when the model was already active). */
+export type ModelSelected = SpeechModels & { reloading: boolean };
+
+export type ModelErrorCode =
+  | "unsupported"
+  | "unknownModel"
+  | "notInstalled"
+  | "alreadyInstalled"
+  | "runtimeUpdateNeeded"
+  | "meetingActive"
+  | "activeModel"
+  | "backupModel"
+  | "notWrenMade"
+  | "busy"
+  | "setupRunning"
+  | "failed";
+
+/** What a Model picker command rejects with. */
+export interface ModelError {
+  code: ModelErrorCode;
+  message: string;
+}
 
 /** Task 9 `watcher_status`: whether the correction watcher runs, and the probe's verdict. */
 export interface WatcherStatus {

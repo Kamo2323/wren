@@ -4,7 +4,7 @@
 # Everything lands under ~/Library/Application Support/Wren (or $WREN_ROOT):
 #   runtime/python   uv-managed CPython 3.12 (Wren's own copy; no system Python is used)
 #   runtime/.venv    the sidecar venv, built from sidecar/macos/pyproject.toml + uv.lock
-#   models/<name>    MLX Whisper & fallback model folders from official Hugging Face repos (pinned)
+#   models/<name>    Cohere Transcribe 2 Nano (8-bit MLX) and backup model folders from Hugging Face (pinned)
 #
 # Idempotent: re-running checks each part and only fetches what is missing or outdated.
 # This is the only step that touches the internet; Wren itself runs strictly offline.
@@ -18,9 +18,9 @@ PYTHON_VERSION="3.12"
 
 # Pinned revisions verified from Hugging Face API. Must match sidecar/runtime-manifest.json (the
 # in-app setup's pins); scripts/unit-tests.mjs checks they agree.
-PRIMARY_NAME="parakeet-tdt-v2-q8"
-PRIMARY_REPO="johnrobinsn/parakeet-tdt-0.6b-v2-mlx-q8"
-PRIMARY_REV="aad991e02731e67298700cf1f2b86ddaa45dd18c"
+PRIMARY_NAME="cohere-transcribe-2.0-nano-8bit"
+PRIMARY_REPO="mlx-community/cohere-transcribe-2.0-nano-8bit"
+PRIMARY_REV="a672c2ff33b580749bd81473b4526a1a0b021e9f"
 
 FALLBACK_NAME="small.en"
 FALLBACK_REPO="Systran/faster-whisper-small.en"

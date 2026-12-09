@@ -1,5 +1,104 @@
 # Wren — handoff and decision log
 
+## Cohere Transcribe 2 Nano default and Model picker: all 6 tickets resolved, ready to merge and release (2026-12-09)
+
+- **Branch:** `feat/cohere-transcribe-2-and-model-picker` (52 commits ahead of `origin/main` `71d0b63`, 0 behind). All 6 tickets (`01` through `06`) are `resolved` and all raw outputs are logged in `.scratch/cohere-transcribe-2/verification.md`.
+- **Completed verification (`06f` Mac + `06g` Windows on `52a5545`, Gemini 4 Neon High):**
+  - **Windows (RTX 3060 Ti):** `pytest 116 passed, 25 skipped`, `cargo test --lib 564 passed; 0 failed; 18 ignored`, `npm run build`, `unit-tests.mjs`, `check-pages.mjs`, `nsis-template.mjs --check` passed. Head-to-head live dictation (32 clips x 3 passes, VAD + dictionary): Cohere `70.41 ms` vs Parakeet `60.59 ms` median release-to-text (short `56.89` vs `56.51 ms`; pause hits `5.74 ms`, 10/32 hits), lower WER (`9.91%` vs `10.47%` strict; `6.72%` vs `7.18%` lenient), `30/30` term recall, `0/10` silence FPs, `2,109 MiB` peak VRAM delta, static CUDA-graph decoder pinned at `Kamo23/cohere-transcribe-2.0-nano-wren-onnx` rev `6921adc6`.
+  - **macOS (8 GB M2):** `pytest 140 passed, 1 skipped`, `cargo test --lib 618 passed; 0 failed; 18 ignored`, `41/41` bit-identical parity after the loop-guard fix, `6/6` Cancel race checks, `340 MB/s` debug SHA-256. Head-to-head live dictation (41 clips x 2 passes, VAD + dictionary): Cohere `96.0 ms` vs Parakeet `90.4 ms` median release-to-text (short `65.3` vs `86.2 ms`; pause hits `0.4 ms`, 18/41 hits), 21.1% fewer word errors (`3.24%` vs `4.10%`, lower in all 3 length buckets), `0.614 s` vs `0.984 s` load, `839.2 MB` vs `1,316.2 MB` peak unified memory, `0/6` silence FPs.
+- **Cleanup:** Removed all 10 completed Windows Cohere worktrees (~31.5 GB reclaimed) and `/Users/maximilian/Code/Wren-cohere` on Mac (~5.8 GB reclaimed). Left Maximilian's installed Wren on both machines and `/Users/maximilian/Code/Wren` untouched.
+- **Not tested live on real hardware:** real global keyboard + microphone dictation inside the packaged app on Mac (hotkey avoided during active session) and a live Teams call.
+- **Next step:** Open PR to `main`, wait for `Windows frontend build` CI to pass, squash-merge to `main` to trigger `.github/workflows/release.yml`, and verify the unified Windows + macOS GitHub Release publishes.
+
+## Cohere Ticket 06: fix pass merged, Mac verification and head-to-head timing next (2026-12-09)
+
+- **State:** the branch `feat/cohere-transcribe-2-and-model-picker` is pushed, at `d214837`. Two code reviews (06a standards, 06b spec) and two live checks (06c Windows, 06d Mac) are done. Their 23 findings are in `.scratch/cohere-transcribe-2/review-findings.md`, the single list to work from.
+- **Live results:** Windows passed Gate V7 and the real-app checks for Setup, the picker, the banner, the meeting lock and one dictation. The Mac passed pytest `115 passed, 1 skipped`, Rust `609 passed`, Gate V7 over MLX, a 0.84 GB peak footprint, and the real-app checks for Setup, the picker and the banner. Dictation inside the app on the Mac was not tested.
+- **06e merged** into `feat/cohere-transcribe-2-and-model-picker` on 2026-12-09 at `24a4b8e`, pushed. Re-checked on Windows after the merge: pytest `116 passed, 25 skipped` (with `PYTHONPATH=sidecar`), cargo `564 passed; 0 failed; 18 ignored`, build OK, unit tests and check-pages pass. Its own section is below.
+- **Stopped by Maximilian (2026-12-09), not finished. Restart both to resume:** 06f on the Mac (fix-pass checklist, then the timing run) in `/Users/maximilian/Code/Wren-cohere`, results to `.scratch/cohere-transcribe-2/mac-06f-results.md` there. 06g on Windows (timing run) in its own T3 worktree. Both are Opus 5.5 high.
+- **Plan they carry out:** in parallel: a Mac agent verifies the MLX changes (the runaway guard keeps output bit-identical, the language pin) and runs the Parakeet vs Cohere head-to-head dictation timing; a Windows agent runs the same head-to-head. Maximilian asked for the head-to-head on 2026-12-09. Then record every gate in `verification.md`, resolve Ticket 06, and clean up worktrees, including the Mac's `/Users/maximilian/Code/Wren-cohere` (5.1 GB of `target`).
+- **For Maximilian to review:** the model descriptions and the banner copy. "Most accurate." is being replaced with a measured statement.
+- **Costly to rediscover:**
+  - Set `PYTHONDONTWRITEBYTECODE=1` for every bench-venv run. Its base Python is in `%LOCALAPPDATA%\Wren\runtime\python`, and a profiling run left 3 stdlib `.pyc` files there. They are harmless and were left in place.
+  - Seeded Windows test homes: `%TEMP%\wren-t06-live\homeA` and `homeC`.
+  - On the Mac, the agent drives the app by serving `dist` on port 1420 and injecting DOM clicks. T3 Code runs full screen on another Space, so Accessibility can't see the window.
+## Cohere review fix pass: findings 1 to 23 (2026-12-09)
+
+- **Branch:** `t3/fix-cohere-transcribe-findings` (T3 worktree `t3-cd6f5438-06c30ee98f8aade8`), from `d214837`. Not merged or pushed. Each finding's status and commit is in `.scratch/cohere-transcribe-2/review-findings.md` under "Fix pass status".
+- **Done:** 21 findings are fixed. Finding 16 is fixed by mechanism but did not reproduce here. Findings 18 and 20 were investigated and the code was left as it is (reasons in the findings file).
+- **Checks on Windows, final HEAD:**
+  - `pytest sidecar/tests`: 116 passed, 25 skipped. The skips are Mac-only MLX tests.
+  - `cargo test --lib`: 564 passed, 0 failed, 18 ignored.
+  - Clippy: 26 warnings, which is the cap.
+  - `npm run build`, `node scripts/unit-tests.mjs` and `node scripts/check-pages.mjs` pass.
+  - Gate V1: 4/4 exact, loaded from `%TEMP%\wren-t06-v7\models` with the static CUDA-graph decoder.
+- **For Maximilian:**
+  - The Cohere picker copy (finding 6) is a placeholder for you to review: "Fewer errors than Parakeet in Wren's tests. Drops ums from dictation." It has to stay under 80 characters, and a Rust test checks that.
+  - Finding 16 did not reproduce. The old code read 2109 MB in 4 of 4 runs.
+- **Not done:**
+  - No real-app run of findings 15 or 19. The unit tests cover the logic.
+  - Every Mac check (below).
+- **Mac checklist, for the verification agent (8 GB M2, this branch):**
+  1. `python -m pytest sidecar/tests` with the 8-bit MLX model present. These new Mac-only tests in `test_cohere_mlx.py` must run and pass:
+     - `test_engine_language_is_pinned_to_english_whatever_settings_say` (finding 4)
+     - `test_a_runaway_loop_is_trimmed_to_one_copy`, biased and unbiased (finding 5)
+     - `test_the_token_budget_stops_a_decoder_that_never_repeats`, biased and unbiased (finding 5)
+     - `test_each_chunk_gets_the_duration_budget` (finding 5)
+     - `test_transcription_language_is_english` (runs anywhere)
+     - `test_cohere_guard.py`: 6 tests
+  2. Gate V1 plus the 41-clip corpus in both modes. The output must be bit-identical to the run before this fix (`d214837`). The MLX decode loop now calls `stop_decoding` after every token and caps each chunk at 12 tokens per second plus 24, so clips that don't loop must not change.
+  3. `cargo test --manifest-path src-tauri/Cargo.toml --lib`: 0 failed.
+  4. In the debug app, download Parakeet in the picker. Each large file should verify in seconds, not about 2 minutes, and the row should say "Checking…" while it does (findings 17 and 23).
+  5. In the debug app, start Repair, then open Settings. Use and Remove must be disabled with the Setup note, and a Remove through the command must be refused (finding 2). Repair for a Parakeet user must not download Cohere (finding 1).
+  6. Cancel a Parakeet download 6 times. The row must go back to Download every time (finding 19).
+- **Costly to rediscover:**
+  - Model-backed tests in `test_protocol.py` default to `%LOCALAPPDATA%\Wren\models`. Run pytest with `WREN_MODELS_DIR=%TEMP%\wren-t06-v7\models WREN_TEST_MODEL=small.en`. Earlier full runs in this pass may have read that folder; nothing was written to it.
+  - `check-pages.mjs` serves `dist/`, so run `npm run build` first or it fails with `ERR_HTTP_RESPONSE_CODE_FAILURE`.
+  - Release builds already compile every crate at opt-level 3. Only debug builds hashed slowly.
+- **Next step:** the Mac verification agent runs the checklist above. Then merge into `feat/cohere-transcribe-2-and-model-picker` and run the queued head-to-head dictation timing.
+
+## Cohere Ticket 04 landed: manifest, Model picker commands, settings migration (2026-12-08)
+
+- **Branch:** `t3/cohere-manifest-model-settings` (T3 worktree `t3-a5f2b790-085961c6b631dae8`), based on `458cd0b`. Fast-forward merged into `feat/cohere-transcribe-2-and-model-picker` at `c31cf74`; not pushed. Re-checked on the integration branch: `cargo test` `554 passed; 0 failed; 17 ignored`, `node scripts/unit-tests.mjs` passed, `tsc --noEmit` exit 0.
+- **Decided by Maximilian (2026-12-08):** push the branch (done, `origin/feat/cohere-transcribe-2-and-model-picker`), accept the slow Cohere load on Windows, and publish the static decoder himself via Claude. It was published to `Kamo23/cohere-transcribe-2.0-nano-wren-onnx` at rev `6921adc6fb75f31880f7eacfd3ce5060b70bfa72` and pinned in `c84c80d`. The token was used once from a T3 secret file, and the file was deleted. A real load from the manifest's file set took 10.8 s, with 95 ms per 10 s clip.
+- **Ticket 05 merged (2026-12-09, `c5f4eab`).** The picker, the Cohere banner and friendly names were checked in the browser mock only; there is no live Tauri run yet. After the merge I corrected the Windows Cohere download size in the mock and page checks from 1.1 GB to 921 MB, since the static decoder is 185 MB instead of 369 MB (`288abe4`). Re-checked: `npm run build` OK, `node scripts/unit-tests.mjs` passed, `node scripts/check-pages.mjs` "all checks passed". The model descriptions ("Most accurate.", "Fastest. English only.", "Slower. Takes your Dictionary as a text prompt.") and the banner copy wait for Maximilian's review. "Most accurate" and "Fastest" have not been measured against all three models.
+- **Ticket 05 running (2026-12-08):** an Opus 5.5 high delegate in its own worktree from `c31cf74`. The brief tells it not to use the ticket's unmeasured banner claim ("15% fewer errors and half the memory"), and to use only numbers from `verification.md`.
+- **Done:** Cohere Nano is the default and the first Setup model on both platforms. The manifest has `remotePath`, per-file `repo` and `revision`, and a three-row `catalog`. The `0d57cb6` venv check is ported and applies to Cohere Nano and Parakeet. There are six new IPC commands with TypeScript bindings. `cohereOfferResolved` is in settings, and updaters keep their model. The full answer, with command shapes and the static-decoder snippet, is in `.scratch/cohere-transcribe-2/issues/04-manifest-model-manager-and-settings.md`.
+- **Results:** `cargo test` 554 passed and 0 failed. Clippy shows 26 warnings against the baseline 27, with 0 new in touched files. Node unit tests and `tsc` pass.
+- **Not done:** the Mac `cargo test` (Ticket 06), the UI (Ticket 05), and a live Hugging Face download.
+- **Costly to rediscover:**
+  - Picker downloads stage in `model-downloads/`, never `setup-cache/`. Any `setup-cache/` folder makes `unfinished()` reopen Setup, and a finished Setup deletes that folder.
+  - A user who never saved a setting has no `settings.json`. `adopt_installed_prior_default` in `lib.rs` keeps the Parakeet or Whisper model already on disk, so they don't land on Cohere Nano and Setup.
+  - `save_settings` keeps Rust's engine model, compute type and offer flag (`keep_picker_state`). A page copy loaded before a switch can't revert the switch.
+- **Next step:** Ticket 05 (UI), building on the commands in the Ticket 04 answer.
+
+## Cohere Transcribe 2 Nano default and Model picker: Ticket 01 landed, paused for usage reset (2026-12-08)
+
+- **Branch:** `feat/cohere-transcribe-2-and-model-picker`, cut cleanly from `origin/main` (`71d0b63`). Not pushed; no PR opened.
+- **Completed:**
+  - Locked all 12 design decisions across 2 `grill-with-docs` rounds with Maximilian in `GLOSSARY.md`, `docs/adr/0002-custom-cohere-mlx-and-onnx-backends.md`, `.scratch/cohere-transcribe-2/spec.md`, `.scratch/cohere-transcribe-2/verification.md` (7 empirical gates V1 to V7), and 6 task-graph tickets `.scratch/cohere-transcribe-2/issues/01..06-*.md` (commit `3eb4e68`).
+  - Completed and fast-forward merged **Ticket 01** (`f9f34a4`): extracted `GlossaryTrie` and `ConservativeGlossaryPostCorrector` into `sidecar/wren_sidecar/glossary_bias.py`, added optional `transcript_mode` (`"clean"` | `"verbatim"`) and `is_cohere_model_dir` across Python sidecar and Rust engine protocol (dictation sends `Clean`, meetings send `Verbatim`). Verified raw output: `pytest sidecar/tests -v` (`75 passed in 9.97s`), `cargo test --manifest-path src-tauri\Cargo.toml --lib` (`533 passed; 0 failed; 17 ignored` in 21.45s), 0 Clippy warnings in touched code.
+  - Pre-fetched and SHA-256 hashed Windows ONNX graphs (`Masterx/cohere-transcribe-2.0-nano-ONNX` rev `631c0c4e`) and upstream English reference fixtures (`CohereLabs/cohere-transcribe-2.0-nano` rev `5c711e69`) into `C:\Wren\bench\models\` (untracked, `%LOCALAPPDATA%\Wren` untouched).
+  - Completed read-only Mac recon on linked 8 GB M2 Mac (`environmentId: 8dfac4df-75fb-4822-b848-6862dc31548a`, project `mcp:d3caf284-6f2f-4c2b-b32c-2f34c1a2d7f1`): verified cached 8-bit MLX weights (`a672c2ff`), 41-clip Mac corpus, 7 custom words, 6 silence clips, `mlx 0.32.5` + `pytest 9.2.0` venv, and `cargo 1.95.0`. All exact paths and hashes are logged in `.scratch/cohere-transcribe-2/verification.md`.
+- **Not done:**
+  - **Ticket 02** (`02-cohere-windows-onnx-backend-and-bench.md`): Windows `cohere_onnx_backend.py` + RTX 3060 Ti benchmark (Gates V1, V2).
+  - **Ticket 03** (`03-cohere-mac-mlx-backend-and-bench.md`): macOS `cohere_mlx_backend.py` + 8 GB M2 Mac benchmark (Gates V1, V3).
+  - **Ticket 04** (`04-manifest-model-manager-and-settings.md`): `runtime-manifest.json` (`remotePath`, picker catalog, Cohere default), `onnxruntime-gpu` venv guard from `0d57cb6`, on-demand model download/cancel/remove, non-blocking upgrade banner state, `MeetingService::is_active()` switch guard, setup script pins (Gate V5).
+  - **Ticket 05** (`05-frontend-model-picker-and-upgrade-banner.md`): 3-row Model picker UI in Settings, top upgrade banner, friendly display names, unit/page/screenshot checks (Gate V6).
+  - **Ticket 06** (`06-code-review-and-end-to-end-verification.md`): two-axis `code-review` + fixes + Gate V7 live sidecar smoke checks on Windows and Mac.
+  - Note: Ticket 01's T3 worktree (`t3/shared-glossary-transcript-mode` at `C:\Users\maxha\.t3\worktrees\Wren\t3-c78ff57f-991e5784f8ec2580`) still exists on disk and can be cleaned up when finishing the feature.
+- **Costly to rediscover:**
+  - `Masterx/cohere-transcribe-2.0-nano-ONNX` `decoder_model_merged.onnx` already outputs `log_softmax` logits of shape `(1, 1, 16384)` and accepts hoisted `cross_attn.{0..3}.encoder.{key,value}` from `encoder_model_fp16.onnx`. Its `decoder_model_merged_fp16.onnx` is actually a duplicate of the INT8 CPU decoder (see `quantize.py` line 55); testing a true FP16 CUDA decoder only requires running `quantize.py`'s `make_fp16` transform on `decoder_model_merged.onnx` keeping `rotary_emb` in FP32.
+  - Local `main` (`f3743b8`) is 5 commits behind `origin/main` (`71d0b63`); always diff/base against `origin/main` (`71d0b63`).
+  - Rust 1.98 Clippy reports 27 pre-existing lints on untouched baseline files, so check for 0 new warnings in modified files rather than assuming `-D warnings` is clean on baseline.
+  - `%LOCALAPPDATA%\Wren\runtime\.venv` is a pre-v0.1.20 venv without `onnxruntime-gpu`; use `C:\Wren\bench\out\_win_final_venv\Scripts\python.exe` (`onnxruntime-gpu 1.23.2`, `tokenizers 0.23.3`, `pytest 9.2.0`) for all Windows tests and benchmarks and never touch `%LOCALAPPDATA%\Wren`.
+- **Model switch (Maximilian, 2026-12-08 21:20):** from Ticket 02 on, every delegate runs on Claude Opus 5.5 at effort high (provider `claudeAgent`), not Gemini on Antigravity. The first Gemini runs of Tickets 02 and 03 stalled at 20:17 when the Antigravity quota ran out and were cancelled. The Opus delegates resume their partial work: Ticket 02 in worktree `C:\Users\maxha\.t3\worktrees\Wren\t3-2e676436-4e658d39956cb04e` (branch `t3/cohere-windows-onnx-backend`, uncommitted `cohere_onnx_backend.py`, `test_cohere_onnx.py`, `engine.py`), Ticket 03 on the Mac in `bench/out/cohere_t2/wren_cohere_mlx_dev/` (encoder bf16 BatchNorm folding drift was being fixed).
+- **Ticket 03 landed (2026-12-08, `545cf7a`).** The Mac MLX backend is on the integration branch but not yet wired into `engine.py`. Gate numbers are in `verification.md` under "Ticket 03 checkpoint". Two misses are open: clean-mode WER is 55 errors against a 53 target, and the process footprint is 1.10 to 1.21 GB against 1.00 GB. Ticket 03b on the Mac is working on both. The trie bias default is 3.0, above the 2.5 sweep the spec asked for.
+- **Tickets 02 and 03 resolved (2026-12-08).** The Windows ONNX backend was merged in `40ba834`. The Mac MLX backend is wired into `engine.py` (`5b158c4`). The Mac memory cap and bias 2.0 on both backends landed in `55c2d51`. Sidecar suite on Windows: `97 passed, 19 skipped`. Everything is in `verification.md` under the Ticket 02 and 03b checkpoints. Open items for Maximilian: (1) publish `decoder_static_fp16.onnx` and its `_data` file, built by `C:\Wren\bench\out\cohere_win_bench\make_static_decoder.py`, to his Hugging Face account; until then Windows falls back to Masterx's FP32 decoder at about 460 ms for 10 s; (2) push the branch so the Mac can run Ticket 06; (3) Windows load plus warm-up takes 5.9 to 7.4 s because of CUDA graph capture. The Ticket 03b agent warned that `engine.Handler` never passes `transcript_mode`; that is true only of the Mac's older branch. On this branch Rust sends Clean for dictation (`session.rs:938`).
+- **Exact next step (after usage resets):**
+  - Read `.scratch/cohere-transcribe-2/spec.md`, `.scratch/cohere-transcribe-2/verification.md`, and `.scratch/cohere-transcribe-2/issues/02-cohere-windows-onnx-backend-and-bench.md` + `03-cohere-mac-mlx-backend-and-bench.md`.
+  - Launch **Ticket 02** (Windows ONNX backend + RTX 3060 Ti benchmark) and **Ticket 03** (macOS MLX backend + remote 8 GB M2 Mac benchmark) in parallel on `feat/cohere-transcribe-2-and-model-picker`, then continue through Tickets 04, 05, and 06.
+
 ## PR #13 built: Windows has no title bar (2026-12-04, night)
 
 - **Decided (Maximilian, 2026-12-05):** the Snap Layouts flyout check is waived. PR #13 ships with the speed work.

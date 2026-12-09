@@ -67,10 +67,22 @@ pub fn detail(store: &Store, id: &str) -> StoreResult<Option<MeetingDetail>> {
 /// The dictation engine as a meeting transcriber: same model, same hallucination guards.
 pub struct EngineTranscriber(pub Arc<AppEnv>);
 
+impl EngineTranscriber {
+    pub(crate) fn build_request(wav: &Path, bias: &[String], mode: crate::engine::TranscriptMode) -> crate::engine::TranscribeRequest {
+        crate::engine::TranscribeRequest {
+            id: uuid::Uuid::new_v4().to_string(),
+            audio_path: wav.to_path_buf(),
+            bias_terms: bias.to_vec(),
+            prompt: String::new(),
+            transcript_mode: mode,
+        }
+    }
+}
+
 impl Transcriber for EngineTranscriber {
-    fn transcribe(&self, wav: &Path, clip_ms: u64, bias: &[String]) -> Result<String, String> {
+    fn transcribe(&self, wav: &Path, clip_ms: u64, bias: &[String], mode: crate::engine::TranscriptMode) -> Result<String, String> {
         use crate::constants::{TRANSCRIBE_TIMEOUT_MS, TRANSCRIBE_TIMEOUT_PER_CLIP};
-        use crate::engine::{EngineStatus, TranscribeRequest};
+        use crate::engine::EngineStatus;
         let until = Instant::now() + ENGINE_READY_WAIT;
         while !matches!(self.0.engine().status(), EngineStatus::Ready { .. }) {
             if Instant::now() > until {
@@ -78,12 +90,7 @@ impl Transcriber for EngineTranscriber {
             }
             std::thread::sleep(Duration::from_millis(250));
         }
-        let req = TranscribeRequest {
-            id: uuid::Uuid::new_v4().to_string(),
-            audio_path: wav.to_path_buf(),
-            bias_terms: bias.to_vec(),
-            prompt: String::new(),
-        };
+        let req = Self::build_request(wav, bias, mode);
         let timeout = Duration::from_millis(TRANSCRIBE_TIMEOUT_MS + (clip_ms as f64 * TRANSCRIBE_TIMEOUT_PER_CLIP) as u64);
         let r = self.0.engine().transcribe(req, timeout).map_err(|e| e.to_string())?;
         let glossary = if bias.is_empty() { String::new() } else { format!("Glossary: {}.", bias.join(", ")) };

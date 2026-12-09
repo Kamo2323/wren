@@ -23,3 +23,22 @@ Shared words for Wren's design. One name per thing.
 - **Load-in**: the short animation when the main window first opens after Wren starts: panels
   fade up in sequence, numbers count up, dots fill.
 - **Accent**: the single colour used for emphasis. Everything else is black, white or grey.
+
+## Speech models
+
+- **Speech model**: a local model that turns spoken audio into text. Wren offers Cohere Transcribe 2
+  Nano as the default, alongside Parakeet TDT v2 and Whisper Large v3 Turbo. _Avoid_: voice model,
+  ASR engine, STT engine.
+- **Backup model**: the smaller local **Speech model** Wren falls back to when no supported graphics
+  hardware is available. _Avoid_: CPU fallback, fallback engine.
+- **Model picker**: the control in Settings where the user chooses the active **Speech model**,
+  downloads models not yet on disk, and removes unused ones. _Avoid_: engine selector, voice
+  switcher.
+- **Transcript mode**: whether a **Speech model** writes every word as spoken (`verbatim`, used for
+  meetings) or drops fillers, repeats, and false starts (`clean`, used for dictation). _Avoid_:
+  clean-up mode, rewrite mode.
+- **Speculative tail**: a non-destructive background transcription of an unfinished dictation run
+  during a brief pause before key release, reused verbatim if no new speech arrives. _Avoid_:
+  partial split, phrase cut.
+- **Dictionary biasing**: nudging the **Speech model** toward words in the user's Dictionary during
+  decoding and post-correction. _Avoid_: hotwords, prompt stuffing.

@@ -238,6 +238,8 @@ struct FakeEnv {
     stream_partials: Mutex<Vec<String>>,
     stream_spec_partials: Mutex<Vec<String>>,
     stream_starts: AtomicUsize,
+    stream_start_modes: Mutex<Vec<TranscriptMode>>,
+    transcribe_modes: Mutex<Vec<TranscriptMode>>,
     stream_cancels: AtomicUsize,
     ai_inputs: Mutex<Vec<String>>,
 }
@@ -267,6 +269,8 @@ impl FakeEnv {
             stream_partials: Mutex::new(Vec::new()),
             stream_spec_partials: Mutex::new(Vec::new()),
             stream_starts: AtomicUsize::new(0),
+            stream_start_modes: Mutex::new(Vec::new()),
+            transcribe_modes: Mutex::new(Vec::new()),
             stream_cancels: AtomicUsize::new(0),
             ai_inputs: Mutex::new(Vec::new()),
         })
@@ -314,6 +318,7 @@ impl Env for FakeEnv {
         self.status.lock().clone()
     }
     fn transcribe(&self, req: TranscribeRequest, _timeout: Duration) -> Result<TranscribeResult, EngineError> {
+        self.transcribe_modes.lock().push(req.transcript_mode);
         self.push(Ev::Transcribe { bias: req.bias_terms.clone() });
         let (text, delay) = self.replies.lock().pop_front().unwrap_or((Ok("Hello there.".into()), 0));
         std::thread::sleep(Duration::from_millis(delay));
@@ -328,9 +333,11 @@ impl Env for FakeEnv {
         _id: &str,
         _bias_terms: Vec<String>,
         _prompt: String,
+        transcript_mode: TranscriptMode,
         partials: Option<Sender<PartialChunk>>,
     ) -> Result<(), EngineError> {
         self.stream_starts.fetch_add(1, Ordering::SeqCst);
+        self.stream_start_modes.lock().push(transcript_mode);
         if let Some(tx) = partials {
             let scripted = std::mem::take(&mut *self.stream_partials.lock());
             let mut next_idx = 0u32;
@@ -1244,4 +1251,21 @@ fn streaming_speculative_tail_reuses_pre_release_ai_on_exact_match_and_falls_bac
     wait_until("mismatch fallback paste", 2_000, || r.env.pastes().len() == 2);
     assert_eq!(r.env.ai_calls.load(Ordering::SeqCst), 3, "mismatched speculative discarded; cleaned full final text");
     assert_eq!(r.env.pastes()[1], "Hello, please send the updated invoice Friday.");
+}
+
+#[test]
+fn dictation_requests_clean_transcript_mode_for_batch_and_streaming() {
+    let r = rig();
+    r.env.reply("Batch dictation.", 0);
+    r.hk.send(HotkeyEvent::HoldStart).unwrap();
+    r.hk.send(HotkeyEvent::HoldEnd { held_ms: 1_500 }).unwrap();
+    wait_until("batch paste", 2_000, || r.env.pastes().len() == 1);
+    assert_eq!(*r.env.transcribe_modes.lock(), vec![TranscriptMode::Clean]);
+
+    r.env.streaming_enabled.store(true, Ordering::SeqCst);
+    r.env.stream_replies.lock().push_back(Ok("Streamed dictation.".into()));
+    r.hk.send(HotkeyEvent::HoldStart).unwrap();
+    r.hk.send(HotkeyEvent::HoldEnd { held_ms: 1_500 }).unwrap();
+    wait_until("stream paste", 2_000, || r.env.pastes().len() == 2);
+    assert_eq!(*r.env.stream_start_modes.lock(), vec![TranscriptMode::Clean]);
 }

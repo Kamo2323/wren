@@ -20,6 +20,11 @@ fn layout_in(root: &Path) -> Layout {
     }
 }
 
+/// What Setup shows for a user on the default model with no request.
+fn default_plan(l: &Layout) -> Plan {
+    plan(l, &setup_models(l, &EngineSettings::default().model, None))
+}
+
 fn touch(p: &Path) {
     std::fs::create_dir_all(p.parent().unwrap()).unwrap();
     std::fs::write(p, b"x").unwrap();
@@ -63,9 +68,11 @@ fn plan_counts_only_what_is_missing() {
     }
     let root = temp("plan");
     let l = layout_in(&root);
-    let p = plan(&l);
+    let p = default_plan(&l);
     assert!(p.supported);
     assert_eq!(p.parts.len(), 3, "runtime + main model + fallback");
+    assert_eq!(p.parts[1].label, "Speech model (Cohere Transcribe 2 Nano)", "the friendly name, not the folder");
+    assert_eq!(p.parts[2].label, "Backup model for slower computers (small.en)");
     assert!(p.parts.iter().all(|x| !x.done));
     assert_eq!(p.download_bytes, p.parts.iter().map(|x| x.bytes).sum::<u64>());
     assert!(p.download_bytes > 900_000_000, "a realistic size: {}", p.download_bytes);
@@ -74,14 +81,14 @@ fn plan_counts_only_what_is_missing() {
     assert!(p.location.ends_with("local"), "{}", p.location);
 
     fake_installed(&l);
-    let p = plan(&l);
+    let p = default_plan(&l);
     assert!(p.parts.iter().all(|x| x.done));
     assert_eq!((p.download_bytes, p.needed_bytes), (0, 0));
 
     // Only the fallback missing: only its bytes are counted.
     let (pins, _) = manifest::platform().unwrap();
     std::fs::remove_dir_all(l.models.join(&pins.models[1])).unwrap();
-    let p = plan(&l);
+    let p = default_plan(&l);
     assert_eq!(p.download_bytes, manifest::manifest().models[&pins.models[1]].bytes());
     let _ = std::fs::remove_dir_all(&root);
 }
@@ -130,7 +137,7 @@ fn pins(files: &[(&str, &[u8])]) -> ModelPins {
         repo: "org/model".into(),
         revision: "abc123".into(),
         required: vec![files[0].0.to_string()],
-        files: files.iter().map(|(n, b)| ModelFile { name: n.to_string(), size: b.len() as u64, sha256: sha_hex(b) }).collect(),
+        files: files.iter().map(|(n, b)| ModelFile { name: n.to_string(), size: b.len() as u64, sha256: sha_hex(b), remote_path: None, repo: None, revision: None }).collect(),
     }
 }
 
@@ -150,7 +157,7 @@ fn a_model_downloads_resumes_verifies_and_lands_with_its_marker() {
     let client = download::client().unwrap();
     let never = AtomicBool::new(false);
     let quiesced = AtomicBool::new(false);
-    let err = install_model(&client, &srv.url, "tiny", &m, &l.models, &l.cache, &never, &mut |_| {}, &|| {
+    let err = install_model(&client, &srv.url, "tiny", &m, &l.models, &l.cache, &never, &mut |_, _| {}, &|| {
         quiesced.store(true, Ordering::SeqCst)
     })
     .unwrap_err();
@@ -159,7 +166,7 @@ fn a_model_downloads_resumes_verifies_and_lands_with_its_marker() {
     assert!(!quiesced.load(Ordering::SeqCst), "the engine is not stopped for a failed download");
 
     let mut seen = Vec::new();
-    install_model(&client, &srv.url, "tiny", &m, &l.models, &l.cache, &never, &mut |b| seen.push(b), &|| {
+    install_model(&client, &srv.url, "tiny", &m, &l.models, &l.cache, &never, &mut |b, _| seen.push(b), &|| {
         quiesced.store(true, Ordering::SeqCst)
     })
     .unwrap();
@@ -184,7 +191,7 @@ fn a_model_folder_wren_did_not_make_is_moved_aside_not_deleted() {
     let mine = l.models.join("tiny");
     std::fs::create_dir_all(&mine).unwrap();
     std::fs::write(mine.join("my-notes.txt"), "keep me").unwrap();
-    install_model(&download::client().unwrap(), &srv.url, "tiny", &m, &l.models, &l.cache, &AtomicBool::new(false), &mut |_| {}, &|| {}).unwrap();
+    install_model(&download::client().unwrap(), &srv.url, "tiny", &m, &l.models, &l.cache, &AtomicBool::new(false), &mut |_, _| {}, &|| {}).unwrap();
     let backup = std::fs::read_dir(&l.models)
         .unwrap()
         .flatten()
@@ -208,7 +215,7 @@ fn a_wren_model_with_good_files_reuses_them() {
     std::fs::write(dir.join("model.bin"), &a).unwrap();
     std::fs::write(dir.join("vocab.txt"), b"corrupt").unwrap();
     std::fs::write(dir.join(REVISION_MARKER), "abc123").unwrap();
-    install_model(&download::client().unwrap(), &srv.url, "tiny", &m, &l.models, &l.cache, &AtomicBool::new(false), &mut |_| {}, &|| {}).unwrap();
+    install_model(&download::client().unwrap(), &srv.url, "tiny", &m, &l.models, &l.cache, &AtomicBool::new(false), &mut |_, _| {}, &|| {}).unwrap();
     assert_eq!(std::fs::read(dir.join("vocab.txt")).unwrap(), b);
     assert_eq!(srv.requests.load(Ordering::SeqCst), 1, "only the bad file was downloaded");
     let _ = std::fs::remove_dir_all(&root);
@@ -217,14 +224,14 @@ fn a_wren_model_with_good_files_reuses_them() {
 fn service(l: &Layout) -> (Service, Arc<Mutex<Vec<SetupStatus>>>) {
     let seen = Arc::new(Mutex::new(Vec::new()));
     let s2 = seen.clone();
-    let svc = Service::new(l.clone(), &venv_python(&l.venv()), &EngineSettings::default(), Box::new(move |s| s2.lock().push(s.clone())));
+    let svc = Service::new(l.clone(), &venv_python(&l.venv()), Box::new(EngineSettings::default), Box::new(move |s| s2.lock().push(s.clone())));
     (svc, seen)
 }
 
 /// The state a finished run leaves: files in place, waiting for an engine installed after `floor`.
 fn starting(svc: &Service, l: &Layout, floor: u64) {
     *svc.inner.awaiting.lock() = Some(floor);
-    svc.inner.set(SetupStatus::Starting { plan: plan(l) });
+    svc.inner.set(SetupStatus::Starting { plan: default_plan(l) });
 }
 
 #[test]
@@ -339,7 +346,7 @@ fn a_partial_download_only_counts_what_is_left() {
     }
     let small: u64 = m.files.iter().filter(|f| f.name != big.name).map(|f| f.size).sum();
     assert_eq!(staged_bytes(&l.cache, name, m), have + small);
-    let p = plan(&l);
+    let p = default_plan(&l);
     let left = m.bytes() - have - small;
     assert_eq!(p.download_bytes, left, "the screen shows only what is still to download");
     assert_eq!(p.needed_bytes, left + SPACE_MARGIN_BYTES, "and asks only for room for that");
@@ -458,7 +465,7 @@ fn an_unfinished_setup_stays_open_even_when_the_main_model_works() {
 
 #[test]
 fn status_serialises_for_the_ui() {
-    let s = SetupStatus::Failed { plan: plan(&layout_in(Path::new("/tmp/x"))), step: "models".into(), message: "m".into(), paused: true };
+    let s = SetupStatus::Failed { plan: default_plan(&layout_in(Path::new("/tmp/x"))), step: "models".into(), message: "m".into(), paused: true };
     let v = serde_json::to_value(&s).unwrap();
     assert_eq!(v["state"], "failed");
     assert_eq!(v["paused"], true);
@@ -466,9 +473,699 @@ fn status_serialises_for_the_ui() {
     assert_eq!(serde_json::to_value(SetupStatus::NotNeeded).unwrap()["state"], "notNeeded");
 }
 
+/// Engine settings for a Model picker row on this platform.
+fn picked(id: &str) -> EngineSettings {
+    let (_, p) = manifest::catalog_entry(id).unwrap();
+    EngineSettings { model: p.model.clone(), compute_type: p.compute_type.clone(), ..EngineSettings::default() }
+}
+
+/// Marks `venv` as built with this platform's v0.1.20 packages (`onnxruntime-gpu` + CUDA runtime on
+/// Windows, `parakeet-mlx` on the Mac).
+pub(super) fn add_platform_packages(venv: &Path) {
+    let sp = venv_site_packages(venv);
+    #[cfg(all(windows, target_arch = "x86_64"))]
+    {
+        std::fs::create_dir_all(sp.join("onnxruntime_gpu-1.23.2.dist-info")).unwrap();
+        std::fs::create_dir_all(sp.join("nvidia_cuda_runtime_cu12-12.9.79.dist-info")).unwrap();
+    }
+    #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
+    std::fs::create_dir_all(sp.join("parakeet_mlx")).unwrap();
+    let _ = sp;
+}
+
+/// A venv as v0.1.19 and older built it: a real site-packages with Whisper and CPU packages only.
+pub(super) fn old_venv(l: &Layout) {
+    touch(&venv_python(&l.venv()));
+    std::fs::create_dir_all(venv_site_packages(&l.venv()).join("faster_whisper")).unwrap();
+}
+
+#[test]
+fn a_pre_v0_1_20_venv_needs_setup_for_cohere_and_parakeet_while_whisper_keeps_working() {
+    let Some((pins, _)) = manifest::platform() else { return };
+    let root = temp("old-venv");
+    let l = layout_in(&root);
+    old_venv(&l);
+    let python = venv_python(&l.venv());
+    // On disk: Whisper, Parakeet and the backup model; Cohere Nano is not downloaded yet.
+    let whisper = picked("whisper-turbo");
+    let parakeet = picked("parakeet-v2");
+    let cohere = picked("cohere-nano");
+    for s in [&whisper, &parakeet] {
+        touch(&l.models.join(&s.model).join(&manifest::manifest().models[&s.model].required[0]));
+    }
+    let fallback = &pins.models[1];
+    touch(&l.models.join(fallback).join(&manifest::manifest().models[fallback].required[0]));
+    assert!(!venv_has_platform_packages(&l.venv()));
+
+    // A Whisper user keeps dictating: no setup.
+    assert_eq!(engine_files_missing(&python, &l.models, &whisper), None);
+    let svc = service_on(&l, &whisper);
+    assert_eq!(svc.status(), SetupStatus::NotNeeded);
+
+    // Cohere and Parakeet need the updated runtime first.
+    assert!(engine_files_missing(&python, &l.models, &parakeet).unwrap().contains("update"), "parakeet");
+    assert!(engine_files_missing(&python, &l.models, &cohere).unwrap().contains("model"), "cohere is not downloaded");
+    let p = default_plan(&l);
+    assert!(!p.parts[0].done, "an old venv without the platform packages is rebuilt");
+    assert!(!p.parts[1].done, "Cohere Nano is not downloaded yet");
+    assert!(p.parts[2].done, "the backup model (small.en) is kept");
+    touch(&l.models.join(&cohere.model).join(&manifest::manifest().models[&cohere.model].required[0]));
+    assert!(engine_files_missing(&python, &l.models, &cohere).unwrap().contains("update"), "cohere present, venv old");
+
+    // Once the platform packages are in, nothing needs setup.
+    add_platform_packages(&l.venv());
+    assert!(venv_has_platform_packages(&l.venv()));
+    for s in [&whisper, &parakeet, &cohere] {
+        assert_eq!(engine_files_missing(&python, &l.models, s), None, "{}", s.model);
+    }
+    assert!(default_plan(&l).parts.iter().all(|part| part.done));
+    let svc = service_on(&l, &cohere);
+    assert_eq!(svc.status(), SetupStatus::NotNeeded);
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+#[test]
+fn a_bare_test_venv_without_site_packages_counts_as_current() {
+    let root = temp("bare-venv");
+    let l = layout_in(&root);
+    touch(&venv_python(&l.venv()));
+    assert!(venv_has_platform_packages(&l.venv()));
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+#[test]
+fn the_import_check_reads_dist_entries_as_installed_distributions() {
+    // Any working Python will do; skip where there is none (a CI image without one).
+    let Some(python) = ["python", "python3"].into_iter().map(PathBuf::from).find(|p| python_runs(p)) else { return };
+    let pins_with = |imports: &[&str]| PlatformPins {
+        project: String::new(),
+        verify_imports: imports.iter().map(|s| s.to_string()).collect(),
+        python_download_bytes: 0,
+        packages_download_bytes: 0,
+        runtime_disk_bytes: 0,
+        models: vec![],
+    };
+    let never = AtomicBool::new(false);
+    verify_imports(&python, &pins_with(&["json"]), &never).unwrap();
+    // Without `dist:` support this would fail as a module import (ModuleNotFoundError).
+    let err = verify_imports(&python, &pins_with(&["json", "dist:wren-no-such-distribution"]), &never).unwrap_err();
+    assert!(format!("{err:#}").contains("PackageNotFoundError"), "{err:#}");
+}
+
 #[test]
 fn user_messages_name_the_step() {
     assert!(user_message("models", &anyhow!("no internet")).starts_with("Couldn't download the speech models: no internet"));
     assert!(user_message("packages", &anyhow!("x")).starts_with("Couldn't install the speech engine"));
     assert_eq!(user_message("space", &anyhow!("Wren needs about 5 GB")), "Wren needs about 5 GB");
+}
+
+// ------------------------------------------------------------------------------- Model picker
+
+mod picker {
+    use super::super::models::*;
+    use super::*;
+    use crate::settings::Settings;
+    use std::sync::atomic::AtomicUsize;
+    use std::net::TcpListener;
+
+    /// Serves one file in `chunk`-byte pieces, `delay` apart (a download slow enough to cancel).
+    fn serve_slow(path: &str, body: Vec<u8>, chunk: usize, delay: Duration) -> String {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let addr = listener.local_addr().unwrap();
+        let path = path.to_string();
+        std::thread::spawn(move || {
+            for stream in listener.incoming() {
+                let Ok(mut stream) = stream else { continue };
+                let mut reader = BufReader::new(stream.try_clone().unwrap());
+                let mut first = String::new();
+                let _ = reader.read_line(&mut first);
+                loop {
+                    let mut line = String::new();
+                    if reader.read_line(&mut line).unwrap_or(0) == 0 || line == "\r\n" {
+                        break;
+                    }
+                }
+                if !first.contains(&path) {
+                    let _ = stream.write_all(b"HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
+                    continue;
+                }
+                let head = format!("HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n", body.len());
+                if stream.write_all(head.as_bytes()).is_err() {
+                    continue;
+                }
+                for piece in body.chunks(chunk) {
+                    if stream.write_all(piece).and_then(|_| stream.flush()).is_err() {
+                        break;
+                    }
+                    std::thread::sleep(delay);
+                }
+            }
+        });
+        format!("http://{addr}")
+    }
+
+    fn downloads(l: &Layout) -> (Downloads, Arc<Mutex<Vec<ModelDownloadStatus>>>) {
+        let seen = Arc::new(Mutex::new(Vec::new()));
+        let s2 = seen.clone();
+        (Downloads::new(l.clone(), Box::new(move |s| s2.lock().push(s.clone()))), seen)
+    }
+
+    fn job(folder: &str, pins: ModelPins) -> Job {
+        Job { model_id: "tiny-id".into(), label: "Tiny".into(), folder: folder.into(), pins }
+    }
+
+    /// Puts picker model `id` on disk as Wren's setup would (its required file and the revision marker).
+    fn install(l: &Layout, id: &str) -> String {
+        let (_, p) = manifest::catalog_entry(id).unwrap();
+        let m = &manifest::manifest().models[&p.model];
+        let dir = l.models.join(&p.model);
+        touch(&dir.join(&m.required[0]));
+        std::fs::write(dir.join(REVISION_MARKER), &m.revision).unwrap();
+        p.model.clone()
+    }
+
+    fn row<'a>(s: &'a SpeechModels, id: &str) -> &'a SpeechModelEntry {
+        s.models.iter().find(|m| m.id == id).unwrap_or_else(|| panic!("row {id}"))
+    }
+
+    #[test]
+    fn a_picker_download_verifies_installs_flat_and_then_switches() {
+        let weights: Vec<u8> = (0..300_000u32).map(|i| (i % 249) as u8).collect();
+        let config = b"{\"model_type\":\"cohere_asr_v2\"}".to_vec();
+        let decoder = b"decoder bytes".to_vec();
+        let mut m = pins(&[("encoder.onnx_data", &weights), ("config.json", &config), ("decoder.onnx", &decoder)]);
+        m.files[0].remote_path = Some("onnx/encoder.onnx_data".into());
+        // One file from another repo and revision (how Wren's own decoder will be pinned).
+        m.files[2].remote_path = Some("onnx/decoder.onnx".into());
+        m.files[2].repo = Some("me/decoder".into());
+        m.files[2].revision = Some("def456".into());
+        let srv = serve(
+            vec![
+                ("/org/model/resolve/abc123/onnx/encoder.onnx_data".into(), weights.clone()),
+                ("/org/model/resolve/abc123/config.json".into(), config.clone()),
+                ("/me/decoder/resolve/def456/onnx/decoder.onnx".into(), decoder.clone()),
+            ],
+            None,
+            true,
+        );
+        let root = temp("pick-dl");
+        let mut l = layout_in(&root);
+        l.hf_base = srv.url.clone();
+        let (dl, seen) = downloads(&l);
+        let calls = Arc::new(AtomicUsize::new(0));
+        let c2 = calls.clone();
+        dl.start_job(job("tiny", m.clone()), Box::new(move |j| {
+            c2.fetch_add(1, Ordering::SeqCst);
+            (true, format!("Switched to {}.", j.label))
+        }))
+        .unwrap();
+        dl.wait(Duration::from_secs(20));
+        assert_eq!(
+            dl.status(),
+            ModelDownloadStatus::Done { model_id: "tiny-id".into(), label: "Tiny".into(), switched: true, message: "Switched to Tiny.".into() }
+        );
+        assert_eq!(calls.load(Ordering::SeqCst), 1);
+        let dir = l.models.join("tiny");
+        assert_eq!(std::fs::read(dir.join("encoder.onnx_data")).unwrap(), weights, "nested repo file lands flat");
+        assert_eq!(std::fs::read(dir.join("decoder.onnx")).unwrap(), decoder);
+        assert!(!dir.join("onnx").exists());
+        assert_eq!(std::fs::read_to_string(dir.join(REVISION_MARKER)).unwrap().trim(), "abc123");
+        assert!(!l.model_downloads().exists(), "staging cleaned up");
+        assert!(!l.cache.exists(), "setup's cache is never touched, so Setup doesn't reopen");
+        {
+            let seen = seen.lock();
+            assert!(matches!(seen.first(), Some(ModelDownloadStatus::Downloading { done_bytes: 0, .. })));
+            assert!(seen.iter().any(|s| matches!(s, ModelDownloadStatus::Downloading { done_bytes, total_bytes, .. } if done_bytes == total_bytes)));
+            // Finding 17: the checksum check after the bytes arrive shows as checking.
+            assert!(seen.iter().any(|s| matches!(s, ModelDownloadStatus::Downloading { checking: true, .. })), "{seen:?}");
+            assert!(matches!(seen.first(), Some(ModelDownloadStatus::Downloading { checking: false, .. })));
+        }
+        // Finding 15: a later Use or Remove clears the finished note, and the UI is told.
+        dl.clear_finished();
+        assert_eq!(dl.status(), ModelDownloadStatus::Idle);
+        assert_eq!(seen.lock().last(), Some(&ModelDownloadStatus::Idle));
+        let n = seen.lock().len();
+        dl.clear_finished();
+        assert_eq!(seen.lock().len(), n, "nothing to clear: no event");
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn a_file_that_fails_its_checksum_is_rejected_and_nothing_is_installed() {
+        let good = b"the real weights".to_vec();
+        let m = pins(&[("model.bin", &good)]);
+        let srv = serve(vec![("/org/model/resolve/abc123/model.bin".into(), b"the evil weights".to_vec())], None, true);
+        let root = temp("pick-hash");
+        let mut l = layout_in(&root);
+        l.hf_base = srv.url.clone();
+        let (dl, _) = downloads(&l);
+        let called = Arc::new(AtomicBool::new(false));
+        let c2 = called.clone();
+        dl.start_job(job("tiny", m), Box::new(move |_| {
+            c2.store(true, Ordering::SeqCst);
+            (true, String::new())
+        }))
+        .unwrap();
+        dl.wait(Duration::from_secs(20));
+        match dl.status() {
+            ModelDownloadStatus::Failed { message, .. } => assert!(message.contains("checksum"), "{message}"),
+            other => panic!("{other:?}"),
+        }
+        assert!(!called.load(Ordering::SeqCst), "no switch to a model that failed");
+        assert!(!l.models.join("tiny").exists());
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn cancelling_a_download_deletes_its_staged_files_and_a_second_download_waits_its_turn() {
+        let body: Vec<u8> = (0..2_000_000u32).map(|i| (i % 241) as u8).collect();
+        let m = pins(&[("model.bin", &body)]);
+        let base = serve_slow("/org/model/resolve/abc123/model.bin", body, 32 * 1024, Duration::from_millis(40));
+        let root = temp("pick-cancel");
+        let mut l = layout_in(&root);
+        l.hf_base = base;
+        let (dl, _) = downloads(&l);
+        let called = Arc::new(AtomicBool::new(false));
+        let c2 = called.clone();
+        dl.start_job(job("tiny", m.clone()), Box::new(move |_| {
+            c2.store(true, Ordering::SeqCst);
+            (true, String::new())
+        }))
+        .unwrap();
+        let deadline = Instant::now() + Duration::from_secs(10);
+        while !matches!(dl.status(), ModelDownloadStatus::Downloading { done_bytes, .. } if done_bytes > 0) && Instant::now() < deadline {
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        let staged = l.model_downloads().join("models").join("tiny");
+        assert!(download::part_path(&staged.join("model.bin")).is_file(), "a partial file is on disk mid-download");
+        assert_eq!(dl.downloading().as_deref(), Some("tiny-id"));
+        let busy = dl.start_job(job("other", m), Box::new(|_| (true, String::new()))).unwrap_err();
+        assert_eq!(busy.code, ModelErrorCode::Busy);
+
+        dl.cancel();
+        dl.wait(Duration::from_secs(10));
+        assert_eq!(dl.status(), ModelDownloadStatus::Idle);
+        assert!(!l.model_downloads().exists(), "nothing staged is left behind");
+        assert!(!l.models.join("tiny").exists());
+        assert!(!called.load(Ordering::SeqCst));
+        assert_eq!(dl.downloading(), None);
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn a_pre_v0_1_20_venv_routes_cohere_and_parakeet_through_setup_but_whisper_downloads() {
+        if manifest::platform().is_none() {
+            return;
+        }
+        let root = temp("pick-old-venv");
+        let l = layout_in(&root);
+        old_venv(&l);
+        let (dl, _) = downloads(&l);
+        for id in ["cohere-nano", "parakeet-v2"] {
+            let err = dl.start(id, Box::new(|_| (true, String::new()))).unwrap_err();
+            assert_eq!(err.code, ModelErrorCode::RuntimeUpdateNeeded, "{id}");
+            assert!(err.message.contains("update"), "{}", err.message);
+        }
+        // Whisper passes the check and starts (the test layout's server refuses the connection).
+        dl.start("whisper-turbo", Box::new(|_| (true, String::new()))).unwrap();
+        dl.wait(Duration::from_secs(30));
+        assert!(matches!(dl.status(), ModelDownloadStatus::Failed { ref model_id, .. } if model_id == "whisper-turbo"));
+
+        // Switching follows the same rule.
+        let parakeet = install(&l, "parakeet-v2");
+        let whisper = install(&l, "whisper-turbo");
+        let mut s = Settings::default();
+        let err = select_model(&mut s, &l, "parakeet-v2", Locks::default()).unwrap_err();
+        assert_eq!(err.code, ModelErrorCode::RuntimeUpdateNeeded);
+        assert_ne!(s.engine.model, parakeet, "nothing changed");
+        assert!(select_model(&mut s, &l, "whisper-turbo", Locks::default()).unwrap());
+        assert_eq!(s.engine.model, whisper);
+
+        let list = catalog_status(&l, &s, &ModelDownloadStatus::Idle, Locks::default());
+        assert!(list.runtime_update_needed);
+        assert!(row(&list, "cohere-nano").needs_runtime_update && row(&list, "parakeet-v2").needs_runtime_update);
+        assert!(!row(&list, "whisper-turbo").needs_runtime_update);
+
+        add_platform_packages(&l.venv());
+        assert!(select_model(&mut s, &l, "parakeet-v2", Locks::default()).unwrap());
+        assert_eq!(dl.start("cohere-nano", Box::new(|_| (true, String::new()))).map(|_| ()).map_err(|e| e.code), Ok(()));
+        dl.wait(Duration::from_secs(30));
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn switching_is_locked_while_a_meeting_records_and_sets_model_and_compute_together() {
+        if manifest::platform().is_none() {
+            return;
+        }
+        let root = temp("pick-select");
+        let l = layout_in(&root);
+        let whisper = install(&l, "whisper-turbo");
+        let mut s = Settings { cohere_offer_resolved: false, ..Settings::default() };
+        let before = s.clone();
+
+        let err = select_model(&mut s, &l, "whisper-turbo", Locks { meeting_active: true, ..Locks::default() }).unwrap_err();
+        assert_eq!(err.code, ModelErrorCode::MeetingActive);
+        assert!(err.message.contains("meeting is recording"), "{}", err.message);
+        assert_eq!(s, before, "nothing changes during a meeting");
+
+        assert_eq!(select_model(&mut s, &l, "parakeet-v2", Locks::default()).unwrap_err().code, ModelErrorCode::NotInstalled);
+        assert_eq!(select_model(&mut s, &l, "nope", Locks::default()).unwrap_err().code, ModelErrorCode::UnknownModel);
+        assert_eq!(s, before);
+
+        assert!(select_model(&mut s, &l, "whisper-turbo", Locks::default()).unwrap(), "engine changed");
+        let (_, pick) = manifest::catalog_entry("whisper-turbo").unwrap();
+        assert_eq!((s.engine.model.as_str(), s.engine.compute_type.as_str()), (whisper.as_str(), pick.compute_type.as_str()));
+        assert!(s.cohere_offer_resolved, "picking any model answers the offer");
+        assert!(!select_model(&mut s, &l, "whisper-turbo", Locks::default()).unwrap(), "same model again: no restart");
+
+        // A download may finish during a meeting; the switch waits.
+        assert_eq!(auto_switch(true, true, "a", "a"), AutoSwitch::KeepForMeeting);
+        assert_eq!(auto_switch(true, false, "a", "a"), AutoSwitch::Switch);
+        assert_eq!(auto_switch(true, false, "b", "a"), AutoSwitch::KeepUserChoice);
+        assert_eq!(auto_switch(false, false, "a", "a"), AutoSwitch::NotRequested);
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn use_and_remove_are_refused_while_speech_setup_runs() {
+        if manifest::platform().is_none() {
+            return;
+        }
+        let root = temp("pick-setup");
+        let l = layout_in(&root);
+        let whisper = install(&l, "whisper-turbo");
+        let mut s = Settings::default();
+        let before = s.clone();
+        let running = Locks { setup_running: true, ..Locks::default() };
+        let err = select_model(&mut s, &l, "whisper-turbo", running).unwrap_err();
+        assert_eq!(err.code, ModelErrorCode::SetupRunning);
+        assert_eq!(s, before, "nothing changes while Setup replaces files");
+        let err = remove_model(&l, &s.engine, "whisper-turbo", None, true).unwrap_err();
+        assert_eq!(err.code, ModelErrorCode::SetupRunning);
+        assert!(l.models.join(&whisper).exists(), "Setup may be re-checking this folder");
+        // The list tells the UI, so it can turn Use and Remove off.
+        let list = catalog_status(&l, &s, &ModelDownloadStatus::Idle, Locks { setup_running: true, ..Locks::default() });
+        assert!(list.setup_running);
+        assert!(!catalog_status(&l, &s, &ModelDownloadStatus::Idle, Locks::default()).setup_running);
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn remove_never_touches_the_active_model_the_backup_model_or_a_folder_wren_did_not_make() {
+        if manifest::platform().is_none() {
+            return;
+        }
+        let root = temp("pick-remove");
+        let l = layout_in(&root);
+        let cohere = install(&l, "cohere-nano");
+        let parakeet = install(&l, "parakeet-v2");
+        let whisper = install(&l, "whisper-turbo");
+        let engine = EngineSettings::default();
+        assert_eq!(engine.model, cohere);
+
+        assert_eq!(remove_model(&l, &engine, "cohere-nano", None, false).unwrap_err().code, ModelErrorCode::ActiveModel);
+        assert!(l.models.join(&cohere).exists());
+        assert_eq!(remove_model(&l, &engine, "parakeet-v2", Some("parakeet-v2"), false).unwrap_err().code, ModelErrorCode::Busy);
+        let backup = EngineSettings { cpu_fallback_model: whisper.clone(), ..EngineSettings::default() };
+        assert_eq!(remove_model(&l, &backup, "whisper-turbo", None, false).unwrap_err().code, ModelErrorCode::BackupModel);
+        assert_eq!(remove_model(&l, &engine, CUSTOM_ID, None, false).unwrap_err().code, ModelErrorCode::UnknownModel);
+
+        std::fs::remove_file(l.models.join(&whisper).join(REVISION_MARKER)).unwrap();
+        assert_eq!(remove_model(&l, &engine, "whisper-turbo", None, false).unwrap_err().code, ModelErrorCode::NotWrenMade);
+        assert!(l.models.join(&whisper).exists(), "kept");
+
+        remove_model(&l, &engine, "parakeet-v2", None, false).unwrap();
+        assert!(!l.models.join(&parakeet).exists());
+        assert_eq!(remove_model(&l, &engine, "parakeet-v2", None, false).unwrap_err().code, ModelErrorCode::NotInstalled);
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn on_a_computer_without_the_picker_the_default_model_is_not_called_your_own() {
+        // Finding 12: on an Intel Mac or Linux the default model fills the read-only row. The user
+        // never set it, so it must not say "Your own model".
+        let root = temp("pick-unsupported");
+        let l = layout_in(&root);
+        let engine = EngineSettings::default();
+        let unsupported = custom_row(&l, &engine, false);
+        assert!(unsupported.custom && unsupported.active && !unsupported.removable && !unsupported.downloadable);
+        assert_eq!(unsupported.description, "Set in settings. This computer can't switch speech models.");
+        let own = EngineSettings { model: "my-own-model".into(), ..EngineSettings::default() };
+        assert_eq!(custom_row(&l, &own, true).description, "Your own model, set in settings.json.");
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn the_list_shows_three_rows_their_actions_and_a_read_only_custom_row() {
+        if manifest::platform().is_none() {
+            return;
+        }
+        let root = temp("pick-list");
+        let l = layout_in(&root);
+        touch(&venv_python(&l.venv()));
+        let parakeet = install(&l, "parakeet-v2");
+        let mut s = Settings { cohere_offer_resolved: false, ..Settings::default() };
+        s.engine.model = parakeet.clone();
+        s.engine.compute_type = manifest::catalog_entry("parakeet-v2").unwrap().1.compute_type.clone();
+
+        let list = catalog_status(&l, &s, &ModelDownloadStatus::Idle, Locks::default());
+        assert!(list.supported && !list.runtime_update_needed && !list.meeting_active);
+        assert_eq!(list.models.iter().map(|m| m.id.as_str()).collect::<Vec<_>>(), ["cohere-nano", "parakeet-v2", "whisper-turbo"]);
+        assert_eq!(list.active_model, parakeet);
+        assert!(list.show_upgrade_offer, "an unmodified prior default with the offer unanswered");
+        let p = row(&list, "parakeet-v2");
+        assert!(p.installed && p.active && !p.removable && !p.downloadable && p.disk_bytes > 0);
+        assert_eq!(p.label, "Parakeet TDT v2");
+        let c = row(&list, "cohere-nano");
+        assert!(!c.installed && !c.active && c.downloadable && !c.removable && c.disk_bytes == 0);
+        assert_eq!(c.download_bytes, manifest::manifest().models[&c.model].bytes());
+        assert!(c.download_bytes > 500_000_000, "a real size: {}", c.download_bytes);
+
+        // While Cohere downloads, its row can't start another or be removed.
+        let busy = ModelDownloadStatus::Downloading { model_id: "cohere-nano".into(), label: "x".into(), done_bytes: 1, total_bytes: 2, fraction: 0.5, checking: false };
+        let list = catalog_status(&l, &s, &busy, Locks { meeting_active: true, ..Locks::default() });
+        assert!(!row(&list, "cohere-nano").downloadable && list.meeting_active);
+        assert_eq!(list.download, busy);
+
+        // An installed inactive model can be removed.
+        install(&l, "whisper-turbo");
+        assert!(row(&catalog_status(&l, &s, &ModelDownloadStatus::Idle, Locks::default()), "whisper-turbo").removable);
+
+        // A model the picker doesn't list stays active in a read-only row.
+        s.engine.model = "my-own-model".into();
+        touch(&l.models.join("my-own-model").join("model.bin"));
+        let list = catalog_status(&l, &s, &ModelDownloadStatus::Idle, Locks::default());
+        assert_eq!(list.models.len(), 4);
+        let custom = row(&list, CUSTOM_ID);
+        assert!(custom.custom && custom.active && custom.installed && !custom.removable && !custom.downloadable);
+        assert_eq!(custom.label, "my-own-model");
+        assert!(list.models.iter().filter(|m| m.active).count() == 1);
+        assert!(!list.show_upgrade_offer);
+
+        let v = serde_json::to_value(&list).unwrap();
+        assert_eq!(v["download"]["state"], "idle");
+        assert!(v["models"][0]["downloadBytes"].is_u64() && v["models"][0]["needsRuntimeUpdate"].is_boolean());
+        assert_eq!(v["showUpgradeOffer"], false);
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn an_updater_with_no_settings_file_keeps_the_model_it_has_on_disk() {
+        if manifest::platform().is_none() {
+            return;
+        }
+        let root = temp("pick-adopt");
+        let l = layout_in(&root);
+        let mut s = Settings::default();
+        // A new install: nothing on disk, nothing changes.
+        assert!(!adopt_installed_prior_default(&mut s, false, &l.models));
+        assert_eq!(s, Settings::default());
+
+        let whisper = install(&l, "whisper-turbo");
+        assert!(!adopt_installed_prior_default(&mut s, true, &l.models), "a saved file speaks for itself");
+        assert!(adopt_installed_prior_default(&mut s, false, &l.models));
+        assert_eq!(s.engine.model, whisper);
+        assert!(!s.cohere_offer_resolved && s.show_cohere_upgrade_offer());
+
+        // Parakeet (the later default) wins over Whisper when both are there.
+        let parakeet = install(&l, "parakeet-v2");
+        let mut s = Settings::default();
+        assert!(adopt_installed_prior_default(&mut s, false, &l.models));
+        assert_eq!(s.engine.model, parakeet);
+
+        // Cohere Nano already there: the default stands.
+        install(&l, "cohere-nano");
+        let mut s = Settings::default();
+        assert!(!adopt_installed_prior_default(&mut s, false, &l.models));
+        assert_eq!(s, Settings::default());
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn using_the_model_that_is_already_active_says_no_reload_started() {
+        if manifest::platform().is_none() {
+            return;
+        }
+        let root = temp("pick-same");
+        let l = layout_in(&root);
+        install(&l, "whisper-turbo");
+        let mut s = Settings::default();
+        let first = select_model(&mut s, &l, "whisper-turbo", Locks::default()).unwrap();
+        let again = select_model(&mut s, &l, "whisper-turbo", Locks::default()).unwrap();
+        assert!(first && !again);
+        // The reply is the list plus `reloading`, so the row leaves Loading when nothing restarts.
+        let list = catalog_status(&l, &s, &ModelDownloadStatus::Idle, Locks::default());
+        let v = serde_json::to_value(ModelSelected { list, reloading: again }).unwrap();
+        assert_eq!(v["reloading"], false);
+        assert!(v["models"].is_array() && v["activeModel"].is_string(), "the list's own fields stay at the top level");
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn model_errors_reach_the_ui_as_code_and_message() {
+        let e = ModelError::new(ModelErrorCode::RuntimeUpdateNeeded, "Run setup.");
+        assert_eq!(serde_json::to_value(&e).unwrap(), serde_json::json!({ "code": "runtimeUpdateNeeded", "message": "Run setup." }));
+        let d = ModelDownloadStatus::Done { model_id: "cohere-nano".into(), label: "C".into(), switched: false, message: "m".into() };
+        let v = serde_json::to_value(&d).unwrap();
+        assert_eq!((v["state"].as_str(), v["modelId"].as_str(), v["switched"].as_bool()), (Some("done"), Some("cohere-nano"), Some(false)));
+    }
+}
+
+// ---- Finding 1: Setup and Repair fetch only the models this user uses
+
+/// A Service whose engine settings are `engine`, with every status it emits recorded.
+fn service_on(l: &Layout, engine: &EngineSettings) -> Service {
+    let fixed = engine.clone();
+    Service::new(l.clone(), &venv_python(&l.venv()), Box::new(move || fixed.clone()), Box::new(|_| {}))
+}
+
+/// A v0.1.20 runtime: an interpreter and this platform's packages.
+fn current_venv(l: &Layout) {
+    touch(&venv_python(&l.venv()));
+    add_platform_packages(&l.venv());
+}
+
+fn put_model(l: &Layout, folder: &str) {
+    touch(&l.models.join(folder).join(&manifest::manifest().models[folder].required[0]));
+}
+
+fn part_ids(p: &Plan) -> Vec<String> {
+    p.parts.iter().filter_map(|x| x.id.strip_prefix("model:").map(str::to_string)).collect()
+}
+
+#[test]
+fn first_run_setup_fetches_the_manifest_list() {
+    let Some((pins, _)) = manifest::platform() else { return };
+    let root = temp("first-run");
+    let l = layout_in(&root);
+    // Nothing installed yet: the default Speech model and the Backup model, as the manifest lists them.
+    let fresh = EngineSettings::default();
+    assert_eq!(setup_models(&l, &fresh.model, None), pins.models);
+    let svc = service_on(&l, &fresh);
+    match svc.status() {
+        SetupStatus::Needed { plan, .. } => assert_eq!(part_ids(&plan), pins.models),
+        other => panic!("{other:?}"),
+    }
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+#[test]
+fn a_parakeet_users_repair_checks_parakeet_and_the_backup_model_and_never_fetches_cohere() {
+    if manifest::platform().is_none() {
+        return;
+    }
+    let root = temp("repair-parakeet");
+    let l = layout_in(&root);
+    current_venv(&l);
+    let parakeet = picked("parakeet-v2");
+    let cohere = picked("cohere-nano");
+    put_model(&l, &parakeet.model);
+    put_model(&l, BACKUP_MODEL);
+    let models = setup_models(&l, &parakeet.model, None);
+    assert_eq!(models, vec![parakeet.model.clone(), BACKUP_MODEL.to_string()]);
+    assert!(!models.contains(&cohere.model), "Repair never downloads Cohere for a Parakeet user");
+    let svc = service_on(&l, &parakeet);
+    assert_eq!(svc.status(), SetupStatus::NotNeeded);
+    let p = svc.inner.plan();
+    assert_eq!(part_ids(&p), models);
+    assert_eq!(p.parts[1].label, "Speech model (Parakeet TDT v2)");
+    assert!(p.parts.iter().all(|x| x.done), "nothing to download");
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+#[test]
+fn a_runtime_update_for_a_picked_model_fetches_that_model_and_not_cohere() {
+    if manifest::platform().is_none() {
+        return;
+    }
+    let root = temp("runtime-update");
+    let l = layout_in(&root);
+    // A pre-v0.1.20 Whisper user clicks Download on Parakeet: Setup updates the runtime first.
+    old_venv(&l);
+    let whisper = picked("whisper-turbo");
+    let parakeet = picked("parakeet-v2");
+    let cohere = picked("cohere-nano");
+    put_model(&l, &whisper.model);
+    put_model(&l, BACKUP_MODEL);
+    assert_eq!(
+        setup_models(&l, &whisper.model, Some(&parakeet.model)),
+        vec![whisper.model.clone(), parakeet.model.clone(), BACKUP_MODEL.to_string()]
+    );
+    let svc = service_on(&l, &whisper);
+    svc.inner.set_request(Some("parakeet-v2")).unwrap();
+    let p = svc.inner.plan();
+    let ids = part_ids(&p);
+    assert!(ids.contains(&parakeet.model) && !ids.contains(&cohere.model), "{ids:?}");
+    assert_eq!(p.download_bytes, p.parts.iter().filter(|x| !x.done).map(|x| x.bytes).sum::<u64>());
+    let parakeet_part = p.parts.iter().find(|x| x.id == format!("model:{}", parakeet.model)).unwrap();
+    assert!(!parakeet_part.done, "Parakeet is what the user asked for");
+    // An unknown picker id is refused before anything starts.
+    assert!(svc.inner.set_request(Some("nope")).is_err());
+    // Done clears the request: a later repair is about the active model only.
+    *svc.inner.awaiting.lock() = Some(0);
+    svc.inner.set(SetupStatus::Starting { plan: p });
+    svc.on_engine_status(1, &EngineStatus::Ready { model: whisper.model.clone(), device: "cuda".into(), vram_mb: 1 });
+    assert!(!part_ids(&svc.inner.plan()).contains(&parakeet.model));
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+#[test]
+fn a_parakeet_user_whose_model_folder_is_missing_gets_setup_for_parakeet() {
+    if manifest::platform().is_none() {
+        return;
+    }
+    let root = temp("parakeet-missing");
+    let l = layout_in(&root);
+    current_venv(&l);
+    let parakeet = picked("parakeet-v2");
+    let cohere = picked("cohere-nano");
+    put_model(&l, BACKUP_MODEL);
+    let python = venv_python(&l.venv());
+    // Before: no word, and the engine fell back to small.en on the CPU.
+    assert!(engine_files_missing(&python, &l.models, &parakeet).unwrap().contains("model"));
+    let svc = service_on(&l, &parakeet);
+    match svc.status() {
+        SetupStatus::Needed { plan, .. } => {
+            let ids = part_ids(&plan);
+            assert_eq!(ids, vec![parakeet.model.clone(), BACKUP_MODEL.to_string()]);
+            assert!(!ids.contains(&cohere.model));
+        }
+        other => panic!("{other:?}"),
+    }
+    put_model(&l, &parakeet.model);
+    assert_eq!(engine_files_missing(&python, &l.models, &parakeet), None);
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+#[test]
+fn a_custom_model_user_outside_first_run_gets_only_the_backup_model() {
+    if manifest::platform().is_none() {
+        return;
+    }
+    let root = temp("custom-repair");
+    let l = layout_in(&root);
+    current_venv(&l);
+    assert_eq!(setup_models(&l, "my-own-model", None), vec![BACKUP_MODEL.to_string()]);
+    let _ = std::fs::remove_dir_all(&root);
 }

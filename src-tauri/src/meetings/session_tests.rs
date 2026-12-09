@@ -27,6 +27,7 @@ struct FakeTranscriber {
     in_flight: AtomicUsize,
     max_in_flight: AtomicUsize,
     calls: AtomicUsize,
+    modes: Mutex<Vec<TranscriptMode>>,
 }
 
 impl FakeTranscriber {
@@ -36,15 +37,17 @@ impl FakeTranscriber {
             in_flight: AtomicUsize::new(0),
             max_in_flight: AtomicUsize::new(0),
             calls: AtomicUsize::new(0),
+            modes: Mutex::new(Vec::new()),
         })
     }
 }
 
 impl Transcriber for FakeTranscriber {
-    fn transcribe(&self, wav: &Path, _clip_ms: u64, _bias: &[String]) -> Result<String, String> {
+    fn transcribe(&self, wav: &Path, _clip_ms: u64, _bias: &[String], mode: TranscriptMode) -> Result<String, String> {
         let now = self.in_flight.fetch_add(1, Ordering::SeqCst) + 1;
         self.max_in_flight.fetch_max(now, Ordering::SeqCst);
         self.calls.fetch_add(1, Ordering::SeqCst);
+        self.modes.lock().push(mode);
         std::thread::sleep(self.delay);
         let peak = hound::WavReader::open(wav)
             .map_err(|e| e.to_string())?
@@ -888,4 +891,17 @@ fn quitting_cuts_a_long_stop_short_and_still_saves() {
     assert!(r.store.segments(&m.id).unwrap().iter().any(|s| s.text == NOT_TRANSCRIBED));
     stopping.join().unwrap();
     assert_eq!(fired.load(Ordering::SeqCst), 0, "no paid notes request while quitting");
+}
+
+#[test]
+fn meetings_request_verbatim_transcript_mode() {
+    let r = rig();
+    let m = r.svc.start(Some("Standup".into())).unwrap();
+    r.me.utter(0, 800, 0.10);
+    r.them.utter(1_500, 800, 0.20);
+    wait_for("both meeting streams transcribed", 5_000, || r.store.segments(&m.id).unwrap().len() >= 2);
+    r.svc.stop();
+    let modes = r.fake.modes.lock().clone();
+    assert!(modes.len() >= 2, "expected both meeting streams transcribed: {modes:?}");
+    assert!(modes.iter().all(|&mode| mode == TranscriptMode::Verbatim), "meetings must use verbatim: {modes:?}");
 }

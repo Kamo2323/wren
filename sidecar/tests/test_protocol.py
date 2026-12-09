@@ -50,7 +50,50 @@ def test_transcribe_parses():
 
 def test_transcribe_defaults_optional_fields():
     msg = protocol.parse('{"v":1,"type":"transcribe","id":"d2","audio_path":"x.wav"}')
-    assert msg["bias_terms"] == [] and msg["prompt"] == ""
+    assert msg["bias_terms"] == [] and msg["prompt"] == "" and msg["transcript_mode"] == "verbatim"
+
+
+@pytest.mark.parametrize("kind", ["transcribe", "stream_start"])
+@pytest.mark.parametrize("mode", ["clean", "verbatim"])
+def test_transcript_mode_accepted_and_roundtrips(kind, mode):
+    base = {"v": 1, "type": kind, "id": "m1", "transcript_mode": mode}
+    if kind == "transcribe":
+        base["audio_path"] = "clip.wav"
+    msg = protocol.parse(json.dumps(base))
+    assert msg["transcript_mode"] == mode
+    assert roundtrip(msg) == msg
+
+
+@pytest.mark.parametrize("kind", ["transcribe", "stream_start"])
+@pytest.mark.parametrize("bad_mode", ["", "cleaned", "AUTO", 123, True, ["clean"]])
+def test_transcript_mode_rejects_invalid_values_without_echoing_input(kind, bad_mode):
+    base = {"v": 1, "type": kind, "id": "m1", "transcript_mode": bad_mode}
+    if kind == "transcribe":
+        base["audio_path"] = "clip.wav"
+    with pytest.raises(ProtocolError) as exc_info:
+        protocol.parse(json.dumps(base))
+    if isinstance(bad_mode, str) and bad_mode:
+        assert bad_mode not in str(exc_info.value)
+
+
+@pytest.mark.parametrize("kind", ["transcribe", "stream_start"])
+def test_a_rejected_request_is_answered_with_its_own_id(kind):
+    """Finding 21: the error names the request it answers when the id can be read."""
+    base = {"v": 1, "type": kind, "id": "m7", "transcript_mode": "summary"}
+    if kind == "transcribe":
+        base["audio_path"] = "clip.wav"
+    with pytest.raises(ProtocolError) as exc_info:
+        protocol.parse(json.dumps(base))
+    reply = protocol.rejection(exc_info.value)
+    assert reply["type"] == "error" and reply["id"] == "m7" and reply["code"] == "INTERNAL"
+    assert "summary" not in reply["msg"]
+
+
+@pytest.mark.parametrize("line", ["not json", "[1, 2]", '{"v": 2, "type": "ping"}', '{"v": 1, "type": "transcribe", "id": 5}'])
+def test_a_request_whose_id_cannot_be_read_is_answered_with_no_id(line):
+    with pytest.raises(ProtocolError) as exc_info:
+        protocol.parse(line)
+    assert protocol.rejection(exc_info.value)["id"] is None
 
 
 def test_transcribe_requires_id_and_path():
@@ -433,7 +476,97 @@ def test_bias_terms_never_become_hotwords():
             return iter(()), Info()
 
     t = Transcriber(FakeModel(), EngineConfig(models_dir=Path(".")), name="m", device="cpu", compute="int8")
-    t.transcribe_array(np.zeros(16000, dtype=np.float32), ["Zorvath Quillby"], "")
+    t.transcribe_array(np.zeros(16000, dtype=np.float32), ["Zorvath Quillby"], "", transcript_mode="clean")
     assert "hotwords" not in seen
+    assert "transcript_mode" not in seen
     assert seen["initial_prompt"] == "Glossary: Zorvath Quillby."
     assert seen["vad_filter"] is True and seen["beam_size"] == 1 and seen["condition_on_previous_text"] is False
+
+
+def test_handler_routes_transcript_mode_and_ignores_safely_on_legacy_backend():
+    class ModeAwareTranscriber:
+        def __init__(self):
+            self.modes: list[str] = []
+
+        def transcribe_file(self, path, bias_terms, prompt, *, transcript_mode="verbatim"):
+            self.modes.append(transcript_mode)
+            return {"text": "ok", "speech_ms": 500, "infer_ms": 5, "segments": []}
+
+    class LegacyTranscriber:
+        def __init__(self):
+            self.calls = 0
+
+        def transcribe_file(self, path, bias_terms, prompt):
+            self.calls += 1
+            return {"text": "legacy", "speech_ms": 500, "infer_ms": 5, "segments": []}
+
+    aware = ModeAwareTranscriber()
+    h_aware = Handler(aware)
+    for mode in ("clean", "verbatim"):
+        msg = protocol.parse(json.dumps({
+            "v": 1, "type": "transcribe", "id": f"r-{mode}", "audio_path": "a.wav", "transcript_mode": mode,
+        }))
+        out = h_aware.handle(msg)
+        assert out[0]["type"] == "result" and out[0]["text"] == "ok"
+    # Omitted transcript_mode defaults to verbatim.
+    out_default = h_aware.handle(protocol.parse('{"v":1,"type":"transcribe","id":"r-def","audio_path":"a.wav"}'))
+    assert out_default[0]["type"] == "result"
+    assert aware.modes == ["clean", "verbatim", "verbatim"]
+
+    legacy = LegacyTranscriber()
+    h_legacy = Handler(legacy)
+    msg_clean = protocol.parse(json.dumps({
+        "v": 1, "type": "transcribe", "id": "l1", "audio_path": "a.wav", "transcript_mode": "clean",
+    }))
+    out_legacy = h_legacy.handle(msg_clean)
+    assert out_legacy[0]["type"] == "result" and out_legacy[0]["text"] == "legacy"
+    assert legacy.calls == 1
+
+
+def _cohere_folder(folder, *, weights=True):
+    folder.mkdir()
+    (folder / "config.json").write_text(json.dumps({"model_type": "cohere_asr_v2"}), encoding="utf-8")
+    if weights:
+        for name in ("tokenizer.json", "encoder_model_fp16.onnx", "encoder_model_fp16.onnx_data",
+                     "decoder_static_fp16.onnx", "decoder_static_fp16.onnx_data"):
+            (folder / name).write_bytes(b"stub")
+
+
+def test_is_cohere_config(tmp_path):
+    from wren_sidecar.cohere_onnx_backend import is_cohere_config
+
+    cohere_dir = tmp_path / "cohere-transcribe-2.0-nano"
+    _cohere_folder(cohere_dir, weights=False)
+    assert is_cohere_config(cohere_dir) is True
+
+    whisper_dir = tmp_path / "large-v3-turbo"
+    whisper_dir.mkdir()
+    (whisper_dir / "config.json").write_text(json.dumps({"model_type": "whisper"}), encoding="utf-8")
+    assert is_cohere_config(whisper_dir) is False
+
+    bad_json_dir = tmp_path / "bad-json"
+    bad_json_dir.mkdir()
+    (bad_json_dir / "config.json").write_text("{not json", encoding="utf-8")
+    assert is_cohere_config(bad_json_dir) is False
+
+    list_json_dir = tmp_path / "list-json"
+    list_json_dir.mkdir()
+    (list_json_dir / "config.json").write_text("[1, 2, 3]", encoding="utf-8")
+    assert is_cohere_config(list_json_dir) is False
+
+    assert is_cohere_config(tmp_path / "missing") is False
+
+
+def test_the_engine_finds_cohere_by_its_weights_like_the_backend(tmp_path):
+    """Finding 9: one detection. A synced Mac name whose own folder holds only config.json uses the
+    complete unsuffixed sibling; a folder with no weights is not a Cohere folder to load."""
+    from wren_sidecar.engine import cohere_cuda_model_dir
+
+    _cohere_folder(tmp_path / "cohere-transcribe-2.0-nano")
+    _cohere_folder(tmp_path / "cohere-transcribe-2.0-nano-8bit", weights=False)
+    assert cohere_cuda_model_dir(tmp_path, "cohere-transcribe-2.0-nano") == tmp_path / "cohere-transcribe-2.0-nano"
+    assert cohere_cuda_model_dir(tmp_path, "cohere-transcribe-2.0-nano-8bit") == tmp_path / "cohere-transcribe-2.0-nano"
+
+    _cohere_folder(tmp_path / "only-config", weights=False)
+    assert cohere_cuda_model_dir(tmp_path, "only-config") is None
+    assert cohere_cuda_model_dir(tmp_path, "missing") is None

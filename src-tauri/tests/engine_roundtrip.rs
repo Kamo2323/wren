@@ -11,7 +11,7 @@
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 use wren_lib::constants::{MIN_SPEECH_MS, SIDECAR_RESTART_BACKOFF_MS};
-use wren_lib::engine::{Engine, EngineConfig, EngineStatus, TranscribeRequest, process_image, process_is_running};
+use wren_lib::engine::{Engine, EngineConfig, EngineStatus, TranscribeRequest, TranscriptMode, process_image, process_is_running};
 use wren_lib::paths::Paths;
 use wren_lib::settings::EngineSettings;
 
@@ -153,7 +153,13 @@ fn engine_round_trip_on_the_real_model() {
             let t = Instant::now();
             let r = engine
                 .transcribe(
-                    TranscribeRequest { id: format!("f{i}-r{run}"), audio_path: path.clone(), bias_terms: vec![], prompt: String::new() },
+                    TranscribeRequest {
+                        id: format!("f{i}-r{run}"),
+                        audio_path: path.clone(),
+                        bias_terms: vec![],
+                        prompt: String::new(),
+                        transcript_mode: TranscriptMode::Clean,
+                    },
                     Duration::from_secs(30),
                 )
                 .unwrap_or_else(|e| panic!("{}: {e}", f.file));
@@ -194,7 +200,16 @@ fn engine_round_trip_on_the_real_model() {
     let madeup = fixtures_dir.join("madeup.wav");
     for (label, terms) in [("no bias", vec![]), ("bias", vec!["Zorvath Quillby".to_string()])] {
         let r = engine
-            .transcribe(TranscribeRequest { id: format!("bias-{label}"), audio_path: madeup.clone(), bias_terms: terms, prompt: String::new() }, Duration::from_secs(30))
+            .transcribe(
+                TranscribeRequest {
+                    id: format!("bias-{label}"),
+                    audio_path: madeup.clone(),
+                    bias_terms: terms,
+                    prompt: String::new(),
+                    transcript_mode: TranscriptMode::Clean,
+                },
+                Duration::from_secs(30),
+            )
             .unwrap();
         println!("made-up name ({label}): {:?}", r.text);
     }
@@ -243,7 +258,13 @@ fn engine_round_trip_on_the_real_model() {
     assert!(pids.iter().all(|&p| !process_is_running(p)), "the killed sidecar's launcher is gone too");
     let r = engine
         .transcribe(
-            TranscribeRequest { id: "after-restart".into(), audio_path: fixtures_dir.join("weather.wav"), bias_terms: vec![], prompt: String::new() },
+            TranscribeRequest {
+                id: "after-restart".into(),
+                audio_path: fixtures_dir.join("weather.wav"),
+                bias_terms: vec![],
+                prompt: String::new(),
+                transcript_mode: TranscriptMode::Clean,
+            },
             Duration::from_secs(30),
         )
         .unwrap();

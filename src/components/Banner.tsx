@@ -1,8 +1,11 @@
-// App-wide warning when Willow or Glaido is running too (both would paste). Sticks to the top of the panel.
+// App-wide banners that stick to the top of the panel: Willow or Glaido running too (both would paste), the
+// Mac's Accessibility permission, and the one-time Cohere Transcribe 2 Nano offer for updaters.
 import { IconButton } from "./Button";
-import { TriangleAlert, X } from "./Icon";
+import { Sparkles, TriangleAlert, X } from "./Icon";
+import { DotProgress } from "./DotProgress";
 import { FIX_PERMISSIONS_HINT, useFixPermissions } from "./FixPermissions";
 import { joinNames } from "../lib/format";
+import type { UpgradeOffer } from "../lib/speechModels";
 
 export function OthersBanner({ names, onDismiss, onMore }: { names: string[]; onDismiss: () => void; onMore?: () => void }) {
   const one = names.length === 1;
@@ -62,6 +65,74 @@ export function AccessibilityBanner({
         <IconButton label="Hide this notice" onClick={onDismiss} className="banner__close">
           <X size={17} strokeWidth={2.1} />
         </IconButton>
+      </div>
+    </div>
+  );
+}
+
+/** The Cohere Transcribe 2 Nano offer for an updater still on Parakeet or Whisper. Their model keeps
+ *  working; "Download and switch" downloads in the background and switches once it is verified, and "Keep"
+ *  answers the offer for good. */
+export function ModelOfferBanner({
+  offer,
+  size,
+  onAccept,
+  onKeep,
+  onCancel,
+}: {
+  offer: UpgradeOffer;
+  /** "921 MB": the download, when Cohere isn't on disk yet. */
+  size: string | null;
+  onAccept: () => void;
+  onKeep: () => void;
+  onCancel: () => void;
+}) {
+  const downloading = offer.phase === "downloading";
+  const lead = downloading ? "Downloading Cohere Transcribe 2 Nano." : "Cohere Transcribe 2 Nano is Wren's new default speech model.";
+  const rest = downloading
+    ? "Wren switches once it's checked. Dictation keeps working meanwhile."
+    : offer.phase === "failed"
+      ? offer.message
+      : offer.message
+        ? `It's downloaded. ${offer.message}`
+        : offer.setupFirst
+          ? "Switching runs Setup first, which pauses dictation."
+          : offer.actionLabel === "Switch now"
+            ? "It's downloaded and ready to use."
+            : `It's a ${size ?? "one-time"} download. Dictation keeps working meanwhile.`;
+  return (
+    <div className="banner-wrap banner-wrap--static">
+      <div className="banner banner--offer" role="status" aria-label="New speech model">
+        <span className="banner__icon" aria-hidden="true">
+          <Sparkles size={18} strokeWidth={2} />
+        </span>
+        <div className="banner__body">
+          <p className="banner__text">
+            <strong>{lead}</strong> {rest}
+          </p>
+          {downloading && offer.progress && (
+            <div className="banner__progress">
+              <div className="banner__progress-track">
+                <DotProgress fraction={offer.progress.fraction} label="Cohere Transcribe 2 Nano download" live />
+              </div>
+              <span className="banner__progress-text num">{offer.progress.text}</span>
+            </div>
+          )}
+        </div>
+        {downloading ? (
+          <button type="button" className="banner__more" onClick={onCancel}>
+            Cancel
+          </button>
+        ) : (
+          <>
+            <button type="button" className="banner__more banner__more--primary" disabled={offer.actionDisabled} onClick={onAccept}>
+              {offer.actionLabel}
+            </button>
+            <button type="button" className="banner__more" onClick={onKeep}>
+              {offer.keepLabel}
+            </button>
+          </>
+        )}
       </div>
     </div>
   );

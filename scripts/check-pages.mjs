@@ -255,7 +255,7 @@ await page.setViewportSize({ width: 1200, height: 800 });
 await page.goto(`${base}/index.html#home`);
 await page.waitForSelector(".tcard");
 check("engine footer says Ready", (await page.locator(".engine__text").textContent()) === "Ready");
-check("engine footer names the engine below Ready (C2)", (await page.locator(".engine__model").textContent()) === "large-v3-turbo on GPU");
+check("engine footer names the engine below Ready (C2)", (await page.locator(".engine__model").textContent()) === "Cohere Nano on GPU");
 check("a healthy engine footer is not a button", (await page.locator("button.engine").count()) === 0);
 await page.goto(`${base}/index.html?engine=failed#home`);
 await page.waitForSelector("button.engine");
@@ -1669,6 +1669,197 @@ await page.setViewportSize({ width: 1200, height: 800 });
   await settle();
   const setup = await strip();
   check("page name: Setup's strip says it, as its heading says something else", setup.shown && !setup.hidden && /^(speech )?setup$/i.test(setup.text), JSON.stringify(setup));
+}
+
+// ---------------- Model picker and the Cohere offer (Cohere Transcribe 2, Ticket 05) ----------------
+// Mock mode's picker (`?models=`, src/lib/mock.ts) changes as Rust would: Use reloads the engine (Starting,
+// then Ready 1.2 s later), a download ticks to done in about 2 s and switches, Setup puts Cohere on disk.
+{
+  const row = (id) => page.locator(`.model[data-model="${id}"]`);
+  const rowState = (id) =>
+    row(id).evaluate((el) => ({
+      cls: el.className,
+      current: el.getAttribute("aria-current"),
+      chip: el.querySelector(".chip")?.textContent ?? null,
+      buttons: [...el.querySelectorAll(".model__actions button")].map((b) => `${b.textContent.trim()}${b.disabled ? " (off)" : ""}`),
+      progress: !!el.querySelector('[role="progressbar"]'),
+    }));
+  const openPicker = async (query) => {
+    await page.goto(`${base}/index.html?platform=windows&${query}#settings`);
+    await page.waitForSelector(".model");
+  };
+
+  await openPicker("models=");
+  const fresh = await Promise.all(["cohere-nano", "parakeet-v2", "whisper-turbo"].map(rowState));
+  check(
+    "picker: a new install lists three models, Cohere Transcribe 2 Nano active with no Use or Remove, the others to download",
+    (await page.locator(".model").count()) === 3 &&
+      fresh[0].current === "true" && fresh[0].chip === "Active" && fresh[0].buttons.length === 0 &&
+      fresh[1].buttons.join() === "Download (1.3 GB)" && fresh[2].buttons.join() === "Download (1.6 GB)",
+    JSON.stringify(fresh),
+  );
+  check("picker: friendly names in the engine facts", (await page.locator(".spec dd").first().textContent()) === "Cohere Transcribe 2 Nano");
+  check("picker: no Cohere offer for a new install", (await page.locator(".banner--offer").count()) === 0);
+
+  // Use: the new row loads (spinner, Loading), then is active; the sidebar and the facts follow
+  await openPicker("models=installed");
+  check("picker: an installed model has Use and Remove", (await rowState("parakeet-v2")).buttons.join() === "Use,Remove", JSON.stringify(await rowState("parakeet-v2")));
+  await row("parakeet-v2").getByRole("button", { name: "Use" }).click();
+  await page.waitForSelector('.model[data-model="parakeet-v2"].is-loading');
+  const loading = await rowState("parakeet-v2");
+  const othersOff = await rowState("cohere-nano");
+  check(
+    "picker: after Use the new model shows Loading with a spinner, and nothing else can be picked meanwhile",
+    loading.chip === "Loading" && loading.current === "true" && (await row("parakeet-v2").locator(".spinner").count()) === 1 && othersOff.buttons.includes("Use (off)"),
+    JSON.stringify({ loading, othersOff }),
+  );
+  await page.waitForSelector('.model[data-model="parakeet-v2"].is-active', { timeout: 5000 });
+  await wait(200);
+  check(
+    "picker: once the engine is ready the new model is Active, and the sidebar and facts name it",
+    (await rowState("parakeet-v2")).chip === "Active" &&
+      (await page.locator(".engine__model").textContent()) === "Parakeet v2 on GPU" &&
+      (await page.locator(".spec dd").first().textContent()) === "Parakeet TDT v2",
+    `${await page.locator(".engine__model").textContent()} | ${await page.locator(".spec dd").first().textContent()}`,
+  );
+  check("picker: the model it left can now be used or removed", (await rowState("cohere-nano")).buttons.join() === "Use,Remove", JSON.stringify(await rowState("cohere-nano")));
+  await row("cohere-nano").getByRole("button", { name: "Remove" }).click();
+  await page.waitForFunction(() => document.querySelector('.model[data-model="cohere-nano"] .model__actions')?.textContent.includes("Download"));
+  check("picker: Remove frees the model, which can be downloaded again", (await rowState("cohere-nano")).buttons.join() === "Download (921 MB)" && /Removed Cohere Transcribe 2 Nano/.test(await toast()), await toast());
+
+  // Download: dot progress and Cancel; other downloads wait; Cancel puts the button back
+  await row("whisper-turbo").getByRole("button", { name: /Download/ }).click();
+  await page.waitForSelector('.model[data-model="whisper-turbo"] [role="progressbar"]');
+  const busy = await rowState("whisper-turbo");
+  check(
+    "picker: a download shows the dot progress bar, its percentage and Cancel, and other downloads wait",
+    busy.progress && busy.buttons.join() === "Cancel" && (await rowState("cohere-nano")).buttons.join() === "Download (921 MB) (off)" &&
+      /^\d+% · .+ of 1\.6 GB$/.test(await row("whisper-turbo").locator(".model__progress-text").textContent()),
+    JSON.stringify(busy),
+  );
+  await row("whisper-turbo").getByRole("button", { name: "Cancel" }).click();
+  await page.waitForFunction(() => document.querySelector('.model[data-model="whisper-turbo"] .model__actions')?.textContent.includes("Download"));
+  check("picker: Cancel stops the download and offers it again", !(await rowState("whisper-turbo")).progress);
+  await row("whisper-turbo").getByRole("button", { name: /Download/ }).click();
+  await page.waitForSelector('.model[data-model="whisper-turbo"].is-active', { timeout: 8000 });
+  check(
+    "picker: a finished download switches to the model and says so",
+    (await page.locator(".models ~ .setrow__foot").textContent()).includes("Switched to Whisper Large v3 Turbo."),
+    await page.locator(".models ~ .setrow__foot").textContent(),
+  );
+
+  // a meeting recording: Use is off with a note, downloads stay on
+  await openPicker("models=meeting");
+  const meeting = [await rowState("parakeet-v2"), await rowState("whisper-turbo")];
+  check(
+    "picker: while a meeting records, Use is off with a note; downloads stay on",
+    meeting[0].buttons.join() === "Use (off),Remove" && meeting[1].buttons.join() === "Download (1.6 GB)" &&
+      (await page.locator("#set-engine").locator("..").textContent()).includes("Switching models is off while a meeting is recording."),
+    JSON.stringify(meeting),
+  );
+
+  // a custom model from settings.json: read-only and active, kept as it is
+  await openPicker("models=custom");
+  const custom = await rowState("custom");
+  check(
+    "picker: a custom model is a read-only active row; the listed ones aren't active",
+    custom.current === "true" && custom.chip === "Active" && custom.buttons.length === 0 && (await page.locator('.model[aria-current="true"]').count()) === 1 &&
+      (await page.locator(".spec dd").first().textContent()) === "distil-large-v3",
+    JSON.stringify(custom),
+  );
+
+  // an old (pre-v0.1.20) speech runtime: a download goes through Setup, then the model is picked
+  await openPicker("models=offer-old");
+  check(
+    "picker: with an old speech runtime the note says Setup runs first",
+    (await page.locator("#set-engine").locator("..").textContent()).includes("Cohere Nano and Parakeet v2 need a speech engine update. Downloading one runs Setup first."),
+  );
+  await row("cohere-nano").getByRole("button", { name: /Download/ }).click();
+  await page.waitForFunction(() => location.hash === "#setup");
+  check("picker: Download with an old runtime opens Setup and runs it", (await page.locator(".setup-bar, .setup-ready").count()) > 0);
+  await page.waitForSelector(".setup-ready", { timeout: 8000 });
+  await page.locator(".nav-item", { hasText: "Settings" }).click();
+  await page.waitForSelector('.model[data-model="cohere-nano"].is-active', { timeout: 6000 });
+  check("picker: once Setup is done, the model that sent the user there is the active one", (await rowState("cohere-nano")).chip !== null);
+
+  // ---- the Cohere offer banner
+  const banner = () => page.locator(".banner--offer");
+  await page.goto(`${base}/index.html?platform=windows&models=offer#home`);
+  await page.waitForSelector(".banner--offer");
+  const offerButtons = await banner().locator("button").allTextContents();
+  check(
+    "offer: an updater on Parakeet sees the banner with Download and switch and Keep Parakeet v2",
+    offerButtons.join() === "Download and switch,Keep Parakeet v2" &&
+      (await banner().textContent()).includes("Cohere Transcribe 2 Nano is Wren's new default speech model.") &&
+      !/\d+\s?%|fewer errors|half the memory/i.test(await banner().textContent()),
+    `${offerButtons.join()} | ${await banner().textContent()}`,
+  );
+  await banner().getByRole("button", { name: "Keep Parakeet v2" }).click();
+  await page.waitForFunction(() => !document.querySelector(".banner--offer"));
+  check("offer: Keep hides the banner", (await banner().count()) === 0);
+  await page.evaluate(() => (location.hash = "settings"));
+  await page.waitForSelector(".model");
+  check("offer: kept, it stays hidden on other pages too", (await banner().count()) === 0);
+
+  await page.goto(`${base}/index.html?platform=windows&models=offer&again=1#home`);
+  await page.waitForSelector(".banner--offer");
+  await banner().getByRole("button", { name: "Download and switch" }).click();
+  await page.waitForSelector('.banner--offer [role="progressbar"]');
+  check(
+    "offer: Download and switch shows the dot progress inside the banner, with Cancel",
+    (await banner().locator("button").allTextContents()).join() === "Cancel" && /of 921 MB/.test(await banner().textContent()),
+    await banner().textContent(),
+  );
+  await page.waitForFunction(() => !document.querySelector(".banner--offer"), null, { timeout: 8000 });
+  await page.waitForFunction(() => document.querySelector(".engine__model")?.textContent === "Cohere Nano on GPU", null, { timeout: 5000 });
+  check("offer: once downloaded and switched the banner goes and the sidebar names Cohere Nano", true);
+
+  await page.goto(`${base}/index.html?platform=windows&models=offer-old#home`);
+  await page.waitForSelector(".banner--offer");
+  check("offer: with an old runtime the banner says Setup runs first", (await banner().textContent()).includes("Switching runs Setup first"), await banner().textContent());
+  await banner().getByRole("button", { name: "Download and switch" }).click();
+  await page.waitForFunction(() => location.hash === "#setup");
+  check("offer: Download and switch with an old runtime opens Setup, and the banner steps aside", (await banner().count()) === 0);
+
+  // ---- layout: nothing clipped, overlapping or wrapping where it shouldn't, in both themes and window sizes
+  const layout = () =>
+    page.evaluate(() => {
+      const bad = [];
+      const r = (el) => el.getBoundingClientRect();
+      const overlap = (a, b) => a.left < b.right - 0.5 && b.left < a.right - 0.5 && a.top < b.bottom - 0.5 && b.top < a.bottom - 0.5;
+      for (const el of document.querySelectorAll(".model, .model *, .banner--offer, .banner--offer *")) {
+        if (el.scrollWidth > el.clientWidth + 1 && getComputedStyle(el).overflowX !== "visible") bad.push(`clipped: ${el.className}`);
+      }
+      for (const m of document.querySelectorAll(".model")) {
+        const text = m.querySelector(".model__text");
+        for (const other of m.querySelectorAll(".model__size, .model__actions button")) if (overlap(r(text), r(other))) bad.push(`overlap in ${m.dataset.model}`);
+        if (r(m).right > r(m.closest(".models")).right + 0.5) bad.push(`${m.dataset.model} sticks out`);
+      }
+      for (const b of document.querySelectorAll(".model__actions button, .banner--offer button")) if (r(b).height > 34) bad.push(`button wraps: ${b.textContent}`);
+      const sizes = [...document.querySelectorAll(".model__size")].map((e) => Math.round(r(e).right));
+      if (new Set(sizes).size > 1) bad.push(`sizes not in one column: ${sizes}`);
+      return bad;
+    });
+  const problems = [];
+  for (const theme of ["dark", "light"]) {
+    for (const [w, h] of [[1200, 800], [960, 640]]) {
+      await page.setViewportSize({ width: w, height: h });
+      for (const q of ["models=installed", "models=downloading", "models=meeting", "models=custom", "models=offer-old"]) {
+        await page.goto(`${base}/index.html?platform=windows&theme=${theme}&${q}#settings`);
+        await page.waitForSelector(".model");
+        await wait(150);
+        problems.push(...(await layout()).map((p) => `${theme} ${w}x${h} ${q}: ${p}`));
+      }
+      for (const q of ["models=offer", "models=offer-old"]) {
+        await page.goto(`${base}/index.html?platform=windows&theme=${theme}&${q}#home`);
+        await page.waitForSelector(".banner--offer");
+        await wait(150);
+        problems.push(...(await layout()).map((p) => `${theme} ${w}x${h} ${q} home: ${p}`));
+      }
+    }
+  }
+  check("picker and offer: nothing clipped, overlapping or wrapping, dark and light, 1200x800 and 960x640", problems.length === 0, problems.slice(0, 6).join(" | "));
+  await page.setViewportSize({ width: 1200, height: 800 });
 }
 
 await browser.close();

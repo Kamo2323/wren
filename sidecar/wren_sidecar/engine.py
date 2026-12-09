@@ -11,6 +11,7 @@ wording plus exception *type names*, never exception text (which could quote the
 from __future__ import annotations
 
 import base64
+import inspect
 import logging
 import time
 import wave
@@ -20,7 +21,16 @@ from typing import Any, Callable
 
 import numpy as np
 
-from . import cuda, mlx_backend, parakeet_mlx_backend, parakeet_onnx_backend, protocol, vad_stream
+from . import (
+    cohere_mlx_backend,
+    cohere_onnx_backend,
+    cuda,
+    mlx_backend,
+    parakeet_mlx_backend,
+    parakeet_onnx_backend,
+    protocol,
+    vad_stream,
+)
 
 SAMPLE_RATE = 16000
 # Clips shorter than this (10 ms) hold no speech; skip the model entirely.
@@ -59,6 +69,15 @@ def model_path(models_dir: Path, name: str) -> Path:
     if p.is_absolute():
         return p
     return Path(models_dir) / name
+
+
+def cohere_cuda_model_dir(models_dir: Path, name: str) -> Path | None:
+    """The Cohere ONNX folder for `name` on Windows/Linux CUDA, found by its weights the same way the
+    backend loads it (a macOS name such as `-8bit` falls back to its unsuffixed sibling). None otherwise."""
+    try:
+        return cohere_onnx_backend.resolve_cohere_model_dir(models_dir, name)
+    except FileNotFoundError:
+        return None
 
 
 def read_wav(path: str | Path) -> np.ndarray:
@@ -161,8 +180,15 @@ class Transcriber:
             self.count_tokens = estimate_tokens
 
     def transcribe_array(
-        self, audio: np.ndarray, bias_terms: list[str], prompt: str, *, vad_filter: bool | None = None
+        self,
+        audio: np.ndarray,
+        bias_terms: list[str],
+        prompt: str,
+        *,
+        vad_filter: bool | None = None,
+        transcript_mode: str = protocol.DEFAULT_TRANSCRIPT_MODE,
     ) -> dict[str, Any]:
+        del transcript_mode  # Whisper ignores transcript_mode
         t0 = time.perf_counter()
         if audio.shape[0] < MIN_SAMPLES:
             return {"text": "", "speech_ms": 0, "infer_ms": 0, "segments": []}
@@ -193,8 +219,15 @@ class Transcriber:
         text = " ".join(s["text"] for s in segments if s["text"]).strip()
         return {"text": text, "speech_ms": int(round(speech_s * 1000)), "infer_ms": infer_ms, "segments": segments}
 
-    def transcribe_file(self, path: str | Path, bias_terms: list[str], prompt: str) -> dict[str, Any]:
-        return self.transcribe_array(read_wav(path), bias_terms, prompt)
+    def transcribe_file(
+        self,
+        path: str | Path,
+        bias_terms: list[str],
+        prompt: str,
+        *,
+        transcript_mode: str = protocol.DEFAULT_TRANSCRIPT_MODE,
+    ) -> dict[str, Any]:
+        return self.transcribe_array(read_wav(path), bias_terms, prompt, transcript_mode=transcript_mode)
 
 
 def _load(cfg: EngineConfig, name: str, device: str, compute: str) -> Transcriber:
@@ -220,7 +253,17 @@ def load_transcriber(cfg: EngineConfig, log: Log, warmup_wav: Path | None = None
             t0 = time.perf_counter()
             try:
                 folder = mlx_backend.resolve_mlx_model_dir(cfg.models_dir, cfg.model)
-                if parakeet_mlx_backend.is_parakeet_mlx_dir(folder):
+                if cohere_mlx_backend.is_cohere_mlx_dir(folder):
+                    reason = cohere_mlx_backend.cohere_mlx_problem() or ""
+                    if not reason:
+                        t = cohere_mlx_backend.CohereMlxTranscriber(
+                            folder,
+                            cfg,
+                            name=folder.name,
+                            compute=cfg.compute,
+                            read_wav_fn=read_wav,
+                        )
+                elif parakeet_mlx_backend.is_parakeet_mlx_dir(folder):
                     reason = parakeet_mlx_backend.parakeet_mlx_problem() or ""
                     if not reason:
                         t = parakeet_mlx_backend.ParakeetMlxTranscriber(
@@ -261,23 +304,24 @@ def load_transcriber(cfg: EngineConfig, log: Log, warmup_wav: Path | None = None
         else:
             reason = cuda.cuda_problem() or ""
             if not reason:
-                before = cuda.gpu_used_mb()
+                # Settled: a sidecar that just exited may still be freeing its memory (finding 16).
+                before = cuda.settled_gpu_used_mb()
                 t0 = time.perf_counter()
                 try:
-                    onnx_folder: Path | None = None
-                    try:
-                        onnx_folder = parakeet_onnx_backend.resolve_parakeet_model_dir(cfg.models_dir, cfg.model)
-                    except FileNotFoundError:
-                        onnx_folder = None
-                    if onnx_folder is not None:
-                        ort_err = parakeet_onnx_backend.parakeet_onnx_problem()
+                    cohere_folder = cohere_cuda_model_dir(cfg.models_dir, cfg.model)
+                    if cohere_folder is None and cohere_onnx_backend.is_cohere_config(
+                        model_path(cfg.models_dir, cfg.model)
+                    ):
+                        raise FileNotFoundError(f"model {cfg.model} is not installed")  # weights missing
+                    if cohere_folder is not None:
+                        ort_err = cohere_onnx_backend.cohere_onnx_problem()
                         if ort_err:
                             reason = ort_err
                         else:
-                            t = parakeet_onnx_backend.ParakeetOnnxTranscriber(
-                                onnx_folder,
+                            t = cohere_onnx_backend.CohereOnnxTranscriber(
+                                cohere_folder,
                                 cfg,
-                                name=onnx_folder.name,
+                                name=cohere_folder.name,
                                 compute=cfg.compute,
                                 read_wav_fn=read_wav,
                                 warmup=True,
@@ -288,17 +332,46 @@ def load_transcriber(cfg: EngineConfig, log: Log, warmup_wav: Path | None = None
                             t.vram_mb = max(0, after - before) if before is not None and after is not None else 0
                             log(
                                 "info",
-                                f"loaded {t.name} on cuda ({cfg.compute}) in {load_ms} ms, warm-up {warm_ms} ms",
+                                f"loaded {t.name} on cuda ({cfg.compute}, decoder {getattr(t, 'decoder_kind', 'onnx')}) "
+                                f"in {load_ms} ms, warm-up {warm_ms} ms",
                             )
                             return t
                     else:
-                        t = _load(cfg, cfg.model, "cuda", cfg.compute)
-                        load_ms = int((time.perf_counter() - t0) * 1000)
-                        warm_ms = warmup(t, warmup_wav)
-                        after = cuda.gpu_used_mb()
-                        t.vram_mb = max(0, after - before) if before is not None and after is not None else 0
-                        log("info", f"loaded {cfg.model} on cuda ({cfg.compute}) in {load_ms} ms, warm-up {warm_ms} ms")
-                        return t
+                        onnx_folder: Path | None = None
+                        try:
+                            onnx_folder = parakeet_onnx_backend.resolve_parakeet_model_dir(cfg.models_dir, cfg.model)
+                        except FileNotFoundError:
+                            onnx_folder = None
+                        if onnx_folder is not None:
+                            ort_err = parakeet_onnx_backend.parakeet_onnx_problem()
+                            if ort_err:
+                                reason = ort_err
+                            else:
+                                t = parakeet_onnx_backend.ParakeetOnnxTranscriber(
+                                    onnx_folder,
+                                    cfg,
+                                    name=onnx_folder.name,
+                                    compute=cfg.compute,
+                                    read_wav_fn=read_wav,
+                                    warmup=True,
+                                )
+                                load_ms = int((time.perf_counter() - t0) * 1000)
+                                warm_ms = warmup(t, warmup_wav)
+                                after = cuda.gpu_used_mb()
+                                t.vram_mb = max(0, after - before) if before is not None and after is not None else 0
+                                log(
+                                    "info",
+                                    f"loaded {t.name} on cuda ({cfg.compute}) in {load_ms} ms, warm-up {warm_ms} ms",
+                                )
+                                return t
+                        else:
+                            t = _load(cfg, cfg.model, "cuda", cfg.compute)
+                            load_ms = int((time.perf_counter() - t0) * 1000)
+                            warm_ms = warmup(t, warmup_wav)
+                            after = cuda.gpu_used_mb()
+                            t.vram_mb = max(0, after - before) if before is not None and after is not None else 0
+                            log("info", f"loaded {cfg.model} on cuda ({cfg.compute}) in {load_ms} ms, warm-up {warm_ms} ms")
+                            return t
                 except FileNotFoundError:
                     reason = f"model {cfg.model} is not installed"
                 except Exception as e:  # noqa: BLE001
@@ -329,6 +402,7 @@ class _StreamState:
     id: str
     bias_terms: list[str]
     prompt: str
+    transcript_mode: str = protocol.DEFAULT_TRANSCRIPT_MODE
     vad: vad_stream.IncrementalVad | None = None
     raw_chunks: list[np.ndarray] = field(default_factory=list)
     parts: list[str] = field(default_factory=list)
@@ -354,12 +428,58 @@ def _decode_pcm16_b64(pcm_b64: str) -> np.ndarray:
     return np.frombuffer(raw, dtype="<i2").astype(np.float32) / 32768.0
 
 
-def _transcribe_pre_vad(transcriber: Any, audio: np.ndarray, bias_terms: list[str], prompt: str) -> dict[str, Any]:
-    """Call `transcribe_array` skipping duplicate VAD when the backend supports `vad_filter=`."""
+def _supports_kwarg(fn: Callable[..., Any], name: str) -> bool:
     try:
-        return transcriber.transcribe_array(audio, bias_terms, prompt, vad_filter=False)
-    except TypeError:
-        return transcriber.transcribe_array(audio, bias_terms, prompt)
+        params = inspect.signature(fn).parameters
+    except (TypeError, ValueError):
+        return False
+    param = params.get(name)
+    if param is not None:
+        return param.kind in (
+            inspect.Parameter.POSITIONAL_OR_KEYWORD,
+            inspect.Parameter.KEYWORD_ONLY,
+        )
+    return any(p.kind == inspect.Parameter.VAR_KEYWORD for p in params.values())
+
+
+def _call_transcribe_array(
+    transcriber: Any,
+    audio: np.ndarray,
+    bias_terms: list[str],
+    prompt: str,
+    *,
+    vad_filter: bool | None = None,
+    transcript_mode: str = protocol.DEFAULT_TRANSCRIPT_MODE,
+) -> dict[str, Any]:
+    """Call `transcribe_array`, forwarding `vad_filter` / `transcript_mode` only when supported."""
+    fn = transcriber.transcribe_array
+    kwargs: dict[str, Any] = {}
+    if vad_filter is not None and _supports_kwarg(fn, "vad_filter"):
+        kwargs["vad_filter"] = vad_filter
+    if _supports_kwarg(fn, "transcript_mode"):
+        kwargs["transcript_mode"] = transcript_mode
+    return fn(audio, bias_terms, prompt, **kwargs)
+
+
+def _call_transcribe_file(
+    transcriber: Any,
+    audio_path: str | Path,
+    bias_terms: list[str],
+    prompt: str,
+    *,
+    transcript_mode: str = protocol.DEFAULT_TRANSCRIPT_MODE,
+) -> dict[str, Any]:
+    """Call `transcribe_file`, forwarding `transcript_mode` only when supported."""
+    fn = transcriber.transcribe_file
+    kwargs: dict[str, Any] = {}
+    if _supports_kwarg(fn, "transcript_mode"):
+        kwargs["transcript_mode"] = transcript_mode
+    return fn(audio_path, bias_terms, prompt, **kwargs)
+
+
+def _transcript_mode(msg: dict[str, Any]) -> str:
+    """The request's mode. `protocol.parse` has already checked it (and rejects a bad one)."""
+    return msg.get("transcript_mode") or protocol.DEFAULT_TRANSCRIPT_MODE
 
 
 class Handler:
@@ -399,6 +519,7 @@ class Handler:
         self._cancelled.discard(rid)
         if self.transcriber is None:
             return []  # stream_finish will report NOT_READY
+        mode = _transcript_mode(msg)
         use_vad = bool(getattr(getattr(self.transcriber, "cfg", None), "vad", True))
         iv: vad_stream.IncrementalVad | None = None
         if use_vad:
@@ -410,6 +531,7 @@ class Handler:
             id=rid,
             bias_terms=list(msg.get("bias_terms") or []),
             prompt=str(msg.get("prompt") or ""),
+            transcript_mode=mode,
             vad=iv,
         )
         return []
@@ -445,7 +567,14 @@ class Handler:
             if phrase_audio.shape[0] < MIN_SAMPLES:
                 return []
             try:
-                r = _transcribe_pre_vad(self.transcriber, phrase_audio, st.bias_terms, st.prompt)
+                r = _call_transcribe_array(
+                    self.transcriber,
+                    phrase_audio,
+                    st.bias_terms,
+                    st.prompt,
+                    vad_filter=False,
+                    transcript_mode=st.transcript_mode,
+                )
             except Exception:  # noqa: BLE001 - never break an active stream on a speculative phrase error
                 return []
             txt = (r.get("text") or "").strip()
@@ -468,7 +597,14 @@ class Handler:
                 spec_frame, spec_audio, spec_speech_ms = spec
                 if spec_audio.shape[0] >= MIN_SAMPLES:
                     try:
-                        r = _transcribe_pre_vad(self.transcriber, spec_audio, st.bias_terms, st.prompt)
+                        r = _call_transcribe_array(
+                            self.transcriber,
+                            spec_audio,
+                            st.bias_terms,
+                            st.prompt,
+                            vad_filter=False,
+                            transcript_mode=st.transcript_mode,
+                        )
                     except Exception:  # noqa: BLE001
                         return []
                     txt = (r.get("text") or "").strip()
@@ -503,7 +639,14 @@ class Handler:
                 else:
                     tail_audio, tail_speech_ms = st.vad.finalize_remaining()
                     if tail_audio.shape[0] >= MIN_SAMPLES:
-                        r = _transcribe_pre_vad(self.transcriber, tail_audio, st.bias_terms, st.prompt)
+                        r = _call_transcribe_array(
+                            self.transcriber,
+                            tail_audio,
+                            st.bias_terms,
+                            st.prompt,
+                            vad_filter=False,
+                            transcript_mode=st.transcript_mode,
+                        )
                         st.speech_ms += tail_speech_ms
                         txt = (r.get("text") or "").strip()
                         if txt:
@@ -512,7 +655,13 @@ class Handler:
             else:
                 full = np.concatenate(st.raw_chunks) if st.raw_chunks else np.zeros((0,), dtype=np.float32)
                 if full.shape[0] >= MIN_SAMPLES:
-                    r = self.transcriber.transcribe_array(full, st.bias_terms, st.prompt)
+                    r = _call_transcribe_array(
+                        self.transcriber,
+                        full,
+                        st.bias_terms,
+                        st.prompt,
+                        transcript_mode=st.transcript_mode,
+                    )
                     st.speech_ms += int(r.get("speech_ms") or 0)
                     txt = (r.get("text") or "").strip()
                     if txt:
@@ -530,8 +679,15 @@ class Handler:
         rid = msg["id"]
         if self.transcriber is None:
             return protocol.error(rid, "NOT_READY", "model is still loading")
+        mode = _transcript_mode(msg)
         try:
-            r = self.transcriber.transcribe_file(msg["audio_path"], msg.get("bias_terms") or [], msg.get("prompt") or "")
+            r = _call_transcribe_file(
+                self.transcriber,
+                msg["audio_path"],
+                msg.get("bias_terms") or [],
+                msg.get("prompt") or "",
+                transcript_mode=mode,
+            )
         except BadAudio as e:
             return protocol.error(rid, "BAD_AUDIO", str(e))
         except Exception as e:  # noqa: BLE001

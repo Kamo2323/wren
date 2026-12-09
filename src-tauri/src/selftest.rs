@@ -11,7 +11,7 @@ use std::time::{Duration, Instant};
 
 use crate::audio::{self, AudioRecorder, TEST_AUDIO_ENV};
 use crate::constants::{SELFTEST_MIC_MS, SIDECAR_READY_TIMEOUT_MS, TRANSCRIBE_TIMEOUT_MS};
-use crate::engine::{Engine, EngineConfig, EngineStatus, TranscribeRequest};
+use crate::engine::{Engine, EngineConfig, EngineStatus, TranscribeRequest, TranscriptMode};
 use crate::hotkey::HotkeyService;
 use crate::paths::Paths;
 use crate::pipeline::{self, PipelineInput};
@@ -157,7 +157,13 @@ fn check_engine(paths: &Paths, settings: &Settings, log: &mut Output) -> Check {
     let t = Instant::now();
     let result = engine
         .transcribe(
-            TranscribeRequest { id: "selftest".into(), audio_path: warmup.clone(), bias_terms: vec![], prompt: String::new() },
+            TranscribeRequest {
+                id: "selftest".into(),
+                audio_path: warmup.clone(),
+                bias_terms: vec![],
+                prompt: String::new(),
+                transcript_mode: TranscriptMode::Clean,
+            },
             Duration::from_millis(TRANSCRIBE_TIMEOUT_MS),
         )
         .map_err(|e| format!("transcribing {} failed ({e})", warmup.display()))?;
