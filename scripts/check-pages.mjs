@@ -1898,6 +1898,85 @@ await page.setViewportSize({ width: 1200, height: 800 });
   await page.setViewportSize({ width: 1200, height: 800 });
 }
 
+// ---------------- Welcome guide (v0.2.0 Ticket 05) ----------------
+{
+  // Fresh Windows install opens full-window Welcome guide (no sidebar) with 5 steps.
+  await page.goto(`${base}/index.html?platform=windows&welcome=welcome&setup=needed#home`);
+  await page.waitForSelector(".welcome-shell");
+  check("welcome: sidebar is hidden during Welcome guide", (await page.locator(".sidebar").count()) === 0);
+  check("welcome: Windows shows 5 steps (no Permissions step)", (await page.locator(".welcome-step").count()) === 5);
+  check("welcome: Step 1 shows one-time download notice", (await page.locator(".welcome-notice").textContent())?.includes("One-time local speech download"));
+
+  // Windows CPU tier shows the calm processor notice upfront.
+  await page.goto(`${base}/index.html?platform=windows&welcome=welcome&setup=needed&tier=cpu#home`);
+  await page.waitForSelector(".welcome-shell");
+  check("welcome: Windows CPU tier explains lighter processor mode", (await page.locator(".welcome-notice").textContent())?.includes("Lighter processor mode"));
+
+  // Walking through Steps 1 -> 2 -> 4 -> 5/6 with contextual Willow/Glaido tip on Step 2.
+  await page.goto(`${base}/index.html?platform=windows&welcome=welcome&setup=done&others=Glaido#home`);
+  await page.waitForSelector(".welcome-shell");
+  await page.getByRole("button", { name: "Get started" }).click();
+  await page.waitForSelector("#welcome-name");
+  await page.locator("#welcome-name").fill("Alex");
+  check("welcome: Step 2 previews live Home greeting with entered name", (await page.locator(".welcome-preview-text").textContent())?.includes("Alex"));
+  check("welcome: Step 2 shows contextual tip when Glaido is running", (await page.locator(".welcome-notice--warn").textContent())?.includes("Glaido is running"));
+  await page.locator(".shortcut-preset", { hasText: "Right Alt" }).click();
+  await wait(150);
+  await page.getByRole("button", { name: "Continue" }).click();
+  await page.waitForSelector("#welcome-mic-select");
+  check("welcome: Step 4 renders live 28-dot mic meter", (await page.locator(".mictest__dot").count()) === 28);
+  await page.getByRole("button", { name: "Continue" }).click();
+  // Since setup=done, Step 5 is auto-skipped straight to Step 6 (Try it).
+  await page.waitForSelector("#welcome-try-box");
+  check("welcome: auto-skips Step 5 when speech is already ready", (await page.locator("#welcome-try-box").count()) === 1);
+  check("welcome: Step 6 shows chosen Right Alt shortcut", (await page.locator(".welcome-hotkey-glass").textContent())?.includes("Right Alt"));
+  await page.locator("#welcome-try-box").fill("Hello Wren");
+  check("welcome: typing/dictating into try box shows working confirmation", (await page.locator(".welcome-try-ok").textContent())?.includes("Dictation is working"));
+  await page.getByRole("button", { name: "Start using Wren" }).click();
+  await page.waitForSelector(".page--home");
+  check("welcome: finishing opens Home with sidebar and entered name", (await page.locator(".sidebar").count()) === 1 && (await page.locator(".home-top__title").textContent())?.includes("Alex"));
+
+  // macOS shows 6 steps including Permissions, and Step 5 hides technical details behind disclosure.
+  await page.goto(`${base}/index.html?platform=macos&welcome=permissions&accessibility=0#home`);
+  await page.waitForSelector(".welcome-shell--mac");
+  check("welcome: macOS shows 6 steps including Permissions", (await page.locator(".welcome-step").count()) === 6 && (await page.locator(".welcome-perm").count()) === 2);
+
+  await page.goto(`${base}/index.html?platform=windows&welcome=speech&setup=running#home`);
+  await page.waitForSelector(".welcome-progress-box");
+  check("welcome: Step 5 collapses technical details by default", (await page.locator("details.welcome-details").getAttribute("open")) === null);
+  check("welcome: Skip for now opens Home cleanly", await (async () => {
+    await page.getByRole("button", { name: "Skip for now" }).click();
+    await page.waitForSelector(".page--home");
+    return (await page.locator(".sidebar").count()) === 1;
+  })());
+
+  // Settings -> General -> Run welcome guide replays the Welcome guide and Close returns cleanly.
+  await page.goto(`${base}/index.html?platform=windows#settings`);
+  await page.waitForSelector("#set-general");
+  await page.getByRole("button", { name: "Run welcome guide" }).click();
+  await page.waitForSelector(".welcome-shell");
+  await page.getByRole("button", { name: "Back to Settings" }).click();
+  await page.waitForSelector("#set-general");
+  check("welcome: Settings -> General -> Run welcome guide opens and closes cleanly", (await page.locator("#set-general").count()) === 1);
+
+  // Zero horizontal overflow across dark/light at 1200x800 and 960x640 for key Welcome steps.
+  const welcomeOverflow = [];
+  for (const theme of ["dark", "light"]) {
+    for (const [w, h] of [[1200, 800], [960, 640]]) {
+      await page.setViewportSize({ width: w, height: h });
+      for (const q of ["welcome=welcome&setup=needed", "welcome=profile&setup=running", "welcome=speech&setup=running", "welcome=try&setup=done"]) {
+        await page.goto(`${base}/index.html?platform=windows&theme=${theme}&${q}#home`);
+        await page.waitForSelector(".welcome-card");
+        await wait(120);
+        const ov = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+        if (ov > 1) welcomeOverflow.push(`${theme} ${w}x${h} ${q}: ${ov}px`);
+      }
+    }
+  }
+  check("welcome: zero horizontal overflow in dark and light at 1200x800 and 960x640", welcomeOverflow.length === 0, welcomeOverflow.join(", "));
+  await page.setViewportSize({ width: 1200, height: 800 });
+}
+
 await browser.close();
 server.close();
 console.log(failed ? `${failed} check(s) failed` : "all checks passed");

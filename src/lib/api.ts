@@ -120,6 +120,7 @@ const mock = {
     saveCallDiagnostics: false,
     cohereOfferResolved: true,
     dictationShortcut: parseMockShortcut(mockParams.get("shortcut"), detectMockPlatform() === "macos"),
+    onboardingCompleted: !mockParams.has("welcome"),
   } as Settings,
 };
 

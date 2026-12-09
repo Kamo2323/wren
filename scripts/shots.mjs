@@ -44,6 +44,14 @@ const PAGES = [
   { id: "home-offer-old", label: "Home · Cohere offer, old runtime", hash: "home", query: "models=offer-old" },
   // first-run speech setup, before the user starts it
   { id: "setup", label: "Setup", hash: "setup", query: "setup=needed" },
+  // full-window C2 Welcome guide steps (v0.2.0)
+  { id: "welcome-start", label: "Welcome · Start", hash: "home", query: "welcome=welcome&setup=needed" },
+  { id: "welcome-cpu", label: "Welcome · Windows CPU", hash: "home", query: "welcome=welcome&setup=needed&tier=cpu" },
+  { id: "welcome-profile", label: "Welcome · Name & shortcut", hash: "home", query: "welcome=profile&setup=running" },
+  { id: "welcome-permissions", label: "Welcome · Permissions (Mac)", hash: "home", query: "welcome=permissions&setup=running" },
+  { id: "welcome-microphone", label: "Welcome · Microphone", hash: "home", query: "welcome=microphone&setup=running" },
+  { id: "welcome-speech", label: "Welcome · Speech progress", hash: "home", query: "welcome=speech&setup=running" },
+  { id: "welcome-try", label: "Welcome · Try it", hash: "home", query: "welcome=try&setup=done" },
   // The shared-parts gallery (src/gallery, mock mode only), one shot per section at its full height.
   // Its hover / focus / pressed cells are forced through the DevTools protocol (forceStates below).
   ...GALLERY_SECTIONS.map((s) => ({ id: `gallery-${s.id}`, label: `Parts · ${s.label}`, query: `gallery=${s.id}`, full: true })),

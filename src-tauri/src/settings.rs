@@ -443,6 +443,10 @@ where
     Ok(DictationShortcut::default())
 }
 
+fn default_onboarding_completed() -> bool {
+    true
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(default, rename_all = "camelCase")]
 pub struct Settings {
@@ -488,6 +492,11 @@ pub struct Settings {
     /// values in existing `settings.json` files fall back cleanly to the platform default.
     #[serde(default, deserialize_with = "deserialize_dictation_shortcut")]
     pub dictation_shortcut: DictationShortcut,
+    /// Whether the **Welcome guide** has been finished or skipped. A brand-new install starts
+    /// `false`; a `settings.json` saved before this field existed deserialises as `true` so
+    /// existing updaters go straight to Home.
+    #[serde(default = "default_onboarding_completed")]
+    pub onboarding_completed: bool,
 }
 
 impl Default for Settings {
@@ -511,6 +520,7 @@ impl Default for Settings {
             save_call_diagnostics: false,
             cohere_offer_resolved: true,
             dictation_shortcut: DictationShortcut::default(),
+            onboarding_completed: false,
         }
     }
 }
@@ -1013,5 +1023,26 @@ mod tests {
         std::fs::write(&path, r#"{"version":1,"typingWpm":64,"meetingAudioSource":"futureMode"}"#).unwrap();
         let unknown = Settings::load(&path);
         assert_eq!((unknown.typing_wpm, unknown.meeting_audio_source), (64, MeetingAudioSource::Smart));
+    }
+
+    #[test]
+    fn onboarding_completed_is_false_on_new_install_and_true_for_existing_updaters() {
+        let dir = temp_dir("onboarding");
+        let _cleanup = Cleanup(dir.clone());
+        let path = dir.join("settings.json");
+        // Brand-new install (no settings.json): Welcome guide runs.
+        assert!(!Settings::default().onboarding_completed);
+        assert!(!Settings::load(&path).onboarding_completed);
+        // Existing settings.json from v0.1.x without onboardingCompleted: updater skips Welcome guide.
+        std::fs::write(&path, r#"{"version":1,"typingWpm":60}"#).unwrap();
+        assert!(Settings::load(&path).onboarding_completed);
+        // Explicit false and true both round-trip cleanly.
+        let mut s = Settings::default();
+        s.onboarding_completed = false;
+        s.save(&path).unwrap();
+        assert!(!Settings::load(&path).onboarding_completed);
+        s.onboarding_completed = true;
+        s.save(&path).unwrap();
+        assert!(Settings::load(&path).onboarding_completed);
     }
 }

@@ -1,6 +1,6 @@
 # Ticket 05: Full-window C2 Welcome guide onboarding UI
 
-**Status:** ready-for-agent
+**Status:** resolved
 **Type:** task
 **Spec:** `.scratch/public-release/spec.md` (Decision 3)
 **Blocked by:** 01, 02, 04
@@ -40,3 +40,18 @@ Build the full-window, C2-branded **Welcome guide** that takes a brand-new user 
 - `cargo test --manifest-path src-tauri/Cargo.toml --lib` passes for `onboarding_completed` new-install vs updater migration tests.
 
 ## Comments
+
+- **Completed (2026-12-09):**
+  - Added `onboarding_completed` (`onboardingCompleted` in JSON) to `src-tauri/src/settings.rs` (`false` on fresh install, `true` when deserializing pre-existing `settings.json`, plus runtime-presence fallback in `src-tauri/src/lib.rs` so existing `v0.1.x` updaters skip onboarding automatically).
+  - Built full-window C2 Welcome guide (`src/pages/WelcomeGuide.tsx`, `src/styles/pages/welcome.css`, wired in `src/App.tsx` and `src/main.tsx`): 6 steps on macOS, 5 on Windows, sidebar hidden, C2 dither band header, Dark/Light switch, native window controls inside `.welcome-shell`, background speech setup kicked off on Step 1, auto-skip of Step 5 when already ready, collapsible Technical details, live 28-dot mic meter, shortcut customization + live greeting preview, Try it box, `Skip for now`, and replay from `Settings -> General -> Run welcome guide` with `Back to Settings`.
+  - Fixed CSS raw colour fallback (`rgba(239, 68, 68, 0.1)` -> `var(--danger-soft)`) in `src/styles/components.css` and `src/styles/pages/welcome.css`.
+  - Added 7 Welcome guide pages to `scripts/shots.mjs` and 16 Welcome guide checks + dark/light overflow sweeps to `scripts/check-pages.mjs`.
+- **Verification (raw outputs):**
+  - `cargo test --manifest-path src-tauri/Cargo.toml --lib`: `test result: ok. 600 passed; 0 failed; 18 ignored; 0 measured; 0 filtered out; finished in 18.04s`
+  - `npx tsc --noEmit`: exit `0`
+  - `npm run build`: exit `0` (`2215 modules transformed`)
+  - `node scripts/unit-tests.mjs`: `all unit tests passed`, exit `0`
+  - `node scripts/check-pages.mjs`: `all checks passed`, exit `0`
+  - `node scripts/shots.mjs --no-build --windows --pages welcome-start,welcome-try`: `8 of 8 shots clean, 5 contact sheets`, exit `0`
+  - `node scripts/shots.mjs --no-build --pages welcome-start,welcome-permissions,welcome-try`: `12 of 12 shots clean, 5 contact sheets`, exit `0`
+  - Visually inspected Windows (`dark-1200x800`, `light-960x640`, `cpu-dark-960x640`, `profile`, `microphone`, `speech`, `try`) and macOS (`dark-1200x800`, `permissions-dark-1200x800`).

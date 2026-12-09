@@ -210,12 +210,16 @@ pub fn run() {
     logging::install_panic_hook();
     let settings_existed = paths.settings_file().exists();
     let mut settings = Settings::load(&paths.settings_file());
-    // An updater who never saved a setting keeps the Parakeet or Whisper model already on disk.
+    // An updater who never saved a setting keeps the Parakeet or Whisper model already on disk,
+    // and skips the Welcome guide when a prior speech runtime or model is already installed.
     if runtime_setup::models::adopt_installed_prior_default(&mut settings, settings_existed, &paths.models_dir()) {
+        settings.onboarding_completed = true;
         tracing::info!(model = %settings.engine.model, "no settings file: kept the speech model already installed");
         if let Err(err) = settings.save(&paths.settings_file()) {
             tracing::warn!(%err, "could not save the kept speech model");
         }
+    } else if !settings_existed && paths.runtime_python().is_file() {
+        settings.onboarding_completed = true;
     } else if runtime_setup::configure_fresh_profile_for_tier(
         &mut settings,
         settings_existed,

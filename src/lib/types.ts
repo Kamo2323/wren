@@ -115,6 +115,8 @@ export interface Settings {
   cohereOfferResolved?: boolean;
   /** User-configurable Dictation shortcut (1 or 2 modifier keys). */
   dictationShortcut?: DictationShortcut;
+  /** Whether the Welcome guide has been completed or skipped. */
+  onboardingCompleted?: boolean;
 }
 
 /** Task 4 `Mode`. Serialised in camelCase; "handsfree" is accepted too (it is how the DB stores it). */

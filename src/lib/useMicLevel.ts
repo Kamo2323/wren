@@ -34,6 +34,14 @@ export function useMicLevel(active: boolean, deviceName: string | null): MicTest
     let ctx: AudioContext | null = null;
 
     if (!inTauri) {
+      // Deterministic static reading in C2 screenshot mode so `scripts/shots.mjs` settles and stays pixel-identical.
+      const staticShot = typeof window !== "undefined" && new URLSearchParams(window.location.search).get("mock") === "c2";
+      if (staticShot) {
+        setTest({ state: "on", level: 0.56, device: deviceName ?? MOCK_DEFAULT_MIC, fellBack: false });
+        return () => {
+          stopped = true;
+        };
+      }
       // mock: syllable-like bursts
       const t0 = performance.now();
       const loop = (t: number) => {

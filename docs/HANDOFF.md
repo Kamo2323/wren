@@ -1,16 +1,17 @@
 # Wren — handoff and decision log
 
-## Wren v0.2.0 public open-source release: Tickets 01 to 03 merged and verified, Ticket 04 next (2026-12-09)
+## Wren v0.2.0 public open-source release: Tickets 01 to 05 resolved, Ticket 06 next (2026-12-09)
 
-- **Branch:** `feat/v0.2.0-public-release` (merged Tickets `01`, `02`, `03` at `8e34ac5`; temporary worktrees removed). Not pushed; no PR opened yet (will supersede placeholder PR #16 `plan/onboarding`).
+- **Branch:** `feat/v0.2.0-public-release`. Not pushed; no PR opened yet (will supersede placeholder PR #16 `plan/onboarding`).
 - **Completed:**
   - Locked all 20 design decisions across 3 `grill-with-docs` rounds, updated [GLOSSARY.md](GLOSSARY.md), wrote [ADR-0003](docs/adr/0003-modifier-only-dictation-shortcuts.md) and [ADR-0004](docs/adr/0004-hardware-tiered-background-runtime-setup.md), spec `.scratch/public-release/spec.md`, and 7 tickets.
   - **Ticket 01 (`resolved`, `20fc57c`):** Hardware-tiered runtime setup (`gpu.rs`, `sidecar/cpu/pyproject.toml` + `uv.lock`, trimmed `AppleSilicon` / `WindowsGpu` plans, `WindowsCpu` tier, on-demand backup model, `gpuUpgradeAvailable`).
   - **Ticket 02 (`resolved`, `5fd2189`):** Customizable modifier-only **Dictation shortcut** (`DictationShortcut`, presets, validation, generalized `ChordMachine`, Windows `hook.rs` + macOS `macos.rs` live reload, `recorder.rs`, `useDictationShortcut.ts`).
   - **Ticket 03 (`resolved`, `b5ff821`):** General **Meeting audio source** (`Smart` -> `AllSound` fallback when Teams is absent, `AllSound` override, live `meeting_set_audio_source`, updated Meetings copy and status pill).
-  - **Ticket 04 (`resolved`):** Reorganized `Settings.tsx` into 8 sections (`General`, `Microphone`, `Dictation`, `Speech engine`, `Learning`, `AI features (optional)`, `Meeting notes`, `History & Updates`), built reusable `ShortcutPicker.tsx`, made `Other dictation apps` conditional, removed "Claude app's text box" copy (`watcher/mod.rs`), switched formatting to OS locale via `displayLocale()`. Verified: `cargo test --lib watcher` `29 passed; 0 failed`, `tsc` exit `0`, `npm run build` exit `0`, `unit-tests.mjs` exit `0`, `check-pages.mjs` `all checks passed`.
-- **Not done:** Tickets `05` (Welcome guide onboarding UI), `06` (bundle ID, repo docs, `0.2.0` metadata), and `07` (two-axis review and Windows + macOS verification).
-- **Exact next step:** Implement Ticket `05` (`05-welcome-guide-onboarding-ui.md`) on `feat/v0.2.0-public-release`.
+  - **Ticket 04 (`resolved`, `c42e2b0`):** Reorganized `Settings.tsx` into 8 sections (`General`, `Microphone`, `Dictation`, `Speech engine`, `Learning`, `AI features (optional)`, `Meeting notes`, `History & Updates`), built reusable `ShortcutPicker.tsx`, made `Other dictation apps` conditional, removed "Claude app's text box" copy (`watcher/mod.rs`), switched formatting to OS locale via `displayLocale()`.
+  - **Ticket 05 (`resolved`):** Built the full-window C2 **Welcome guide** (`WelcomeGuide.tsx`, `welcome.css`, `onboarding_completed` migration in `settings.rs` + `lib.rs`, background speech setup on Step 1, auto-skip Step 5 when ready, Settings replay). Verified: `cargo test --lib` `600 passed; 0 failed; 18 ignored`, `tsc` exit `0`, `npm run build` exit `0`, `unit-tests.mjs` `all unit tests passed`, `check-pages.mjs` `all checks passed`, Windows + Mac `shots.mjs` clean and visually inspected.
+- **Not done:** Tickets `06` (bundle ID `io.github.kamo2323.wren`, `0.2.0` metadata, public `README.md`, `CONTRIBUTING.md`, issue templates) and `07` (two-axis review and Windows + macOS verification).
+- **Exact next step:** Implement Ticket `06` (`06-bundle-id-repo-docs-and-release-prep.md`) on `feat/v0.2.0-public-release`.
 
 ## Cohere Transcribe 2 Nano default and Model picker: all 6 tickets resolved, ready to merge and release (2026-12-09)
 

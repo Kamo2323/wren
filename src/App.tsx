@@ -64,6 +64,7 @@ import Dictionary from "./pages/Dictionary";
 import Stats from "./pages/Stats";
 import Settings from "./pages/Settings";
 import Setup from "./pages/Setup";
+import WelcomeGuide from "./pages/WelcomeGuide";
 
 /** How long the theme switch's colour cross-fade class stays on (frame.css `html.theme-anim`). */
 const THEME_FADE_MS = 260;
@@ -112,6 +113,7 @@ function AppShell() {
   const [engine, setEngine] = useState<EngineStatus>({ state: "unknown" });
   const [setup, setSetup] = useState<SetupStatus>({ state: "notNeeded" });
   const [savedSettings, setSavedSettings] = useState<SettingsData | null>(null);
+  const [welcomeReplay, setWelcomeReplay] = useState(false);
   const setupShownRef = useRef(false);
   const [update, setUpdate] = useState<UpdateStatus>({ state: "idle" });
   const [typingWpm, setTypingWpm] = useState<number | undefined>(undefined);
@@ -217,8 +219,9 @@ function AppShell() {
     void runtimeSetupStatus()
       .then((s) => {
         setSetup(s);
-        // First run: open straight on setup (once; the user may wander off to Settings meanwhile).
-        if (setupActive(s) && !setupShownRef.current) {
+        // If onboarding is already done (e.g., an updater or repair) and speech needs setup, open Setup once.
+        const onboarded = settingsRef.current?.onboardingCompleted ?? true;
+        if (onboarded && setupActive(s) && !setupShownRef.current) {
           setupShownRef.current = true;
           setPage("setup");
         }
@@ -398,6 +401,46 @@ function AppShell() {
   });
   const offerTarget = models.list?.models.find((m) => m.id === OFFER_MODEL_ID);
 
+  const startWelcomeSetup = useCallback(async () => {
+    try {
+      await runtimeSetupStart(false);
+    } catch (e) {
+      toast.show(e instanceof Error ? e.message : String(e || "Couldn't start speech setup."), { tone: "danger" });
+    }
+  }, [toast]);
+
+  const saveWelcomePatch = useCallback(
+    async (patch: Partial<SettingsData>) => {
+      const base = settingsRef.current ?? (await getSettings().catch(() => null));
+      if (!base) return;
+      const updated: SettingsData = { ...base, ...patch };
+      settingsRef.current = updated;
+      setSavedSettings(updated);
+      setTypingWpm(updated.typingWpm);
+      updateCachedShortcut(updated.dictationShortcut);
+      await saveSettings(updated).catch(() => {});
+    },
+    [],
+  );
+
+  const completeWelcome = useCallback(async () => {
+    if (welcomeReplay) {
+      setWelcomeReplay(false);
+      return;
+    }
+    await saveWelcomePatch({ onboardingCompleted: true });
+    select("home");
+  }, [welcomeReplay, saveWelcomePatch, select]);
+
+  const skipWelcome = useCallback(async () => {
+    if (welcomeReplay) {
+      setWelcomeReplay(false);
+      return;
+    }
+    await saveWelcomePatch({ onboardingCompleted: true });
+    select("home");
+  }, [welcomeReplay, saveWelcomePatch, select]);
+
   const finishSetup = useCallback(() => {
     setSetup({ state: "notNeeded" });
     select("home");
@@ -407,6 +450,35 @@ function AppShell() {
   const showBanner = others.length > 0 && bannerHiddenFor !== othersKey;
   const showAccessibilityBanner = constants.platform === "macos" && !accessibilityOk && !accessibilityDismissed;
   const mac = constants.platform === "macos";
+  const initialWelcomeStep = !inTauri ? new URLSearchParams(location.search).get("welcome") : null;
+  const showWelcome = savedSettings != null && (welcomeReplay || savedSettings.onboardingCompleted === false);
+
+  if (showWelcome) {
+    return (
+      <>
+        {confirmQuit && <QuitConfirm onClose={() => setConfirmQuit(false)} />}
+        <WelcomeGuide
+          isMac={mac}
+          settings={savedSettings}
+          setup={setup}
+          engine={engine}
+          others={others}
+          resolvedTheme={resolvedTheme}
+          onSwitchTheme={switchTheme}
+          onSaveSettings={saveWelcomePatch}
+          onStartSetup={startWelcomeSetup}
+          onPauseSetup={async () => {
+            await runtimeSetupCancel().catch(() => {});
+          }}
+          onComplete={completeWelcome}
+          onSkip={skipWelcome}
+          replay={welcomeReplay}
+          initialStep={welcomeReplay ? null : initialWelcomeStep}
+        />
+      </>
+    );
+  }
+
   const themeButton = (value: ResolvedTheme, label: string, icon: ReactNode) => (
     <button
       type="button"
@@ -526,6 +598,7 @@ function AppShell() {
                   onRepairSpeech={() => void startSetup(true)}
                   onInstallBackupModel={() => void startBackupModel()}
                   onUpgradeToGpu={() => void startGpuUpgrade()}
+                  onOpenWelcome={() => setWelcomeReplay(true)}
                   models={models}
                   reloadKey={settingsReload}
                 />

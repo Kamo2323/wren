@@ -2243,7 +2243,7 @@ button.row:disabled {
   gap: 7px;
   padding: 8px 10px;
   border-radius: 8px;
-  background: var(--danger-soft, rgba(239, 68, 68, 0.1));
+  background: var(--danger-soft);
   border: 1px solid color-mix(in srgb, var(--danger) 30%, transparent);
   font-size: 12.5px;
   line-height: 1.45;
