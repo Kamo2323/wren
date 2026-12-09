@@ -183,7 +183,6 @@ pub(crate) fn venv_site_packages(venv: &Path) -> PathBuf {
 
 /// True when `site_packages` holds a `.dist-info` folder for `dist_prefix` (the PEP 427 normalized
 /// name with a trailing `-`, such as `"onnxruntime_gpu-"`).
-#[cfg(any(all(windows, target_arch = "x86_64"), all(target_os = "macos", target_arch = "aarch64")))]
 fn has_dist_info(site_packages: &Path, dist_prefix: &str) -> bool {
     let Ok(entries) = std::fs::read_dir(site_packages) else { return false };
     entries.flatten().any(|e| {
@@ -195,18 +194,7 @@ fn has_dist_info(site_packages: &Path, dist_prefix: &str) -> bool {
 /// True when `venv`'s `site-packages` exists and actually contains the Windows CUDA/GPU distributions.
 fn venv_has_gpu_dist_info(venv: &Path) -> bool {
     let sp = venv_site_packages(venv);
-    if !sp.is_dir() {
-        return false;
-    }
-    #[cfg(all(windows, target_arch = "x86_64"))]
-    {
-        has_dist_info(&sp, "onnxruntime_gpu-") && has_dist_info(&sp, "nvidia_cuda_runtime_cu12-")
-    }
-    #[cfg(not(all(windows, target_arch = "x86_64")))]
-    {
-        let _ = sp;
-        false
-    }
+    sp.is_dir() && has_dist_info(&sp, "onnxruntime_gpu-") && has_dist_info(&sp, "nvidia_cuda_runtime_cu12-")
 }
 
 /// Filesystem check (fast): a venv with a real `site-packages` holds the packages required for `tier`.
@@ -218,37 +206,13 @@ pub(crate) fn venv_has_packages_for_tier(venv: &Path, tier: RuntimeTier) -> bool
     }
     match tier {
         RuntimeTier::WindowsGpu => {
-            #[cfg(all(windows, target_arch = "x86_64"))]
-            {
-                has_dist_info(&sp, "onnxruntime_gpu-") && has_dist_info(&sp, "nvidia_cuda_runtime_cu12-")
-            }
-            #[cfg(not(all(windows, target_arch = "x86_64")))]
-            {
-                let _ = sp;
-                true
-            }
+            has_dist_info(&sp, "onnxruntime_gpu-") && has_dist_info(&sp, "nvidia_cuda_runtime_cu12-")
         }
         RuntimeTier::WindowsCpu => {
-            #[cfg(all(windows, target_arch = "x86_64"))]
-            {
-                sp.join("faster_whisper").is_dir() || has_dist_info(&sp, "faster_whisper-")
-            }
-            #[cfg(not(all(windows, target_arch = "x86_64")))]
-            {
-                let _ = sp;
-                true
-            }
+            sp.join("faster_whisper").is_dir() || has_dist_info(&sp, "faster_whisper-")
         }
         RuntimeTier::AppleSilicon => {
-            #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
-            {
-                sp.join("parakeet_mlx").is_dir() || has_dist_info(&sp, "parakeet_mlx-")
-            }
-            #[cfg(not(all(target_os = "macos", target_arch = "aarch64")))]
-            {
-                let _ = sp;
-                true
-            }
+            sp.join("parakeet_mlx").is_dir() || has_dist_info(&sp, "parakeet_mlx-")
         }
         RuntimeTier::Unsupported => true,
     }

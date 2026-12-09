@@ -1324,7 +1324,9 @@ fn gpu_upgrade_available_only_for_cpu_install_on_gpu_machine() {
     assert!(!up_plan.parts[1].done, "Cohere Nano must be downloaded");
 
     // Once upgraded to GPU packages, gpuUpgradeAvailable clears.
-    add_platform_packages(&l.venv());
+    let sp = venv_site_packages(&l.venv());
+    std::fs::create_dir_all(sp.join("onnxruntime_gpu-1.23.2.dist-info")).unwrap();
+    std::fs::create_dir_all(sp.join("nvidia_cuda_runtime_cu12-12.9.79.dist-info")).unwrap();
     let gpu_pins = &manifest::manifest().platforms["windows-x86_64"];
     write_runtime_marker(&l, RuntimeTier::WindowsGpu, gpu_pins);
     assert!(!gpu_upgrade_available_for(&l, "cohere-transcribe-2.0-nano", RuntimeTier::WindowsGpu));

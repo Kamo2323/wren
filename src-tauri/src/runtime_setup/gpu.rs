@@ -74,6 +74,7 @@ impl RuntimeTier {
     }
 }
 
+#[cfg(any(test, all(windows, target_arch = "x86_64")))]
 fn is_truthy(val: Option<&str>) -> bool {
     val.is_some_and(|v| {
         let t = v.trim();
@@ -83,6 +84,7 @@ fn is_truthy(val: Option<&str>) -> bool {
 
 /// Pure env override parser: `Some(false)` forces CPU, `Some(true)` forces GPU, `None` auto-detects.
 /// If both are set, `WREN_FORCE_CPU_TIER` wins so CPU testing cannot be accidentally bypassed.
+#[cfg(any(test, all(windows, target_arch = "x86_64")))]
 pub(crate) fn parse_tier_override(force_cpu: Option<&str>, force_gpu: Option<&str>) -> Option<bool> {
     if is_truthy(force_cpu) {
         Some(false)
@@ -94,6 +96,7 @@ pub(crate) fn parse_tier_override(force_cpu: Option<&str>, force_gpu: Option<&st
 }
 
 /// Maps a Windows NVIDIA GPU probe result to a `RuntimeTier` for the compiled target OS/arch.
+#[cfg(any(test, all(windows, target_arch = "x86_64")))]
 pub(crate) fn tier_for_target(windows_gpu: bool) -> RuntimeTier {
     if cfg!(all(target_os = "macos", target_arch = "aarch64")) {
         RuntimeTier::AppleSilicon
@@ -121,6 +124,7 @@ pub fn detect_runtime_tier() -> RuntimeTier {
 }
 
 /// Pure decision combining env overrides with a hardware probe closure.
+#[cfg(any(test, all(windows, target_arch = "x86_64")))]
 pub(crate) fn resolve_windows_gpu<F: FnOnce() -> bool>(
     force_cpu: Option<&str>,
     force_gpu: Option<&str>,
