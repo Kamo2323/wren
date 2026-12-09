@@ -1701,6 +1701,7 @@ const pickList = (models, over = {}) => ({
   activeModel: models.find((m) => m.active)?.model ?? "",
   showUpgradeOffer: false,
   meetingActive: false,
+  setupRunning: false,
   runtimeUpdateNeeded: false,
   download: { state: "idle" },
   ...over,
@@ -1750,7 +1751,7 @@ test("Model picker: the active model is selected with an Active chip, and has no
   assert.equal(r.selected, true);
   assert.deepEqual(r.chip, { label: "Active", tone: "accent" });
   assert.equal(r.use, null);
-  assert.equal(r.remove, false);
+  assert.equal(r.remove, null);
   assert.equal(r.download, null);
   assert.equal(r.size, "1.1 GB");
   assert.equal(r.name, "Cohere Transcribe 2 Nano");
@@ -1762,24 +1763,24 @@ test("Model picker: an installed model that isn't active has Use and Remove", ()
   assert.equal(r.selected, false);
   assert.equal(r.chip, null);
   assert.deepEqual(r.use, { disabled: false });
-  assert.equal(r.remove, true);
+  assert.deepEqual(r.remove, { disabled: false });
   assert.equal(r.download, null);
 });
 test("Model picker: Remove only when Rust says the folder can go, never on the active or backup model", () => {
   const notWrenMade = installedRow("parakeet-v2", { removable: false });
-  assert.equal(byId(pickerRows(pickList([activeRow("cohere-nano"), notWrenMade]), view()), "parakeet-v2").remove, false);
+  assert.equal(byId(pickerRows(pickList([activeRow("cohere-nano"), notWrenMade]), view()), "parakeet-v2").remove, null);
   // even if a stale list says removable, the active model and small.en keep theirs
   const staleActive = activeRow("cohere-nano", { removable: true });
-  assert.equal(byId(pickerRows(pickList([staleActive]), view()), "cohere-nano").remove, false);
+  assert.equal(byId(pickerRows(pickList([staleActive]), view()), "cohere-nano").remove, null);
   const backup = installedRow("whisper-turbo", { model: "small.en" });
-  assert.equal(byId(pickerRows(pickList([activeRow("cohere-nano"), backup]), view()), "whisper-turbo").remove, false);
+  assert.equal(byId(pickerRows(pickList([activeRow("cohere-nano"), backup]), view()), "whisper-turbo").remove, null);
 });
 test("Model picker: a model not on disk offers Download with its size", () => {
   const r = byId(pickerRows(pickList([activeRow("cohere-nano"), pickRow("whisper-turbo")]), view()), "whisper-turbo");
   assert.equal(r.state, "available");
   assert.deepEqual(r.download, { label: "Download (1.6 GB)", disabled: false, setupFirst: false });
   assert.equal(r.use, null);
-  assert.equal(r.remove, false);
+  assert.equal(r.remove, null);
   assert.equal(r.size, "1.6 GB");
 });
 test("Model picker: the downloading row shows progress and Cancel; other downloads wait", () => {
@@ -1807,6 +1808,16 @@ test("Model picker: while a meeting records, Use is off but downloads stay on", 
   assert.equal(byId(rows, "whisper-turbo").download.disabled, false);
   assert.deepEqual(pickerNote(list), { tone: "info", text: "Switching models is off while a meeting is recording. Downloads keep going." });
 });
+test("Model picker: while Setup runs, Use and Remove are off and the note says why", () => {
+  const list = pickList([activeRow("cohere-nano"), installedRow("parakeet-v2"), pickRow("whisper-turbo")], { setupRunning: true });
+  const rows = pickerRows(list, view());
+  assert.deepEqual(byId(rows, "parakeet-v2").use, { disabled: true });
+  assert.deepEqual(byId(rows, "parakeet-v2").remove, { disabled: true });
+  assert.deepEqual(pickerNote(list), { tone: "info", text: "Speech setup is running. Switching and removing models wait until it finishes." });
+  // without Setup both are on again
+  const idle = pickerRows(pickList([activeRow("cohere-nano"), installedRow("parakeet-v2")]), view());
+  assert.deepEqual(byId(idle, "parakeet-v2").remove, { disabled: false });
+});
 test("Model picker: a custom model from settings.json is a read-only active row", () => {
   const custom = { id: "custom", label: "distil-large-v3", description: "Your own model, set in settings.json.", model: "distil-large-v3", computeType: "int8", downloadBytes: 0, diskBytes: 812_000_000, installed: true, active: true, downloadable: false, removable: false, needsRuntimeUpdate: false, custom: true };
   const list = pickList([installedRow("cohere-nano"), pickRow("parakeet-v2"), pickRow("whisper-turbo"), custom]);
@@ -1817,7 +1828,7 @@ test("Model picker: a custom model from settings.json is a read-only active row"
   assert.deepEqual(r.chip, { label: "Active", tone: "accent" });
   assert.equal(r.name, "distil-large-v3");
   assert.equal(r.size, "812 MB");
-  assert.deepEqual([r.use, r.remove, r.download, r.cancel], [null, false, null, false]);
+  assert.deepEqual([r.use, r.remove, r.download, r.cancel], [null, null, null, false]);
   // the listed models don't claim to be active, and Cohere can still be picked
   assert.equal(rows.filter((x) => x.selected).length, 1);
   assert.deepEqual(byId(rows, "cohere-nano").use, { disabled: false });

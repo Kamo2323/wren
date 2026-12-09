@@ -288,6 +288,7 @@ export function mockSpeechModels(platform: PickerPlatform, scenario: string | nu
     activeModel: "",
     showUpgradeOffer: false,
     meetingActive: false,
+    setupRunning: false,
     runtimeUpdateNeeded: false,
     download: { state: "idle" },
   };

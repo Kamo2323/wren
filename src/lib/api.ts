@@ -438,7 +438,7 @@ export const engineRestart = (): Promise<void> => (inTauri ? call("engine_restar
 // through `app://model-download` events, so the pages can be clicked through without Tauri.
 let mockModels: SpeechModels = sample
   ? sample.mockSpeechModels(detectMockPlatform(), mockParams.get("models"))
-  : { supported: false, models: [], activeModel: "", showUpgradeOffer: false, meetingActive: false, runtimeUpdateNeeded: false, download: { state: "idle" } };
+  : { supported: false, models: [], activeModel: "", showUpgradeOffer: false, meetingActive: false, setupRunning: false, runtimeUpdateNeeded: false, download: { state: "idle" } };
 mock.settings.engine.model = mockModels.activeModel;
 mock.settings.engine.computeType = mockModels.models.find((m) => m.active)?.computeType ?? "";
 mock.settings.cohereOfferResolved = !mockModels.showUpgradeOffer;

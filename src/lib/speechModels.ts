@@ -47,7 +47,7 @@ export interface PickerRow {
   selected: boolean;
   chip: { label: "Active" | "Loading"; tone: "accent" | "soft" } | null;
   use: { disabled: boolean } | null;
-  remove: boolean;
+  remove: { disabled: boolean } | null;
   /** `setupFirst`: the speech runtime predates v0.1.20, so the download goes through Setup. */
   download: { label: string; disabled: boolean; setupFirst: boolean } | null;
   cancel: boolean;
@@ -101,7 +101,7 @@ function row(m: SpeechModelEntry, list: SpeechModels, view: PickerView, download
     selected: false,
     chip: null,
     use: null,
-    remove: false,
+    remove: null,
     download: null,
     cancel: false,
     progress: null,
@@ -118,8 +118,9 @@ function row(m: SpeechModelEntry, list: SpeechModels, view: PickerView, download
     return {
       ...base,
       state: "installed",
-      use: { disabled: list.meetingActive || loading },
-      remove: m.removable && m.model !== BACKUP_MODEL,
+      // Setup may be replacing the venv and model files: no switching and no removing until it ends.
+      use: { disabled: list.meetingActive || list.setupRunning || loading },
+      remove: m.removable && m.model !== BACKUP_MODEL ? { disabled: list.setupRunning } : null,
     };
   }
   return {
@@ -134,8 +135,9 @@ function joinShort(names: string[]): string {
   return names.length <= 1 ? (names[0] ?? "") : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
 }
 
-/** One line above the rows: the meeting lock, or why a download will open Setup. */
+/** One line above the rows: the Setup or meeting lock, or why a download will open Setup. */
 export function pickerNote(list: SpeechModels): { tone: "info"; text: string } | null {
+  if (list.setupRunning) return { tone: "info", text: "Speech setup is running. Switching and removing models wait until it finishes." };
   if (list.meetingActive) return { tone: "info", text: "Switching models is off while a meeting is recording. Downloads keep going." };
   if (list.runtimeUpdateNeeded) {
     const waiting = list.models.filter((m) => m.needsRuntimeUpdate && !m.installed && !m.custom).map((m) => modelShortName(m.model));

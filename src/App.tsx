@@ -349,10 +349,11 @@ function AppShell() {
     onRemoved: (label) => toast.show(`Removed ${label}.`, { tone: "success" }),
   });
   const refreshModels = models.refresh;
-  // A meeting starting or ending turns switching off or on.
+  // A meeting or Setup starting or ending turns switching (and, for Setup, removing) off or on.
+  const setupRunning = setup.state === "running" || setup.state === "starting";
   useEffect(() => {
     void refreshModels();
-  }, [meetingLive, refreshModels]);
+  }, [meetingLive, setupRunning, refreshModels]);
   // Setup has updated an old speech runtime: now pick (or download) the model that sent the user there.
   const { afterSetup, afterSetupModel } = models;
   useEffect(() => {

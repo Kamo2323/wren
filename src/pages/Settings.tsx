@@ -852,7 +852,13 @@ function ModelRow({ row, models }: { row: PickerRow; models: SpeechModelsState }
           </Button>
         )}
         {row.remove && (
-          <Button size="sm" variant="quiet" icon={<Trash2 size={14} strokeWidth={1.8} />} onClick={() => void models.remove(row.id)}>
+          <Button
+            size="sm"
+            variant="quiet"
+            icon={<Trash2 size={14} strokeWidth={1.8} />}
+            disabled={row.remove.disabled}
+            onClick={() => void models.remove(row.id)}
+          >
             Remove
           </Button>
         )}

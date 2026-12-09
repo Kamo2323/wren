@@ -783,19 +783,19 @@ mod picker {
         let parakeet = install(&l, "parakeet-v2");
         let whisper = install(&l, "whisper-turbo");
         let mut s = Settings::default();
-        let err = select_model(&mut s, &l, "parakeet-v2", false).unwrap_err();
+        let err = select_model(&mut s, &l, "parakeet-v2", Locks::default()).unwrap_err();
         assert_eq!(err.code, ModelErrorCode::RuntimeUpdateNeeded);
         assert_ne!(s.engine.model, parakeet, "nothing changed");
-        assert!(select_model(&mut s, &l, "whisper-turbo", false).unwrap());
+        assert!(select_model(&mut s, &l, "whisper-turbo", Locks::default()).unwrap());
         assert_eq!(s.engine.model, whisper);
 
-        let list = catalog_status(&l, &s, &ModelDownloadStatus::Idle, false);
+        let list = catalog_status(&l, &s, &ModelDownloadStatus::Idle, Locks::default());
         assert!(list.runtime_update_needed);
         assert!(row(&list, "cohere-nano").needs_runtime_update && row(&list, "parakeet-v2").needs_runtime_update);
         assert!(!row(&list, "whisper-turbo").needs_runtime_update);
 
         add_platform_packages(&l.venv());
-        assert!(select_model(&mut s, &l, "parakeet-v2", false).unwrap());
+        assert!(select_model(&mut s, &l, "parakeet-v2", Locks::default()).unwrap());
         assert_eq!(dl.start("cohere-nano", Box::new(|_| (true, String::new()))).map(|_| ()).map_err(|e| e.code), Ok(()));
         dl.wait(Duration::from_secs(30));
         let _ = std::fs::remove_dir_all(&root);
@@ -812,26 +812,50 @@ mod picker {
         let mut s = Settings { cohere_offer_resolved: false, ..Settings::default() };
         let before = s.clone();
 
-        let err = select_model(&mut s, &l, "whisper-turbo", true).unwrap_err();
+        let err = select_model(&mut s, &l, "whisper-turbo", Locks { meeting_active: true, ..Locks::default() }).unwrap_err();
         assert_eq!(err.code, ModelErrorCode::MeetingActive);
         assert!(err.message.contains("meeting is recording"), "{}", err.message);
         assert_eq!(s, before, "nothing changes during a meeting");
 
-        assert_eq!(select_model(&mut s, &l, "parakeet-v2", false).unwrap_err().code, ModelErrorCode::NotInstalled);
-        assert_eq!(select_model(&mut s, &l, "nope", false).unwrap_err().code, ModelErrorCode::UnknownModel);
+        assert_eq!(select_model(&mut s, &l, "parakeet-v2", Locks::default()).unwrap_err().code, ModelErrorCode::NotInstalled);
+        assert_eq!(select_model(&mut s, &l, "nope", Locks::default()).unwrap_err().code, ModelErrorCode::UnknownModel);
         assert_eq!(s, before);
 
-        assert!(select_model(&mut s, &l, "whisper-turbo", false).unwrap(), "engine changed");
+        assert!(select_model(&mut s, &l, "whisper-turbo", Locks::default()).unwrap(), "engine changed");
         let (_, pick) = manifest::catalog_entry("whisper-turbo").unwrap();
         assert_eq!((s.engine.model.as_str(), s.engine.compute_type.as_str()), (whisper.as_str(), pick.compute_type.as_str()));
         assert!(s.cohere_offer_resolved, "picking any model answers the offer");
-        assert!(!select_model(&mut s, &l, "whisper-turbo", false).unwrap(), "same model again: no restart");
+        assert!(!select_model(&mut s, &l, "whisper-turbo", Locks::default()).unwrap(), "same model again: no restart");
 
         // A download may finish during a meeting; the switch waits.
         assert_eq!(auto_switch(true, true, "a", "a"), AutoSwitch::KeepForMeeting);
         assert_eq!(auto_switch(true, false, "a", "a"), AutoSwitch::Switch);
         assert_eq!(auto_switch(true, false, "b", "a"), AutoSwitch::KeepUserChoice);
         assert_eq!(auto_switch(false, false, "a", "a"), AutoSwitch::NotRequested);
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn use_and_remove_are_refused_while_speech_setup_runs() {
+        if manifest::platform().is_none() {
+            return;
+        }
+        let root = temp("pick-setup");
+        let l = layout_in(&root);
+        let whisper = install(&l, "whisper-turbo");
+        let mut s = Settings::default();
+        let before = s.clone();
+        let running = Locks { setup_running: true, ..Locks::default() };
+        let err = select_model(&mut s, &l, "whisper-turbo", running).unwrap_err();
+        assert_eq!(err.code, ModelErrorCode::SetupRunning);
+        assert_eq!(s, before, "nothing changes while Setup replaces files");
+        let err = remove_model(&l, &s.engine, "whisper-turbo", None, true).unwrap_err();
+        assert_eq!(err.code, ModelErrorCode::SetupRunning);
+        assert!(l.models.join(&whisper).exists(), "Setup may be re-checking this folder");
+        // The list tells the UI, so it can turn Use and Remove off.
+        let list = catalog_status(&l, &s, &ModelDownloadStatus::Idle, Locks { setup_running: true, ..Locks::default() });
+        assert!(list.setup_running);
+        assert!(!catalog_status(&l, &s, &ModelDownloadStatus::Idle, Locks::default()).setup_running);
         let _ = std::fs::remove_dir_all(&root);
     }
 
@@ -848,20 +872,20 @@ mod picker {
         let engine = EngineSettings::default();
         assert_eq!(engine.model, cohere);
 
-        assert_eq!(remove_model(&l, &engine, "cohere-nano", None).unwrap_err().code, ModelErrorCode::ActiveModel);
+        assert_eq!(remove_model(&l, &engine, "cohere-nano", None, false).unwrap_err().code, ModelErrorCode::ActiveModel);
         assert!(l.models.join(&cohere).exists());
-        assert_eq!(remove_model(&l, &engine, "parakeet-v2", Some("parakeet-v2")).unwrap_err().code, ModelErrorCode::Busy);
+        assert_eq!(remove_model(&l, &engine, "parakeet-v2", Some("parakeet-v2"), false).unwrap_err().code, ModelErrorCode::Busy);
         let backup = EngineSettings { cpu_fallback_model: whisper.clone(), ..EngineSettings::default() };
-        assert_eq!(remove_model(&l, &backup, "whisper-turbo", None).unwrap_err().code, ModelErrorCode::BackupModel);
-        assert_eq!(remove_model(&l, &engine, CUSTOM_ID, None).unwrap_err().code, ModelErrorCode::UnknownModel);
+        assert_eq!(remove_model(&l, &backup, "whisper-turbo", None, false).unwrap_err().code, ModelErrorCode::BackupModel);
+        assert_eq!(remove_model(&l, &engine, CUSTOM_ID, None, false).unwrap_err().code, ModelErrorCode::UnknownModel);
 
         std::fs::remove_file(l.models.join(&whisper).join(REVISION_MARKER)).unwrap();
-        assert_eq!(remove_model(&l, &engine, "whisper-turbo", None).unwrap_err().code, ModelErrorCode::NotWrenMade);
+        assert_eq!(remove_model(&l, &engine, "whisper-turbo", None, false).unwrap_err().code, ModelErrorCode::NotWrenMade);
         assert!(l.models.join(&whisper).exists(), "kept");
 
-        remove_model(&l, &engine, "parakeet-v2", None).unwrap();
+        remove_model(&l, &engine, "parakeet-v2", None, false).unwrap();
         assert!(!l.models.join(&parakeet).exists());
-        assert_eq!(remove_model(&l, &engine, "parakeet-v2", None).unwrap_err().code, ModelErrorCode::NotInstalled);
+        assert_eq!(remove_model(&l, &engine, "parakeet-v2", None, false).unwrap_err().code, ModelErrorCode::NotInstalled);
         let _ = std::fs::remove_dir_all(&root);
     }
 
@@ -878,7 +902,7 @@ mod picker {
         s.engine.model = parakeet.clone();
         s.engine.compute_type = manifest::catalog_entry("parakeet-v2").unwrap().1.compute_type.clone();
 
-        let list = catalog_status(&l, &s, &ModelDownloadStatus::Idle, false);
+        let list = catalog_status(&l, &s, &ModelDownloadStatus::Idle, Locks::default());
         assert!(list.supported && !list.runtime_update_needed && !list.meeting_active);
         assert_eq!(list.models.iter().map(|m| m.id.as_str()).collect::<Vec<_>>(), ["cohere-nano", "parakeet-v2", "whisper-turbo"]);
         assert_eq!(list.active_model, parakeet);
@@ -893,18 +917,18 @@ mod picker {
 
         // While Cohere downloads, its row can't start another or be removed.
         let busy = ModelDownloadStatus::Downloading { model_id: "cohere-nano".into(), label: "x".into(), done_bytes: 1, total_bytes: 2, fraction: 0.5 };
-        let list = catalog_status(&l, &s, &busy, true);
+        let list = catalog_status(&l, &s, &busy, Locks { meeting_active: true, ..Locks::default() });
         assert!(!row(&list, "cohere-nano").downloadable && list.meeting_active);
         assert_eq!(list.download, busy);
 
         // An installed inactive model can be removed.
         install(&l, "whisper-turbo");
-        assert!(row(&catalog_status(&l, &s, &ModelDownloadStatus::Idle, false), "whisper-turbo").removable);
+        assert!(row(&catalog_status(&l, &s, &ModelDownloadStatus::Idle, Locks::default()), "whisper-turbo").removable);
 
         // A model the picker doesn't list stays active in a read-only row.
         s.engine.model = "my-own-model".into();
         touch(&l.models.join("my-own-model").join("model.bin"));
-        let list = catalog_status(&l, &s, &ModelDownloadStatus::Idle, false);
+        let list = catalog_status(&l, &s, &ModelDownloadStatus::Idle, Locks::default());
         assert_eq!(list.models.len(), 4);
         let custom = row(&list, CUSTOM_ID);
         assert!(custom.custom && custom.active && custom.installed && !custom.removable && !custom.downloadable);

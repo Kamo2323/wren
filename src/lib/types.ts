@@ -226,6 +226,8 @@ export interface SpeechModels {
   activeModel: string;
   showUpgradeOffer: boolean;
   meetingActive: boolean;
+  /** Speech setup is running: Use and Remove are off until it ends. */
+  setupRunning: boolean;
   runtimeUpdateNeeded: boolean;
   download: ModelDownloadStatus;
 }

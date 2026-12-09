@@ -125,9 +125,23 @@ pub struct SpeechModels {
     pub show_upgrade_offer: bool,
     /// A meeting is recording: switching is locked.
     pub meeting_active: bool,
+    /// Speech setup is running: switching and removing are locked until it ends.
+    pub setup_running: bool,
     /// The venv lacks this platform's v0.1.20 packages (Cohere Nano and Parakeet need Setup first).
     pub runtime_update_needed: bool,
     pub download: ModelDownloadStatus,
+}
+
+/// What locks the Model picker now. A meeting locks switching. Setup locks switching and removing,
+/// since it may be replacing the venv and the model files a new engine would open.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Locks {
+    pub meeting_active: bool,
+    pub setup_running: bool,
+}
+
+fn setup_running_error() -> ModelError {
+    ModelError::new(ModelErrorCode::SetupRunning, "Speech setup is running. Try again when it has finished.")
 }
 
 fn is_installed(layout: &Layout, folder: &str, pins: &ModelPins) -> bool {
@@ -140,7 +154,7 @@ fn runtime_outdated(layout: &Layout) -> bool {
 
 /// The Model picker rows for this platform, plus a read-only `custom` row when `engine.model` is
 /// not one of them. Filesystem only (folder sizes are summed, nothing is hashed).
-pub fn catalog_status(layout: &Layout, settings: &Settings, download: &ModelDownloadStatus, meeting_active: bool) -> SpeechModels {
+pub fn catalog_status(layout: &Layout, settings: &Settings, download: &ModelDownloadStatus, locks: Locks) -> SpeechModels {
     let engine = &settings.engine;
     let downloading = match download {
         ModelDownloadStatus::Downloading { model_id, .. } => Some(model_id.as_str()),
@@ -180,7 +194,8 @@ pub fn catalog_status(layout: &Layout, settings: &Settings, download: &ModelDown
         models,
         active_model: engine.model.clone(),
         show_upgrade_offer: settings.show_cohere_upgrade_offer(),
-        meeting_active,
+        meeting_active: locks.meeting_active,
+        setup_running: locks.setup_running,
         runtime_update_needed: supported && outdated,
         download: download.clone(),
     }
@@ -236,10 +251,13 @@ fn runtime_update_error(label: &str) -> ModelError {
 
 /// Switch the engine to picker model `model_id`: sets `engine.model` and its compute type together
 /// and answers the Cohere offer. Returns whether the engine settings changed (the caller saves and
-/// restarts the engine). Refused while a meeting records, for a model not on disk, and for a model
-/// whose platform packages the venv lacks.
-pub fn select_model(settings: &mut Settings, layout: &Layout, model_id: &str, meeting_active: bool) -> Result<bool, ModelError> {
-    if meeting_active {
+/// restarts the engine). Refused while a meeting records, while Setup runs, for a model not on disk,
+/// and for a model whose platform packages the venv lacks.
+pub fn select_model(settings: &mut Settings, layout: &Layout, model_id: &str, locks: Locks) -> Result<bool, ModelError> {
+    if locks.setup_running {
+        return Err(setup_running_error());
+    }
+    if locks.meeting_active {
         return Err(ModelError::new(
             ModelErrorCode::MeetingActive,
             "You can't switch speech models while a meeting is recording. Stop the meeting first.",
@@ -261,8 +279,18 @@ pub fn select_model(settings: &mut Settings, layout: &Layout, model_id: &str, me
 }
 
 /// Delete an installed, inactive picker model's folder. Never the active model, never the Backup
-/// model, never one downloading now, and never a folder Wren didn't make.
-pub fn remove_model(layout: &Layout, engine: &EngineSettings, model_id: &str, downloading: Option<&str>) -> Result<(), ModelError> {
+/// model, never one downloading now, never while Setup runs (it may be re-checking the folder), and
+/// never a folder Wren didn't make.
+pub fn remove_model(
+    layout: &Layout,
+    engine: &EngineSettings,
+    model_id: &str,
+    downloading: Option<&str>,
+    setup_running: bool,
+) -> Result<(), ModelError> {
+    if setup_running {
+        return Err(setup_running_error());
+    }
     let (entry, pick) = lookup(model_id)?;
     if pick.model == engine.model {
         return Err(ModelError::new(ModelErrorCode::ActiveModel, format!("{} is in use. Switch to another model first.", entry.label)));
