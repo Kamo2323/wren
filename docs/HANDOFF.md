@@ -1,26 +1,16 @@
 # Wren — handoff and decision log
 
-## Wren v0.2.0 public open-source release: design locked, spec and tickets written (2026-12-09)
+## Wren v0.2.0 public open-source release: Tickets 01 to 03 merged and verified, Ticket 04 next (2026-12-09)
 
-- **Branch:** `feat/v0.2.0-public-release`, cut from `main` (`5de2d8e`). Not pushed; no PR opened yet (will supersede placeholder PR #16 `plan/onboarding`).
+- **Branch:** `feat/v0.2.0-public-release` (merged Tickets `01`, `02`, `03` at `8e34ac5`; temporary worktrees removed). Not pushed; no PR opened yet (will supersede placeholder PR #16 `plan/onboarding`).
 - **Completed:**
-  - Completed a 3-round `grill-with-docs` session (20 decisions, Q1 to Q20) with Maximilian covering scope, onboarding, hardware-tiered speech setup, customizable **Dictation shortcut**, Settings cleanup, general **Meeting audio source**, neutral bundle identifier (`io.github.kamo2323.wren`), signing stance, and public repo docs.
-  - Updated [GLOSSARY.md](GLOSSARY.md) with four shared terms (**Welcome guide**, **Dictation shortcut**, **Runtime tier**, **Meeting audio source**).
-  - Recorded [ADR-0003](docs/adr/0003-modifier-only-dictation-shortcuts.md) (modifier-only dictation shortcuts with zero key swallowing) and [ADR-0004](docs/adr/0004-hardware-tiered-background-runtime-setup.md) (hardware-tiered background runtime setup).
-  - Wrote the full spec at `.scratch/public-release/spec.md` and 7 task-graph tickets under `.scratch/public-release/issues/01..07-*.md`.
-- **Not done:** Implementation paused by Maximilian (2026-12-09 16:11) while Tickets `01`, `02`, and `03` were mid-flight in isolated worktrees. All three delegate runs were cancelled via `task_cancel`; their uncommitted edits remain intact on disk for clean resume:
-  - Ticket `01` (`t3/hardware-tiered-runtime-setup`): `C:\Users\maxha\.t3\worktrees\Wren\t3-4ea681e4-0ac56c02b4b0a1a4` (`sidecar/cpu/`, `src-tauri/src/runtime_setup/gpu.rs`, manifest/runtime/engine/types edits).
-  - Ticket `02` (`t3/custom-dictation-shortcut`): `C:\Users\maxha\.t3\worktrees\Wren\t3-e6b433ed-a10e76ca25230ce4` (`hotkey/chord.rs`, `hook.rs`, `macos.rs`, `macos_flags.rs`, `recorder.rs`, `src/lib/shortcut.ts`, `useDictationShortcut.ts`, UI hints).
-  - Ticket `03` (`t3/general-meeting-audio-source`): `C:\Users\maxha\.t3\worktrees\Wren\t3-06705ce9-9c1a98c353e5d8cc` (`meetings/capture/win_loopback.rs`, `mac_tap.rs`, `session.rs`, `commands.rs`, `settings.rs`, `Meetings.tsx`, `MeetingHeader.tsx`).
-  - Tickets `04`, `05`, `06`, and `07` have not started yet.
-- **Decisions made and why:**
-  - Keep Windows x64 + macOS Apple Silicon (English first) for `v0.2.0`.
-  - Keep the small installer + Python sidecar, trim wasted downloads by **Runtime tier** (`Apple Silicon` ~930 MB, `Windows GPU` ~2.9 GB, `Windows CPU` ~600 MB with CPU-only venv), and run setup in the background during a full-window C2 **Welcome guide** (6 steps Mac / 5 steps Windows, auto-skipping the progress step if ready).
-  - Support single modifier keys and two-modifier chords with live reload and zero key swallowing.
-  - Expand Meetings to `Smart` (Teams isolated + speaker names when active, `All system audio` otherwise) plus a one-click `All system audio` override.
-  - Reorganize Settings into 8 sections (`General`, `Microphone`, `Dictation`, `Speech engine`, `Learning`, `AI features (optional)`, `Meeting notes`, `History & Updates`), hide Willow/Glaido unless running, remove "Claude app's text box" copy, and use the OS locale.
-  - Switch bundle ID to `io.github.kamo2323.wren` before external launch, keep current signing + clear 2-click install notes, rewrite `README.md`, and add `CONTRIBUTING.md` + issue templates.
-- **Exact next step:** When resuming, verify, finish, and commit the partial work in the three existing worktrees for Tickets `01`, `02`, and `03`, merge all three into `feat/v0.2.0-public-release`, run full tests, then proceed through Tickets `04` to `07`.
+  - Locked all 20 design decisions across 3 `grill-with-docs` rounds, updated [GLOSSARY.md](GLOSSARY.md), wrote [ADR-0003](docs/adr/0003-modifier-only-dictation-shortcuts.md) and [ADR-0004](docs/adr/0004-hardware-tiered-background-runtime-setup.md), spec `.scratch/public-release/spec.md`, and 7 tickets.
+  - **Ticket 01 (`resolved`, `20fc57c`):** Hardware-tiered runtime setup (`gpu.rs`, `sidecar/cpu/pyproject.toml` + `uv.lock`, trimmed `AppleSilicon` / `WindowsGpu` plans, `WindowsCpu` tier, on-demand backup model, `gpuUpgradeAvailable`).
+  - **Ticket 02 (`resolved`, `5fd2189`):** Customizable modifier-only **Dictation shortcut** (`DictationShortcut`, presets, validation, generalized `ChordMachine`, Windows `hook.rs` + macOS `macos.rs` live reload, `recorder.rs`, `useDictationShortcut.ts`).
+  - **Ticket 03 (`resolved`, `b5ff821`):** General **Meeting audio source** (`Smart` -> `AllSound` fallback when Teams is absent, `AllSound` override, live `meeting_set_audio_source`, updated Meetings copy and status pill).
+  - **Combined verification (`8e34ac5`):** `cargo test --manifest-path src-tauri/Cargo.toml --lib`: `599 passed; 0 failed; 18 ignored` (18.05s); `npx tsc --noEmit`: exit `0`; `npm run build`: exit `0`; `node scripts/unit-tests.mjs`: exit `0`; `node scripts/check-pages.mjs`: exit `0`.
+- **Not done:** Tickets `04` (Settings cleanup and locale), `05` (Welcome guide onboarding UI), `06` (bundle ID, repo docs, `0.2.0` metadata), and `07` (two-axis review and Windows + macOS verification).
+- **Exact next step:** Implement Ticket `04` (`04-settings-cleanup-and-locale.md`) on `feat/v0.2.0-public-release`, then Ticket `05` (`05-welcome-guide-onboarding-ui.md`).
 
 ## Cohere Transcribe 2 Nano default and Model picker: all 6 tickets resolved, ready to merge and release (2026-12-09)
 

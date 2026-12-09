@@ -1,6 +1,6 @@
 # Ticket 02: Customizable Dictation shortcut
 
-**Status:** ready-for-agent
+**Status:** resolved
 **Type:** task
 **Spec:** `.scratch/public-release/spec.md` (Decision 4; ADR-0003)
 **Blocked by:** none
@@ -32,5 +32,12 @@ Replace the hardcoded `Left Ctrl + Left Win` / `fn + Left Control` trigger with 
 - `cargo test --manifest-path src-tauri/Cargo.toml --lib` passes with unit tests covering 1-key and 2-key `ChordMachine` holds, taps, double-taps, cancels, Start-menu masking, AltGr filtering, macOS left/right modifier masks, validation, and settings round-trip migration.
 - Changing the **Dictation shortcut** in a live run takes effect immediately and updates every shortcut pill across the app.
 - Zero new Clippy warnings in touched files.
+
+## Answer
+
+Implemented and merged into `feat/v0.2.0-public-release` (`5fd2189`, merged at `8e34ac5`):
+- Configurable `DictationShortcut` (`ModifierKey`, validation, per-OS presets) in `src-tauri/src/settings.rs` and `src/lib/shortcut.ts`.
+- Generalized `ChordMachine` supporting 1-key and 2-key modifier triggers with conditional Start-menu masking, live reload in Windows `hook.rs` and macOS `macos.rs` / `macos_flags.rs`, live press-to-record `hotkey/recorder.rs`, and dynamic UI shortcut labels via `src/lib/useDictationShortcut.ts`.
+- Combined verification on `8e34ac5`: `cargo test --lib` `599 passed; 0 failed; 18 ignored`, `tsc --noEmit` exit `0`, `npm run build` exit `0`, `node scripts/unit-tests.mjs` exit `0`, `node scripts/check-pages.mjs` exit `0`.
 
 ## Comments

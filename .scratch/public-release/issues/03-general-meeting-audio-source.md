@@ -1,6 +1,6 @@
 # Ticket 03: General Meeting audio source beyond Teams
 
-**Status:** ready-for-agent
+**Status:** resolved
 **Type:** task
 **Spec:** `.scratch/public-release/spec.md` (Decision 6)
 **Blocked by:** none
@@ -31,5 +31,12 @@ Make Meetings capture any call or meeting audio (Zoom, Google Meet, Slack, Disco
 - `cargo test --manifest-path src-tauri/Cargo.toml --lib` passes with tests for `Smart` mode falling back to `AllSound` when Teams is absent, `AllSound` override mode, and live switching.
 - Meetings UI compiles cleanly, `node scripts/unit-tests.mjs` and `node scripts/check-pages.mjs` pass, and no Meetings UI copy implies Teams-only capture.
 - Zero new Clippy warnings in touched files.
+
+## Answer
+
+Implemented and merged into `feat/v0.2.0-public-release` (`b5ff821`, merged at `8e34ac5`):
+- `MeetingAudioSource` (`smart` | `allSound`) in `src-tauri/src/settings.rs`, general `AllSound` capture fallback in `win_loopback.rs` and `mac_tap.rs`, and live `meeting_set_audio_source` switching in `meetings/session.rs` and `meetings/commands.rs`.
+- Updated `Meetings.tsx`, `MeetingHeader.tsx`, and Meetings copy to support any call app with a live audio-source pill and one-click override.
+- Combined verification on `8e34ac5`: `cargo test --lib` `599 passed; 0 failed; 18 ignored`, `tsc --noEmit` exit `0`, `npm run build` exit `0`, `node scripts/unit-tests.mjs` exit `0`, `node scripts/check-pages.mjs` exit `0`.
 
 ## Comments

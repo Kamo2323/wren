@@ -1,6 +1,6 @@
 # Ticket 01: Hardware-tiered runtime setup
 
-**Status:** ready-for-agent
+**Status:** resolved
 **Type:** task
 **Spec:** `.scratch/public-release/spec.md` (Decisions 1, 2; ADR-0004)
 **Blocked by:** none
@@ -33,5 +33,12 @@ Detect the machine's **Runtime tier** (`Apple Silicon`, `Windows GPU`, or `Windo
 - `sidecar/cpu/uv.lock` resolves cleanly and imports `faster_whisper` + `ctranslate2` without CUDA wheels.
 - `node scripts/unit-tests.mjs` passes.
 - Zero new Clippy warnings in touched files.
+
+## Answer
+
+Implemented and merged into `feat/v0.2.0-public-release` (`20fc57c`, merged at `8e34ac5`):
+- Windows NVIDIA GPU probe in `src-tauri/src/runtime_setup/gpu.rs` with `WREN_FORCE_CPU_TIER` / `WREN_FORCE_GPU_TIER` overrides.
+- `RuntimeTier` (`appleSilicon`, `windowsGpu`, `windowsCpu`, `unsupported`), `sidecar/cpu/pyproject.toml` + frozen `sidecar/cpu/uv.lock`, trimmed `AppleSilicon` and `WindowsGpu` initial model lists, on-demand backup model installation, and `gpuUpgradeAvailable` upgrade path.
+- Combined verification on `8e34ac5`: `cargo test --lib` `599 passed; 0 failed; 18 ignored`, `tsc --noEmit` exit `0`, `npm run build` exit `0`, `node scripts/unit-tests.mjs` exit `0`, `node scripts/check-pages.mjs` exit `0`.
 
 ## Comments
