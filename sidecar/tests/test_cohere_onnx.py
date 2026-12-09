@@ -428,6 +428,27 @@ def test_engine_language_is_pinned_to_english_whatever_settings_say(tmp_path):
         assert dec.seen_prompts[-1][-1] == cob.ENGLISH_TOKEN_ID == 62, mode
 
 
+def test_dictionary_bias_defaults_to_2_on_both_backends(tmp_path):
+    """Finding 22: 2.0 is the bias the Ticket 03b sweep picked for both platforms. The engine builds both
+    transcribers without a bias argument, so the default is what users get."""
+    import inspect
+
+    from wren_sidecar import cohere_mlx_backend as cmb, cohere_onnx_backend as cob
+
+    for cls in (cob.CohereOnnxTranscriber, cmb.CohereMlxTranscriber):
+        assert inspect.signature(cls).parameters["trie_bias"].default == 2.0, cls.__name__
+    t = cob.CohereOnnxTranscriber(
+        _make_stub_model_dir(tmp_path),
+        pad_buckets=(512,),
+        decoder_device="cpu",
+        enc_session=_FakeEncoderSession(),
+        dec_session=_FakeDecoderSession(lambda *_a: np.zeros(256, dtype=np.float32), vocab_size=256),
+        tokenizer=_make_stub_cohere_tokenizer(),
+        vad_fn=lambda a: [{"start": 0, "end": a.shape[0]}],
+    )
+    assert t.trie_bias == 2.0
+
+
 def test_cohere_streaming_thresholds_prevent_mid_speech_splits_on_short_and_medium_clips():
     from wren_sidecar import cohere_onnx_backend as cob
     from wren_sidecar.vad_stream import IncrementalVad
