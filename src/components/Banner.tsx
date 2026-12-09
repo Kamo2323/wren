@@ -5,6 +5,9 @@ import { Sparkles, TriangleAlert, X } from "./Icon";
 import { DotProgress } from "./DotProgress";
 import { FIX_PERMISSIONS_HINT, useFixPermissions } from "./FixPermissions";
 import { joinNames } from "../lib/format";
+import { shortcutLabel } from "../lib/shortcut";
+import { useDictationShortcut } from "../lib/useDictationShortcut";
+import type { DictationShortcut } from "../lib/types";
 import type { UpgradeOffer } from "../lib/speechModels";
 
 export function OthersBanner({ names, onDismiss, onMore }: { names: string[]; onDismiss: () => void; onMore?: () => void }) {
@@ -35,17 +38,21 @@ export function OthersBanner({ names, onDismiss, onMore }: { names: string[]; on
   );
 }
 
-/** macOS banner shown until Accessibility permission is granted (required for fn + Control & ⌘V). */
+/** macOS banner shown until Accessibility permission is granted (required for the Dictation shortcut & ⌘V). */
 export function AccessibilityBanner({
+  shortcut,
   onAllow,
   onDismiss,
   onFixed,
 }: {
+  shortcut?: DictationShortcut | null;
   onAllow: () => void;
   onDismiss: () => void;
   onFixed?: () => void;
 }) {
   const { fix, busy } = useFixPermissions(onFixed);
+  const activeShortcut = useDictationShortcut(shortcut);
+  const label = shortcutLabel(true, activeShortcut);
   return (
     <div className="banner-wrap">
       <div className="banner" role="status">
@@ -54,7 +61,7 @@ export function AccessibilityBanner({
         </span>
         <p className="banner__text">
           <strong>Accessibility permission needed.</strong> Allow Wren in System Settings → Privacy &amp; Security → Accessibility so{" "}
-          <strong>fn + Control</strong> and pasting work in every app. {FIX_PERMISSIONS_HINT}
+          <strong>{label}</strong> and pasting work in every app. {FIX_PERMISSIONS_HINT}
         </p>
         <button type="button" className="banner__more" onClick={onAllow}>
           Open Settings

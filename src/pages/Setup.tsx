@@ -11,8 +11,10 @@
 // The heading says something other than the page's name, so the window's top strip always shows the name, as it
 // does over Home's greeting (no usePageTitleRef here).
 import { Fragment, useEffect, useState, type CSSProperties, type ReactNode } from "react";
-import type { EngineStatus, SetupPlan, SetupStatus } from "../lib/types";
+import type { DictationShortcut, EngineStatus, SetupPlan, SetupStatus } from "../lib/types";
 import { accessibilityStatus, openAccessibilitySettings, popupOpenMicSettings } from "../lib/api";
+import { shortcutProse } from "../lib/shortcut";
+import { useDictationShortcut } from "../lib/useDictationShortcut";
 import { FixPermissionsButton, FIX_PERMISSIONS_HINT } from "../components/FixPermissions";
 import { homeGlow, setupGlow } from "../lib/dither";
 import { downloadTotal, sizeLabel, spaceVerdict } from "../lib/setupSpace";
@@ -103,11 +105,11 @@ function ReadyHeading({ status }: { status: Extract<SetupStatus, { state: "done"
 }
 
 /** Home's hotkey hint, on the band's glass (the mock-up's `.hotkey`). */
-function HotkeyHint({ isMac }: { isMac: boolean }) {
+function HotkeyHint({ isMac, shortcut }: { isMac: boolean; shortcut: DictationShortcut }) {
   return (
     <div className="setup-hotkey">
       <span>Hold</span>
-      <KeyChord keys={dictationKeys(isMac)} />
+      <KeyChord keys={dictationKeys(isMac, shortcut)} />
       <span>to dictate</span>
     </div>
   );
@@ -415,8 +417,19 @@ function NotesPanel({ plan }: { plan: SetupPlan }) {
   );
 }
 
-function ReadyChecks({ isMac, micDevice, onFinish }: { isMac: boolean; micDevice: string | null; onFinish: () => void }) {
+function ReadyChecks({
+  isMac,
+  micDevice,
+  shortcut,
+  onFinish,
+}: {
+  isMac: boolean;
+  micDevice: string | null;
+  shortcut: DictationShortcut;
+  onFinish: () => void;
+}) {
   const mic = useMicLevel(true, micDevice);
+  const { hold } = shortcutProse(isMac, shortcut);
   const [axOk, setAxOk] = useState<boolean | null>(isMac ? null : true);
   const [tried, setTried] = useState("");
 
@@ -491,10 +504,9 @@ function ReadyChecks({ isMac, micDevice, onFinish }: { isMac: boolean; micDevice
           <div className="setup-check__body">
             <div className="setup-check__title">Try it</div>
             <div className="setup-try">
-              <ChordKeys />
+              <ChordKeys shortcut={shortcut} />
               <p className="setup-check__note">
-                Click in the box, then hold {isMac ? "fn and Control" : "the left Ctrl and Windows keys"} while you say a sentence. Let go and
-                Wren types it here.
+                Click in the box, then hold {hold} while you say a sentence. Let go and Wren types it here.
               </p>
             </div>
             <textarea
@@ -524,6 +536,7 @@ export default function Setup({
   engine,
   isMac,
   micDevice,
+  dictationShortcut,
   onStart,
   onPause,
   onFinish,
@@ -532,10 +545,12 @@ export default function Setup({
   engine: EngineStatus;
   isMac: boolean;
   micDevice: string | null;
+  dictationShortcut?: DictationShortcut;
   onStart: () => void;
   onPause: () => void;
   onFinish: () => void;
 }) {
+  const shortcut = useDictationShortcut(dictationShortcut);
   const where = isMac ? "Mac" : "PC";
   // Content that changes with the state fades in, but not on the page's first paint (the page fades already).
   const [firstState] = useState(setup.state);
@@ -568,7 +583,7 @@ export default function Setup({
       strip = <WarmingStrip engine={engine} />;
       break;
     case "done":
-      below = <ReadyChecks isMac={isMac} micDevice={micDevice} onFinish={onFinish} />;
+      below = <ReadyChecks isMac={isMac} micDevice={micDevice} shortcut={shortcut} onFinish={onFinish} />;
       break;
     case "notNeeded":
       strip = (
@@ -588,7 +603,7 @@ export default function Setup({
         {/* Home's glow leaves room for the hotkey pill. Without the pill the light sits further right. */}
         <DitherBand className={`setup-hero__band ${setup.state === "done" ? "is-ready" : ""}`} glow={setup.state === "done" ? homeGlow : setupGlow}>
           {setup.state === "done" ? <ReadyHeading status={setup} /> : <Heading where={where} />}
-          {setup.state === "done" && <HotkeyHint isMac={isMac} />}
+          {setup.state === "done" && <HotkeyHint isMac={isMac} shortcut={shortcut} />}
         </DitherBand>
         {strip && (
           <div key={setup.state} className={`setup-hero__strip ${swap}`}>

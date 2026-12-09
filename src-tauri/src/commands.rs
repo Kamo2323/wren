@@ -3,10 +3,11 @@
 use crate::constants::{ui_constants, UiConstants};
 use crate::dictionary::{DictionaryEntry, Source, Status};
 use crate::engine::EngineStatus;
+use crate::hotkey::ShortcutRecordEvent;
 use crate::runtime_setup::models::{self as picker, ModelError, ModelErrorCode, SpeechModels};
-use crate::session::app::{Services, EVENT_HISTORY_CHANGED};
+use crate::session::app::{Services, EVENT_HISTORY_CHANGED, EVENT_SHORTCUT_CHANGED, EVENT_SHORTCUT_RECORD};
 use crate::session::Msg;
-use crate::settings::Settings;
+use crate::settings::{DictationShortcut, DictationShortcutPreset, Settings};
 use crate::store::{Stats, TranscriptionRow};
 use crate::AppState;
 use serde::Serialize;
@@ -66,6 +67,8 @@ pub fn save_settings(
     mut settings: Settings,
 ) -> Result<(), String> {
     settings.ai_cleanup.normalise();
+    settings.dictation_shortcut.validate()?;
+    settings.dictation_shortcut = settings.dictation_shortcut.canonicalized();
     let _one_writer = SETTINGS_WRITE.lock();
     let old = state.settings.read().clone();
     // The Model picker commands own the engine model and the Cohere offer flag (see keep_picker_state).
@@ -96,6 +99,10 @@ pub fn save_settings(
         return Err(err.to_string());
     }
     *state.settings.write() = settings.clone();
+    if old.dictation_shortcut != settings.dictation_shortcut {
+        services.env.set_dictation_shortcut(&settings.dictation_shortcut);
+        let _ = app.emit(EVENT_SHORTCUT_CHANGED, &settings.dictation_shortcut);
+    }
     if old.theme != settings.theme
         && let Some(main) = app.get_webview_window(crate::tray::MAIN_LABEL)
     {
@@ -104,6 +111,66 @@ pub fn save_settings(
     if old.engine != settings.engine {
         services.env.replace_engine();
     }
+    Ok(())
+}
+
+// ---- dictation shortcut ----
+
+/// Curated **Dictation shortcut** presets for the current operating system.
+#[tauri::command]
+pub fn shortcut_presets() -> Vec<DictationShortcutPreset> {
+    crate::settings::dictation_shortcut_presets()
+}
+
+/// Validates, persists, and hot-reloads the user's **Dictation shortcut** without restarting Wren.
+#[tauri::command(async)]
+pub fn set_dictation_shortcut(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    services: State<'_, Services>,
+    shortcut: DictationShortcut,
+) -> Result<DictationShortcut, String> {
+    shortcut.validate()?;
+    let shortcut = shortcut.canonicalized();
+    let _one_writer = SETTINGS_WRITE.lock();
+    let mut settings = state.settings.read().clone();
+    let changed = settings.dictation_shortcut != shortcut;
+    settings.dictation_shortcut = shortcut.clone();
+    settings.save(&state.paths.settings_file()).map_err(|e| e.to_string())?;
+    *state.settings.write() = settings;
+    if changed {
+        services.env.set_dictation_shortcut(&shortcut);
+        let _ = app.emit(EVENT_SHORTCUT_CHANGED, &shortcut);
+    }
+    Ok(shortcut)
+}
+
+/// Starts live press-to-record capture for choosing a **Dictation shortcut**. Dictation triggering
+/// is paused while recording and resumes automatically on capture, invalid input, or cancel.
+/// Capture state updates arrive on the `app://shortcut-record` event.
+#[tauri::command]
+pub fn shortcut_record_start(app: AppHandle, services: State<'_, Services>) -> Result<(), String> {
+    let (tx, rx) = crossbeam_channel::unbounded::<ShortcutRecordEvent>();
+    services.env.start_shortcut_recording(tx)?;
+    std::thread::Builder::new()
+        .name("wren-shortcut-record".into())
+        .spawn(move || {
+            for ev in rx {
+                let _ = app.emit(EVENT_SHORTCUT_RECORD, &ev);
+            }
+        })
+        .map_err(|err| {
+            services.env.cancel_shortcut_recording();
+            tracing::warn!(error = %err, "cannot spawn shortcut record forwarder");
+            "Couldn't start listening for keys.".to_string()
+        })?;
+    Ok(())
+}
+
+/// Cancels any active press-to-record capture and resumes normal dictation triggering.
+#[tauri::command]
+pub fn shortcut_record_cancel(services: State<'_, Services>) -> Result<(), String> {
+    services.env.cancel_shortcut_recording();
     Ok(())
 }
 

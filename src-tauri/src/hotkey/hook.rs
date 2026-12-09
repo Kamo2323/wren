@@ -14,6 +14,7 @@ use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
 use std::time::Instant;
 
 use crossbeam_channel::Sender;
+use parking_lot::Mutex;
 use windows::Win32::Foundation::{HINSTANCE, HWND, LPARAM, LRESULT, WPARAM};
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::System::RemoteDesktop::{
@@ -32,17 +33,24 @@ use windows::Win32::UI::WindowsAndMessaging::{
 };
 use windows::core::w;
 
-use super::chord::{ChordMachine, ChordOutput, KeyDir, KeyEvent};
+use super::chord::{ChordMachine, ChordOutput, KeyDir, KeyEvent, TriggerSpec};
 use super::key_is_down;
+use super::recorder::{ShortcutRecordEvent, ShortcutRecorder};
 use crate::constants::{
     HOOK_SILENT_REINSTALL_MS, HOOK_WATCHDOG_POLL_MS, INJECT_TAG, KEYSTATE_POLL_MS, SESSION_NOTIFY_RETRIES,
-    SESSION_NOTIFY_RETRY_MS, VK_CHORD_CTRL, VK_CHORD_WIN,
+    SESSION_NOTIFY_RETRY_MS, VK_CHORD_CTRL,
 };
+use crate::settings::ModifierKey;
 
 /// Control messages posted to the hook window from other threads.
 pub(super) const WM_WREN_REINSTALL: u32 = WM_APP + 1;
 pub(super) const WM_WREN_FORCE_IDLE: u32 = WM_APP + 2;
 pub(super) const WM_WREN_QUIT: u32 = WM_APP + 3;
+pub(super) const WM_WREN_SET_SHORTCUT: u32 = WM_APP + 4;
+pub(super) const WM_WREN_RECORD_START: u32 = WM_APP + 5;
+pub(super) const WM_WREN_RECORD_CANCEL: u32 = WM_APP + 6;
+
+const VK_ESCAPE: u16 = 0x1B;
 
 const TIMER_KEYSTATE: usize = 1;
 const TIMER_WATCHDOG: usize = 2;
@@ -97,6 +105,11 @@ fn should_reinstall(last_input_tick: u32, last_hook_tick: u32, now_tick: u32) ->
 pub(super) struct Shared {
     anchor: Instant,
     pub paused: AtomicBool,
+    /// Packed [`TriggerSpec`] written by `set_shortcut` and applied on `WM_WREN_SET_SHORTCUT`.
+    pub trigger: AtomicU64,
+    /// Pending event sink handed off to `HookThread` inside `wndproc` on `WM_WREN_RECORD_START`
+    /// (never locked inside `ll_keyboard_proc`).
+    pub pending_record_tx: Mutex<Option<Sender<ShortcutRecordEvent>>>,
     /// Milliseconds since `anchor` of the last event the hook saw (any key, tagged or not).
     last_event_ms: AtomicU64,
     /// `GetTickCount` of the last hook event; same clock as `GetLastInputInfo`.
@@ -105,10 +118,12 @@ pub(super) struct Shared {
 }
 
 impl Shared {
-    pub fn new() -> Self {
+    pub fn new(trigger: TriggerSpec) -> Self {
         Self {
             anchor: Instant::now(),
             paused: AtomicBool::new(false),
+            trigger: AtomicU64::new(trigger.pack()),
+            pending_record_tx: Mutex::new(None),
             last_event_ms: AtomicU64::new(0),
             last_event_tick: AtomicU32::new(unsafe { GetTickCount() }),
             reinstalls: AtomicU64::new(0),
@@ -127,6 +142,8 @@ impl Shared {
 /// Everything the hook thread owns.
 struct HookThread {
     machine: ChordMachine,
+    recorder: ShortcutRecorder,
+    record_tx: Option<Sender<ShortcutRecordEvent>>,
     out: Sender<ChordOutput>,
     shared: Arc<Shared>,
     hwnd: HWND,
@@ -158,6 +175,16 @@ impl HookThread {
     fn emit(&self, outputs: Vec<ChordOutput>) {
         for o in outputs {
             let _ = self.out.send(o);
+        }
+    }
+
+    fn emit_record(&mut self, ev: ShortcutRecordEvent) {
+        let terminal = ev.is_terminal();
+        if let Some(tx) = &self.record_tx {
+            let _ = tx.try_send(ev);
+        }
+        if terminal {
+            self.record_tx = None;
         }
     }
 
@@ -246,7 +273,7 @@ impl HookThread {
     /// Re-reads physical key state: replays lost key-ups and forgets stuck keys.
     fn resync(&mut self) {
         let now = self.shared.now_ms();
-        let out = self.machine.on_key_state(key_is_down(VK_CHORD_CTRL), key_is_down(VK_CHORD_WIN), now);
+        let out = self.machine.sync_trigger_states(key_is_down, now);
         self.machine.prune_other_keys(key_is_down);
         self.emit(out);
         self.sync_keystate_timer();
@@ -288,17 +315,43 @@ impl HookThread {
             return;
         };
 
-        if ev.tagged || self.shared.paused.load(Ordering::Relaxed) {
+        if ev.tagged {
             return; // the machine ignores tagged events anyway; skip the syscalls
+        }
+
+        if self.recorder.is_active() {
+            if ev.vk == VK_ESCAPE && ev.dir == KeyDir::Down {
+                if let Some(rec_ev) = self.recorder.on_escape() {
+                    self.emit_record(rec_ev);
+                }
+            } else if let Some(mod_key) = ModifierKey::from_win_vk(ev.vk) {
+                if ev.dir == KeyDir::Down && matches!(mod_key, ModifierKey::LeftMeta | ModifierKey::RightMeta) {
+                    let _ = self.out.send(ChordOutput::MaskNow);
+                }
+                if let Some(rec_ev) = self.recorder.on_modifier(mod_key, ev.dir) {
+                    self.emit_record(rec_ev);
+                }
+            } else if ev.dir == KeyDir::Down
+                && let Some(rec_ev) = self.recorder.on_non_modifier()
+            {
+                self.emit_record(rec_ev);
+            }
+            return;
+        }
+
+        if self.shared.paused.load(Ordering::Relaxed) {
+            return;
         }
         let (vk, dir) = (ev.vk, ev.dir);
 
         let mut out = Vec::new();
-        if dir == KeyDir::Down && (vk == VK_CHORD_CTRL || vk == VK_CHORD_WIN) {
-            // Before a chord key goes down, trust the physical state of everything else: a lost
-            // key-up must not turn a lone Win press into the chord, or block the chord forever.
-            let partner = if vk == VK_CHORD_CTRL { VK_CHORD_WIN } else { VK_CHORD_CTRL };
-            out.extend(self.machine.sync_key(partner, key_is_down(partner), t));
+        let trigger = self.machine.trigger();
+        if dir == KeyDir::Down && trigger.contains(vk) {
+            // Before a trigger key goes down, trust the physical state of everything else: a lost
+            // key-up must not turn a lone press into a pair, or block the trigger forever.
+            if let Some(partner) = trigger.partner_of(vk) {
+                out.extend(self.machine.sync_key(partner, key_is_down(partner), t));
+            }
             self.machine.prune_other_keys(key_is_down);
         }
         out.extend(self.machine.on_key(ev));
@@ -328,10 +381,30 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: 
             s.machine.force_idle();
             s.sync_keystate_timer();
         }),
+        WM_WREN_SET_SHORTCUT => with_state(|s| {
+            let spec = TriggerSpec::unpack(s.shared.trigger.load(Ordering::Acquire));
+            s.machine.set_trigger(spec);
+            s.sync_keystate_timer();
+        }),
+        WM_WREN_RECORD_START => with_state(|s| {
+            s.machine.force_idle();
+            s.sync_keystate_timer();
+            s.record_tx = s.shared.pending_record_tx.lock().take();
+            let ev = s.recorder.start();
+            s.emit_record(ev);
+        }),
+        WM_WREN_RECORD_CANCEL => with_state(|s| {
+            if let Some(ev) = s.recorder.cancel() {
+                s.emit_record(ev);
+            }
+            s.record_tx = None;
+            s.machine.force_idle();
+            s.sync_keystate_timer();
+        }),
         WM_WREN_QUIT => unsafe { PostQuitMessage(0) },
         WM_TIMER if wparam.0 == TIMER_KEYSTATE => with_state(|s| {
             let now = s.shared.now_ms();
-            let mut out = s.machine.on_key_state(key_is_down(VK_CHORD_CTRL), key_is_down(VK_CHORD_WIN), now);
+            let mut out = s.machine.sync_trigger_states(key_is_down, now);
             out.extend(s.machine.on_tick(now));
             s.emit(out);
             s.sync_keystate_timer();
@@ -375,8 +448,11 @@ pub(super) fn run(out: Sender<ChordOutput>, shared: Arc<Shared>, ready: Sender<R
         }
     };
     let (hwnd, hinstance) = hwnd;
+    let initial_spec = TriggerSpec::unpack(shared.trigger.load(Ordering::Acquire));
     let mut state = HookThread {
-        machine: ChordMachine::new(),
+        machine: ChordMachine::with_trigger(initial_spec),
+        recorder: ShortcutRecorder::new(false),
+        record_tx: None,
         out,
         shared,
         hwnd,
@@ -467,6 +543,8 @@ fn create_window() -> windows::core::Result<(HWND, HINSTANCE)> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::constants::VK_CHORD_WIN;
+    use crate::settings::DictationShortcut;
     use windows::Win32::UI::WindowsAndMessaging::KBDLLHOOKSTRUCT_FLAGS;
 
     const SILENT: u32 = HOOK_SILENT_REINSTALL_MS as u32;
@@ -506,6 +584,51 @@ mod tests {
             }
         }
         assert_eq!(out, vec![]);
+    }
+
+    #[test]
+    fn altgr_triggers_right_alt_single_key_cleanly_and_records_right_alt_only() {
+        // AltGr sends fake LCtrl (scan 0x21D) + Right Alt (0xA5). With RightAlt configured as the
+        // single-key trigger, fake LCtrl is filtered out so RightAlt starts a hold (no MaskNow),
+        // and typing a character (AltGr+E) cancels the hold immediately.
+        let spec = TriggerSpec::from_shortcut(&DictationShortcut { keys: vec![ModifierKey::RightAlt] }, false);
+        let mut m = ChordMachine::with_trigger(spec);
+        let mut out = Vec::new();
+        for (vk, scan, msg, t) in [
+            (VK_CHORD_CTRL, ALTGR_FAKE_LCTRL_SCAN, WM_KEYDOWN, 0),
+            (0xA5, 0x38, WM_SYSKEYDOWN, 0),
+            (VK_CHORD_CTRL, ALTGR_FAKE_LCTRL_SCAN, WM_KEYUP, 600),
+            (0xA5, 0x38, WM_KEYUP, 600),
+        ] {
+            if let Some(ev) = key_event_from(&kb(vk, scan, 0, 0), msg, t) {
+                out.extend(m.on_key(ev));
+            }
+        }
+        assert_eq!(out, vec![ChordOutput::HoldStart, ChordOutput::HoldEnd { held_ms: 600 }]);
+
+        // During press-to-record capture, pressing AltGr captures [RightAlt] only, never [LeftCtrl, RightAlt].
+        let mut rec = ShortcutRecorder::new(false);
+        rec.start();
+        let mut captured = None;
+        for (vk, scan, msg, t) in [
+            (VK_CHORD_CTRL, ALTGR_FAKE_LCTRL_SCAN, WM_KEYDOWN, 0),
+            (0xA5, 0x38, WM_SYSKEYDOWN, 0),
+            (VK_CHORD_CTRL, ALTGR_FAKE_LCTRL_SCAN, WM_KEYUP, 100),
+            (0xA5, 0x38, WM_KEYUP, 100),
+        ] {
+            if let Some(ev) = key_event_from(&kb(vk, scan, 0, 0), msg, t)
+                && let Some(mod_key) = ModifierKey::from_win_vk(ev.vk)
+                && let Some(r) = rec.on_modifier(mod_key, ev.dir)
+            {
+                captured = Some(r);
+            }
+        }
+        assert_eq!(
+            captured,
+            Some(ShortcutRecordEvent::Captured {
+                shortcut: DictationShortcut { keys: vec![ModifierKey::RightAlt] },
+            })
+        );
     }
 
     #[test]

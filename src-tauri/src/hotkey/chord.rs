@@ -1,9 +1,100 @@
-//! The Ctrl+Win chord machine (spec §3). Pure: no OS calls, no clock, no I/O.
-//! Every timing comes from `constants.rs`.
+//! The modifier dictation trigger machine (spec §3, ADR-0003). Pure: no OS calls, no clock,
+//! no I/O. Every timing comes from `constants.rs`.
 
 use crate::constants::{
     DOUBLE_TAP_GAP_MS, HANDSFREE_STOP_DEBOUNCE_MS, TAP_MAX_MS, VK_CHORD_CTRL, VK_CHORD_WIN,
 };
+use crate::settings::{DictationShortcut, ModifierKey};
+
+/// Configured 1-key or 2-key modifier trigger for [`ChordMachine`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct TriggerSpec {
+    pub keys: [u16; 2],
+    pub len: u8,
+    pub needs_win_mask: bool,
+}
+
+impl TriggerSpec {
+    /// Legacy Windows default (`Left Ctrl + Left Win`, with Start-menu mask).
+    pub const fn default_chord() -> Self {
+        Self { keys: [VK_CHORD_CTRL, VK_CHORD_WIN], len: 2, needs_win_mask: true }
+    }
+
+    pub const fn single(vk: u16, needs_win_mask: bool) -> Self {
+        Self { keys: [vk, 0], len: 1, needs_win_mask }
+    }
+
+    pub const fn pair(a: u16, b: u16, needs_win_mask: bool) -> Self {
+        Self { keys: [a, b], len: 2, needs_win_mask }
+    }
+
+    /// Builds a `TriggerSpec` from a user [`DictationShortcut`] for the target OS.
+    /// Falls back cleanly to the platform default if `shortcut` is invalid.
+    pub fn from_shortcut(shortcut: &DictationShortcut, is_macos: bool) -> Self {
+        let mut s = shortcut.clone();
+        s.normalise_for_platform(is_macos);
+        let needs_win_mask =
+            !is_macos && s.keys.iter().any(|k| matches!(k, ModifierKey::LeftMeta | ModifierKey::RightMeta));
+        match s.keys.as_slice() {
+            [a] => Self::single(a.to_chord_vk(), needs_win_mask),
+            [a, b] => Self::pair(a.to_chord_vk(), b.to_chord_vk(), needs_win_mask),
+            _ => Self::default_chord(),
+        }
+    }
+
+    /// Active trigger virtual-key codes (length 1 or 2).
+    pub fn active_keys(&self) -> &[u16] {
+        &self.keys[..usize::from(self.len.min(2))]
+    }
+
+    /// Returns the slot index (`0` or `1`) if `vk` is one of the active trigger keys.
+    pub fn slot_index(&self, vk: u16) -> Option<usize> {
+        let n = usize::from(self.len.min(2));
+        if n >= 1 && self.keys[0] == vk {
+            Some(0)
+        } else if n >= 2 && self.keys[1] == vk {
+            Some(1)
+        } else {
+            None
+        }
+    }
+
+    pub fn contains(&self, vk: u16) -> bool {
+        self.slot_index(vk).is_some()
+    }
+
+    /// For a 2-key trigger, returns the other key when given one of the pair. `None` for 1-key triggers.
+    pub fn partner_of(&self, vk: u16) -> Option<u16> {
+        if self.len < 2 {
+            return None;
+        }
+        if vk == self.keys[0] {
+            Some(self.keys[1])
+        } else if vk == self.keys[1] {
+            Some(self.keys[0])
+        } else {
+            None
+        }
+    }
+
+    /// Packs into a `u64` for lock-free atomic sharing between threads.
+    pub const fn pack(self) -> u64 {
+        (self.keys[0] as u64)
+            | ((self.keys[1] as u64) << 16)
+            | ((self.len as u64) << 32)
+            | ((self.needs_win_mask as u64) << 40)
+    }
+
+    /// Unpacks a value produced by [`Self::pack`].
+    pub const fn unpack(bits: u64) -> Self {
+        let len = ((bits >> 32) & 0xFF) as u8;
+        Self {
+            keys: [(bits & 0xFFFF) as u16, ((bits >> 16) & 0xFFFF) as u16],
+            len: if len == 1 { 1 } else { 2 },
+            needs_win_mask: ((bits >> 40) & 1) != 0,
+        }
+    }
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum KeyDir {
@@ -42,14 +133,14 @@ enum Mode {
     HandsFree { started_at: u64 },
 }
 
-/// Tracks Left Ctrl, Left Win and every other key that is down, and turns key events into
-/// recording decisions. The chord forms only on a chord-key *down* with no other key down,
+/// Tracks 1 or 2 configured trigger keys and every other key that is down, and turns key events
+/// into recording decisions. The trigger forms only on a trigger-key *down* with no other key down,
 /// so releasing some other key can never start a recording.
 #[derive(Debug, Clone)]
 pub struct ChordMachine {
-    ctrl: bool,
-    win: bool,
-    /// Non-chord keys currently down (includes Right Ctrl / Right Win).
+    trigger: TriggerSpec,
+    held: [bool; 2],
+    /// Non-trigger keys currently down.
     others: Vec<u16>,
     mode: Mode,
 }
@@ -62,7 +153,21 @@ impl Default for ChordMachine {
 
 impl ChordMachine {
     pub fn new() -> Self {
-        Self { ctrl: false, win: false, others: Vec::new(), mode: Mode::Idle }
+        Self::with_trigger(TriggerSpec::default_chord())
+    }
+
+    pub fn with_trigger(trigger: TriggerSpec) -> Self {
+        Self { trigger, held: [false, false], others: Vec::new(), mode: Mode::Idle }
+    }
+
+    pub fn trigger(&self) -> TriggerSpec {
+        self.trigger
+    }
+
+    /// Replaces the active trigger and resets any in-progress gesture to idle.
+    pub fn set_trigger(&mut self, trigger: TriggerSpec) {
+        self.trigger = trigger;
+        self.force_idle();
     }
 
     /// Feeds one key event. Events carrying Wren's own tag are ignored entirely.
@@ -71,48 +176,51 @@ impl ChordMachine {
             return Vec::new();
         }
         let t = ev.t_ms;
-        match (ev.vk, ev.dir) {
-            (VK_CHORD_CTRL | VK_CHORD_WIN, KeyDir::Down) => {
-                let slot = self.chord_slot(ev.vk);
-                if *slot {
-                    return Vec::new(); // auto-repeat
-                }
-                *slot = true;
-                if self.ctrl && self.win && self.others.is_empty() {
-                    self.chord_down(t)
-                } else {
-                    Vec::new()
-                }
-            }
-            (VK_CHORD_CTRL | VK_CHORD_WIN, KeyDir::Up) => {
-                let slot = self.chord_slot(ev.vk);
-                if !*slot {
-                    return Vec::new();
-                }
-                *slot = false;
-                self.chord_key_up(t)
-            }
-            (vk, KeyDir::Down) => {
-                if self.others.contains(&vk) {
-                    return Vec::new(); // auto-repeat
-                }
-                self.others.push(vk);
-                match self.mode {
-                    Mode::Held { since } => {
-                        self.mode = Mode::Idle;
-                        vec![ChordOutput::Cancel { held_ms: t.saturating_sub(since) }]
+        if let Some(slot_idx) = self.trigger.slot_index(ev.vk) {
+            match ev.dir {
+                KeyDir::Down => {
+                    if self.held[slot_idx] {
+                        return Vec::new(); // auto-repeat
                     }
-                    // Typing between two taps means it was not a double-tap.
-                    Mode::AwaitDouble { .. } => {
-                        self.mode = Mode::Idle;
+                    self.held[slot_idx] = true;
+                    if self.all_trigger_keys_down() && self.others.is_empty() {
+                        self.chord_down(t)
+                    } else {
                         Vec::new()
                     }
-                    Mode::Idle | Mode::HandsFree { .. } => Vec::new(),
+                }
+                KeyDir::Up => {
+                    if !self.held[slot_idx] {
+                        return Vec::new();
+                    }
+                    self.held[slot_idx] = false;
+                    self.chord_key_up(t)
                 }
             }
-            (vk, KeyDir::Up) => {
-                self.others.retain(|k| *k != vk);
-                Vec::new()
+        } else {
+            match ev.dir {
+                KeyDir::Down => {
+                    if self.others.contains(&ev.vk) {
+                        return Vec::new(); // auto-repeat
+                    }
+                    self.others.push(ev.vk);
+                    match self.mode {
+                        Mode::Held { since } => {
+                            self.mode = Mode::Idle;
+                            vec![ChordOutput::Cancel { held_ms: t.saturating_sub(since) }]
+                        }
+                        // Typing between two taps means it was not a double-tap.
+                        Mode::AwaitDouble { .. } => {
+                            self.mode = Mode::Idle;
+                            Vec::new()
+                        }
+                        Mode::Idle | Mode::HandsFree { .. } => Vec::new(),
+                    }
+                }
+                KeyDir::Up => {
+                    self.others.retain(|k| *k != ev.vk);
+                    Vec::new()
+                }
             }
         }
     }
@@ -127,35 +235,50 @@ impl ChordMachine {
         Vec::new()
     }
 
-    /// Physical state of both chord keys (polled while recording). A key the machine thinks is
-    /// down but is physically up had its key-up lost; it is released now.
-    pub fn on_key_state(&mut self, ctrl_down: bool, win_down: bool, now_ms: u64) -> Vec<ChordOutput> {
-        let mut out = self.sync_key(VK_CHORD_CTRL, ctrl_down, now_ms);
-        out.extend(self.sync_key(VK_CHORD_WIN, win_down, now_ms));
+    /// Physical state of the active trigger keys (polled while recording). A key the machine thinks
+    /// is down but is physically up had its key-up lost; it is released now.
+    pub fn on_key_state(&mut self, first_down: bool, second_down: bool, now_ms: u64) -> Vec<ChordOutput> {
+        let mut out = Vec::new();
+        if self.trigger.len >= 1 {
+            out.extend(self.sync_key(self.trigger.keys[0], first_down, now_ms));
+        }
+        if self.trigger.len >= 2 {
+            out.extend(self.sync_key(self.trigger.keys[1], second_down, now_ms));
+        }
         out
     }
 
-    /// Brings one chord key in line with its physical state. A lost key-up is replayed as a
-    /// key-up at `now_ms`; a missed key-down is recorded silently (it never starts the chord).
-    pub fn sync_key(&mut self, vk: u16, down: bool, now_ms: u64) -> Vec<ChordOutput> {
-        if vk != VK_CHORD_CTRL && vk != VK_CHORD_WIN {
-            return Vec::new();
+    /// Brings every active trigger key in line with its physical state via `is_down`.
+    pub fn sync_trigger_states(&mut self, is_down: impl Fn(u16) -> bool, now_ms: u64) -> Vec<ChordOutput> {
+        let keys = self.trigger.keys;
+        let len = usize::from(self.trigger.len.min(2));
+        let mut out = Vec::new();
+        for &vk in &keys[..len] {
+            out.extend(self.sync_key(vk, is_down(vk), now_ms));
         }
-        let slot = self.chord_slot(vk);
-        match (*slot, down) {
+        out
+    }
+
+    /// Brings one trigger key in line with its physical state. A lost key-up is replayed as a
+    /// key-up at `now_ms`; a missed key-down is recorded silently (it never starts the trigger).
+    pub fn sync_key(&mut self, vk: u16, down: bool, now_ms: u64) -> Vec<ChordOutput> {
+        let Some(slot_idx) = self.trigger.slot_index(vk) else {
+            return Vec::new();
+        };
+        match (self.held[slot_idx], down) {
             (true, false) => {
-                *slot = false;
+                self.held[slot_idx] = false;
                 self.chord_key_up(now_ms)
             }
             (false, true) => {
-                *slot = true;
+                self.held[slot_idx] = true;
                 Vec::new()
             }
             _ => Vec::new(),
         }
     }
 
-    /// Forgets non-chord keys that are no longer physically down (their key-up was lost).
+    /// Forgets non-trigger keys that are no longer physically down (their key-up was lost).
     pub fn prune_other_keys(&mut self, is_down: impl Fn(u16) -> bool) {
         self.others.retain(|vk| is_down(*vk));
     }
@@ -175,9 +298,11 @@ impl ChordMachine {
         out
     }
 
-    /// Back to idle with no output, forgetting every key (the session decided to stop).
+    /// Back to idle with no output, forgetting every key (preserving the configured trigger).
     pub fn force_idle(&mut self) {
-        *self = Self::new();
+        self.held = [false, false];
+        self.others.clear();
+        self.mode = Mode::Idle;
     }
 
     pub fn is_recording(&self) -> bool {
@@ -188,11 +313,12 @@ impl ChordMachine {
         matches!(self.mode, Mode::AwaitDouble { .. })
     }
 
-    fn chord_slot(&mut self, vk: u16) -> &mut bool {
-        if vk == VK_CHORD_CTRL { &mut self.ctrl } else { &mut self.win }
+    fn all_trigger_keys_down(&self) -> bool {
+        let n = usize::from(self.trigger.len.min(2));
+        n > 0 && (0..n).all(|i| self.held[i])
     }
 
-    /// Both chord keys are down and nothing else is.
+    /// All configured trigger keys are down and nothing else is.
     fn chord_down(&mut self, t: u64) -> Vec<ChordOutput> {
         let (next, event) = match self.mode {
             Mode::Idle => (Mode::Held { since: t }, Some(ChordOutput::HoldStart)),
@@ -203,18 +329,21 @@ impl ChordMachine {
             Mode::HandsFree { started_at } if t.saturating_sub(started_at) >= HANDSFREE_STOP_DEBOUNCE_MS => {
                 (Mode::Idle, Some(ChordOutput::HandsFreeStop))
             }
-            // Inside the debounce: ignored (the mask is still sent so Start stays shut).
+            // Inside the debounce: ignored (the mask is still sent when needed so Start stays shut).
             m @ Mode::HandsFree { .. } => (m, None),
-            // Cannot happen (both keys were already down), but stay put if it does.
+            // Cannot happen (trigger keys were already down), but stay put if it does.
             m @ Mode::Held { .. } => (m, None),
         };
         self.mode = next;
-        let mut out = vec![ChordOutput::MaskNow];
+        let mut out = Vec::new();
+        if self.trigger.needs_win_mask {
+            out.push(ChordOutput::MaskNow);
+        }
         out.extend(event);
         out
     }
 
-    /// The first chord key came up.
+    /// A trigger key came up.
     fn chord_key_up(&mut self, t: u64) -> Vec<ChordOutput> {
         let Mode::Held { since } = self.mode else {
             return Vec::new();
@@ -646,5 +775,125 @@ mod tests {
         feed(&mut m, &[down(CTRL, 1_000), down(WIN, 1_010)]);
         assert_eq!(m.on_key(up(WIN, 500)), vec![Tap]);
         assert_eq!(m.on_tick(0), vec![]);
+    }
+
+    #[test]
+    fn single_key_trigger_hold_tap_double_tap_and_cancel() {
+        const RALT: u16 = 0xA5;
+        let spec = TriggerSpec::from_shortcut(&DictationShortcut { keys: vec![ModifierKey::RightAlt] }, false);
+        assert_eq!(spec.len, 1);
+        assert_eq!(spec.active_keys(), &[RALT]);
+        assert!(!spec.needs_win_mask);
+
+        let mut m = ChordMachine::with_trigger(spec);
+        // Hold (> TAP_MAX_MS) without MaskNow.
+        assert_eq!(m.on_key(down(RALT, 0)), vec![HoldStart]);
+        assert!(m.is_recording());
+        // Auto-repeat is ignored.
+        assert_eq!(m.on_key(down(RALT, 50)), vec![]);
+        assert_eq!(m.on_key(up(RALT, TAP_MAX_MS + 100)), vec![HoldEnd { held_ms: TAP_MAX_MS + 100 }]);
+        assert!(!m.is_recording());
+
+        // Tap (< TAP_MAX_MS) -> Tap, then second press within DOUBLE_TAP_GAP_MS -> HandsFreeStart.
+        assert_eq!(m.on_key(down(RALT, 1_000)), vec![HoldStart]);
+        assert_eq!(m.on_key(up(RALT, 1_000 + 80)), vec![Tap]);
+        assert!(m.is_awaiting_double());
+        assert_eq!(m.on_key(down(RALT, 1_080 + 200)), vec![HandsFreeStart]);
+        assert_eq!(m.on_key(up(RALT, 1_320)), vec![]);
+        assert!(m.is_recording());
+        // Debounced press ignored (no MaskNow because needs_win_mask is false).
+        let early = 1_280 + HANDSFREE_STOP_DEBOUNCE_MS - 1;
+        assert_eq!(feed(&mut m, &[down(RALT, early), up(RALT, early + 20)]), vec![]);
+        // Press after debounce stops hands-free.
+        let late = 1_280 + HANDSFREE_STOP_DEBOUNCE_MS + 100;
+        assert_eq!(m.on_key(down(RALT, late)), vec![HandsFreeStop]);
+        assert_eq!(m.on_key(up(RALT, late + 40)), vec![]);
+        assert!(!m.is_recording());
+
+        // Pressing another key while holding cancels immediately.
+        assert_eq!(m.on_key(down(RALT, 5_000)), vec![HoldStart]);
+        assert_eq!(m.on_key(down(KEY_S, 5_060)), vec![Cancel { held_ms: 60 }]);
+        assert_eq!(feed(&mut m, &[up(KEY_S, 5_090), up(RALT, 5_100)]), vec![]);
+        assert!(!m.is_recording());
+
+        // Another key already held blocks a 1-key trigger.
+        assert_eq!(feed(&mut m, &[down(SHIFT, 6_000), down(RALT, 6_010)]), vec![]);
+        assert!(!m.is_recording());
+        assert_eq!(feed(&mut m, &[up(SHIFT, 6_050), up(RALT, 6_060)]), vec![]);
+
+        // Lost key-up recovered by sync_trigger_states.
+        assert_eq!(m.on_key(down(RALT, 7_000)), vec![HoldStart]);
+        assert_eq!(m.sync_trigger_states(|_| false, 7_600), vec![HoldEnd { held_ms: 600 }]);
+        assert!(!m.is_recording());
+    }
+
+    #[test]
+    fn start_menu_mask_emitted_only_when_win_key_is_part_of_windows_shortcut() {
+        // Windows Left Ctrl + Left Alt -> no Win key -> NO MaskNow.
+        let ctrl_alt = TriggerSpec::from_shortcut(
+            &DictationShortcut { keys: vec![ModifierKey::LeftCtrl, ModifierKey::LeftAlt] },
+            false,
+        );
+        assert!(!ctrl_alt.needs_win_mask);
+        let mut m = ChordMachine::with_trigger(ctrl_alt);
+        assert_eq!(feed(&mut m, &[down(CTRL, 0), down(ALT, 10)]), vec![HoldStart]);
+        assert_eq!(m.on_key(up(ALT, 600)), vec![HoldEnd { held_ms: 590 }]);
+
+        // Windows Right Win single key -> Win key -> MaskNow IS emitted.
+        let rwin = TriggerSpec::from_shortcut(&DictationShortcut { keys: vec![ModifierKey::RightMeta] }, false);
+        assert!(rwin.needs_win_mask);
+        let mut m = ChordMachine::with_trigger(rwin);
+        assert_eq!(m.on_key(down(RWIN, 0)), vec![MaskNow, HoldStart]);
+        assert_eq!(m.on_key(up(RWIN, 500)), vec![HoldEnd { held_ms: 500 }]);
+
+        // Windows Left Ctrl + Right Win -> Win key -> MaskNow IS emitted.
+        let ctrl_rwin = TriggerSpec::from_shortcut(
+            &DictationShortcut { keys: vec![ModifierKey::LeftCtrl, ModifierKey::RightMeta] },
+            false,
+        );
+        assert!(ctrl_rwin.needs_win_mask);
+        let mut m = ChordMachine::with_trigger(ctrl_rwin);
+        assert_eq!(feed(&mut m, &[down(CTRL, 0), down(RWIN, 10)]), vec![MaskNow, HoldStart]);
+
+        // macOS Right Command / Left Command -> NEVER emits MaskNow.
+        let mac_rcmd = TriggerSpec::from_shortcut(&DictationShortcut { keys: vec![ModifierKey::RightMeta] }, true);
+        assert!(!mac_rcmd.needs_win_mask);
+        let mut m = ChordMachine::with_trigger(mac_rcmd);
+        assert_eq!(m.on_key(down(RWIN, 0)), vec![HoldStart]);
+    }
+
+    #[test]
+    fn force_idle_preserves_custom_trigger_and_set_trigger_switches_live() {
+        const RALT: u16 = 0xA5;
+        let ralt_spec = TriggerSpec::single(RALT, false);
+        let mut m = ChordMachine::with_trigger(ralt_spec);
+        assert_eq!(m.on_key(down(RALT, 0)), vec![HoldStart]);
+        m.force_idle();
+        assert!(!m.is_recording());
+        assert_eq!(m.trigger(), ralt_spec, "force_idle must not revert to default Ctrl+Win");
+        // Still responds to Right Alt after force_idle.
+        assert_eq!(m.on_key(down(RALT, 100)), vec![HoldStart]);
+
+        // Live switch to Right Ctrl resets state and switches trigger.
+        let rctrl_spec = TriggerSpec::single(RCTRL, false);
+        m.set_trigger(rctrl_spec);
+        assert!(!m.is_recording());
+        assert_eq!(m.on_key(down(RALT, 200)), vec![]);
+        assert_eq!(m.on_key(up(RALT, 210)), vec![]);
+        assert_eq!(m.on_key(down(RCTRL, 300)), vec![HoldStart]);
+        assert_eq!(m.on_key(up(RCTRL, 900)), vec![HoldEnd { held_ms: 600 }]);
+    }
+
+    #[test]
+    fn trigger_spec_pack_and_unpack_round_trip() {
+        for spec in [
+            TriggerSpec::default_chord(),
+            TriggerSpec::single(0xA5, false),
+            TriggerSpec::single(0x5C, true),
+            TriggerSpec::pair(0x00FF, 0xA2, false),
+            TriggerSpec::pair(0xA2, 0xA4, false),
+        ] {
+            assert_eq!(TriggerSpec::unpack(spec.pack()), spec);
+        }
     }
 }

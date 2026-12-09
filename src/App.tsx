@@ -13,6 +13,7 @@ import {
   onEngineStatus,
   onOpenUpdates,
   onRuntimeSetup,
+  onShortcutChanged,
   onUpdateStatus,
   openAccessibilitySettings,
   otherAppsRunning,
@@ -28,6 +29,7 @@ import {
   updateStatus,
 } from "./lib/api";
 import { useConstants } from "./lib/useConstants";
+import { updateCachedShortcut } from "./lib/useDictationShortcut";
 import { useNavCounts } from "./lib/useNavCounts";
 import { fadePage } from "./lib/loadIn";
 import {
@@ -200,6 +202,7 @@ function AppShell() {
         settingsRef.current = s;
         setSavedSettings(s);
         setTypingWpm(s.typingWpm);
+        updateCachedShortcut(s.dictationShortcut);
         if (!urlThemeOverride()) {
           setThemeChoice(normalizeThemePreference(s.theme));
           setThemeKnown(true);
@@ -223,6 +226,14 @@ function AppShell() {
       onRuntimeSetup(setSetup),
       onEngineStatus(setEngine),
       onUpdateStatus(setUpdate),
+      onShortcutChanged((next) => {
+        updateCachedShortcut(next);
+        setSavedSettings((prev) => {
+          const updated = prev ? { ...prev, dictationShortcut: next } : prev;
+          if (updated) settingsRef.current = updated;
+          return updated;
+        });
+      }),
       onOpenUpdates(() => {
         setPage("settings");
         setSettingsFocus({ group: "updates", at: Date.now() });
@@ -281,6 +292,7 @@ function AppShell() {
     settingsRef.current = s;
     setSavedSettings(s);
     setTypingWpm(s.typingWpm);
+    updateCachedShortcut(s.dictationShortcut);
     setThemeChoice(normalizeThemePreference(s.theme));
     setThemeKnown(true);
   }, []);
@@ -426,6 +438,7 @@ function AppShell() {
         <div className="main-scroll" ref={scrollRef} onScroll={(e) => setScrolled(e.currentTarget.scrollTop > 0)}>
           {showAccessibilityBanner && (
             <AccessibilityBanner
+              shortcut={savedSettings?.dictationShortcut}
               onAllow={() =>
                 void openAccessibilitySettings()
                   .then(() => accessibilityStatus().then(setAccessibilityOk))
@@ -458,6 +471,7 @@ function AppShell() {
                 <Home
                   typingWpm={typingWpm}
                   userName={savedSettings?.meetingName ?? ""}
+                  dictationShortcut={savedSettings?.dictationShortcut}
                   onOpenHistory={() => select("history")}
                   onOpenMeetings={() => select("meetings")}
                 />
@@ -468,6 +482,7 @@ function AppShell() {
                   engine={engine}
                   isMac={constants.platform === "macos"}
                   micDevice={savedSettings?.micDevice ?? null}
+                  dictationShortcut={savedSettings?.dictationShortcut}
                   onStart={() => void startSetup(setup.state === "failed" && setup.step === "engine")}
                   onPause={() => void runtimeSetupCancel()}
                   onFinish={finishSetup}

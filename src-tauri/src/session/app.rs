@@ -18,9 +18,9 @@ use crate::constants::{
     STARTUP_ERROR_POPUP_DELAY_MS,
 };
 use crate::engine::{Engine, EngineError, EngineStatus, PartialChunk, TranscribeRequest, TranscribeResult, TranscriptMode};
-use crate::hotkey::{HotkeyEvent, HotkeyService};
+use crate::hotkey::{HotkeyEvent, HotkeyService, ShortcutRecordEvent, chord::TriggerSpec};
 use crate::paste::{self, ForegroundInfo, PasteResult};
-use crate::settings::{EngineSettings, Settings};
+use crate::settings::{DictationShortcut, EngineSettings, Settings};
 use crate::store::Store;
 use crate::watcher::{self, Watcher, prepaste};
 use crate::{ai_cleanup, popup, tray};
@@ -36,6 +36,10 @@ fn hotkey_disabled_for_test() -> bool {
 }
 /// No payload: History rows were added, changed or deleted.
 pub const EVENT_HISTORY_CHANGED: &str = "app://history-changed";
+/// Payload: `DictationShortcut`, whenever the user saves a new **Dictation shortcut**.
+pub const EVENT_SHORTCUT_CHANGED: &str = "app://shortcut-changed";
+/// Payload: `ShortcutRecordEvent`, during live press-to-record shortcut capture.
+pub const EVENT_SHORTCUT_RECORD: &str = "app://shortcut-record";
 
 pub struct AppEnv {
     app: AppHandle,
@@ -86,6 +90,40 @@ impl AppEnv {
 
     pub fn has_hotkey(&self) -> bool {
         self.hotkey.lock().is_some()
+    }
+
+    /// Hot-reloads the running hotkey listener with `shortcut` immediately (no restart needed).
+    pub fn set_dictation_shortcut(&self, shortcut: &DictationShortcut) {
+        let spec = TriggerSpec::from_shortcut(shortcut, cfg!(target_os = "macos"));
+        crate::hotkey::set_active_trigger(spec);
+        if let Some(h) = self.hotkey.lock().as_ref() {
+            h.set_shortcut(shortcut);
+        }
+    }
+
+    /// Starts press-to-record shortcut capture on the running listener.
+    pub fn start_shortcut_recording(&self, tx: Sender<ShortcutRecordEvent>) -> Result<(), String> {
+        let guard = self.hotkey.lock();
+        if let Some(h) = guard.as_ref() {
+            h.start_recording(tx);
+            Ok(())
+        } else {
+            #[cfg(target_os = "macos")]
+            {
+                Err("Allow Accessibility permission in System Settings first so Wren can read your keys.".into())
+            }
+            #[cfg(not(target_os = "macos"))]
+            {
+                Err("Wren's keyboard listener isn't running. Restart Wren and try again.".into())
+            }
+        }
+    }
+
+    /// Cancels any active press-to-record capture and resumes normal dictation triggering.
+    pub fn cancel_shortcut_recording(&self) {
+        if let Some(h) = self.hotkey.lock().as_ref() {
+            h.cancel_recording();
+        }
     }
 
     /// New engine settings: shut the old sidecar down (frees the GPU), start a new one. In the
@@ -211,7 +249,8 @@ impl Env for AppEnv {
                 if let Some(h) = guard.as_ref() {
                     h.reinstall();
                 } else {
-                    match HotkeyService::start(self.hotkey_tx.clone()) {
+                    let shortcut = self.settings().dictation_shortcut;
+                    match HotkeyService::start_with_shortcut(self.hotkey_tx.clone(), &shortcut) {
                         Ok(h) => {
                             tracing::info!("hotkey installed after reinstall request");
                             *guard = Some(h);
@@ -427,16 +466,22 @@ pub fn start_services(app: &AppHandle) -> anyhow::Result<Services> {
     // Hotkey (its events go straight to the session).
     let (hotkey_tx, hotkey_rx) = crossbeam_channel::unbounded();
     let no_hotkey = hotkey_disabled_for_test();
+    crate::hotkey::set_active_trigger(TriggerSpec::from_shortcut(
+        &settings.dictation_shortcut,
+        cfg!(target_os = "macos"),
+    ));
     if no_hotkey {
         tracing::warn!("WREN_TEST_NO_HOTKEY=1: running without the global hotkey (test seam, never for normal use)");
     }
-    let hotkey = match if no_hotkey { Err(anyhow::anyhow!("disabled by {TEST_NO_HOTKEY_ENV}")) } else { HotkeyService::start(hotkey_tx.clone()) } {
+    let hotkey = match if no_hotkey {
+        Err(anyhow::anyhow!("disabled by {TEST_NO_HOTKEY_ENV}"))
+    } else {
+        HotkeyService::start_with_shortcut(hotkey_tx.clone(), &settings.dictation_shortcut)
+    } {
         Ok(h) => Some(h),
         Err(err) => {
-            #[cfg(target_os = "macos")]
-            tracing::error!(error = %err, "cannot install the Fn+Control hotkey");
-            #[cfg(not(target_os = "macos"))]
-            tracing::error!(error = %err, "cannot install the Ctrl+Win hotkey");
+            let label = settings.dictation_shortcut.display_label(cfg!(target_os = "macos"));
+            tracing::error!(error = %err, shortcut = %label, "cannot install the dictation shortcut listener");
             None
         }
     };
@@ -513,21 +558,22 @@ pub fn start_services(app: &AppHandle) -> anyhow::Result<Services> {
     if hotkey_failed || env.recorder.is_none() {
         // Say so once the popup page has loaded.
         let session = session.clone();
+        let shortcut_label = settings.dictation_shortcut.display_label(cfg!(target_os = "macos"));
         let message = if hotkey_failed {
             #[cfg(target_os = "macos")]
             {
-                "Wren needs Accessibility permission for Fn + Control. Open Wren to allow it."
+                format!("Wren needs Accessibility permission for {shortcut_label}. Open Wren to allow it.")
             }
             #[cfg(not(target_os = "macos"))]
             {
-                "Wren couldn't set up Ctrl + Win. Restart Wren to try again."
+                format!("Wren couldn't set up {shortcut_label}. Restart Wren to try again.")
             }
         } else {
-            "Wren can't use your microphone."
+            "Wren can't use your microphone.".into()
         };
         std::thread::spawn(move || {
             std::thread::sleep(Duration::from_millis(STARTUP_ERROR_POPUP_DELAY_MS));
-            session.popup_result(PopupState::Error { message: message.into() });
+            session.popup_result(PopupState::Error { message });
         });
     }
     tracing::info!(hotkey = !hotkey_failed, microphone = env.recorder.is_some(), "services started");
