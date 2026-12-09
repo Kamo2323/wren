@@ -1261,6 +1261,9 @@ fn on_demand_backup_model_download_plans_only_small_en() {
     let root = temp("backup-ondemand");
     let l = layout_in(&root);
     current_venv(&l);
+    let sp = venv_site_packages(&l.venv());
+    std::fs::create_dir_all(sp.join("onnxruntime_gpu-1.23.2.dist-info")).unwrap();
+    std::fs::create_dir_all(sp.join("nvidia_cuda_runtime_cu12-12.9.79.dist-info")).unwrap();
     put_model(&l, "cohere-transcribe-2.0-nano");
     assert!(!backup_model_installed(&l.models));
 
