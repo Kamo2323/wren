@@ -23,7 +23,7 @@ import { GALLERY_SECTIONS, galleryPage } from "../src/lib/gallery.ts";
 import { mockSpeechModels } from "../src/lib/mock.ts";
 import { daySummary, historyDays, historySpan, rowsOnDay } from "../src/lib/history.ts";
 import { meetingMs, meetingsTotal } from "../src/lib/meetingList.ts";
-import { currentSection, engineSpecs } from "../src/lib/settingsPage.ts";
+import { currentSection, engineSpecs, withPickerState } from "../src/lib/settingsPage.ts";
 import { LOAD_IN, LOAD_IN_BAND, LOAD_IN_COUNT, LOAD_IN_MAX_MS, bandLevel, countProgress, createLoadInGate } from "../src/lib/loadIn.ts";
 import { MAC_LIGHTS, starfieldStars } from "../src/lib/starfield.ts";
 import { initials, isMe, otherPeople } from "../src/lib/people.ts";
@@ -2016,6 +2016,20 @@ test("Settings engine facts: a ready graphics card shows its model, where it run
     { label: "Graphics memory", value: "1.8 GB" },
   ]);
   assert.equal(engineSpecs({ ...ready, vramMb: 512 }, "fallback", false)[2].value, "512 MB");
+});
+test("Settings: a model switch's reload takes only Rust's picker fields, so a save in flight survives (finding 13)", () => {
+  // The page changed a field (still saving) when the switch reloaded settings that predate that save.
+  const mine = { starfield: false, theme: "dark", engine: { model: "parakeet-tdt-v2", computeType: "float16", language: "en", vad: false }, cohereOfferResolved: false };
+  const saved = { starfield: true, theme: "light", engine: { model: "cohere-transcribe-2.0-nano", computeType: "fp16", language: "en", vad: true }, cohereOfferResolved: true };
+  assert.deepEqual(withPickerState(mine, saved), {
+    starfield: false,
+    theme: "dark",
+    engine: { model: "cohere-transcribe-2.0-nano", computeType: "fp16", language: "en", vad: false },
+    cohereOfferResolved: true,
+  });
+  assert.equal(mine.engine.model, "parakeet-tdt-v2", "the page's copy is not mutated");
+  // Nothing loaded yet: take the whole reload.
+  assert.equal(withPickerState(null, saved), saved);
 });
 test("Settings engine facts: Apple Silicon and the processor say so; a Mac calls it unified memory", () => {
   const mlx = { state: "ready", model: "large-v3-turbo-q4", device: "mlx", vramMb: 0 };

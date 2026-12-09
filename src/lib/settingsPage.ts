@@ -1,5 +1,5 @@
 // Pure helpers for the Settings page (ticket 11), so scripts/unit-tests.mjs checks them directly.
-import type { EngineStatus } from "./types";
+import type { EngineStatus, SettingsData } from "./types";
 import { modelName } from "./speechModels.ts";
 
 /** The section the index marks as the one being read. `top` is each section's top in px from the top of
@@ -33,4 +33,16 @@ export function engineSpecs(engine: EngineStatus, settingsModel: string, isMac: 
     { label: "Runs on", value: runsOn },
     { label: ready?.device === "mlx" || isMac ? "Unified memory" : "Graphics memory", value: memory },
   ];
+}
+
+/** The page's settings after Rust changed them itself (a model switch). Rust's picker commands own the
+ *  engine model, its compute type and the Cohere offer flag, so only those come from `saved`; every other
+ *  field keeps the page's copy, which may hold a change whose save is still in flight (finding 13). */
+export function withPickerState(mine: SettingsData | null, saved: SettingsData): SettingsData {
+  if (!mine) return saved;
+  return {
+    ...mine,
+    engine: { ...mine.engine, model: saved.engine.model, computeType: saved.engine.computeType },
+    cohereOfferResolved: saved.cohereOfferResolved,
+  };
 }

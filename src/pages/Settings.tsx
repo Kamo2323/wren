@@ -27,7 +27,7 @@ import {
 } from "../lib/meetings";
 import { formatBytes, formatNumber, joinNames, retentionLabel, whenLabel } from "../lib/format";
 import { spendLine, type ClaudeSpend } from "../lib/meetingText";
-import { currentSection, engineSpecs } from "../lib/settingsPage";
+import { currentSection, engineSpecs, withPickerState } from "../lib/settingsPage";
 import { downloadNote, pickerNote, pickerRows, type PickerRow } from "../lib/speechModels";
 import type { SpeechModelsState } from "../lib/useSpeechModels";
 import { DotProgress } from "../components/DotProgress";
@@ -1228,7 +1228,8 @@ export default function Settings({
   }, []);
 
   // A model switch saves the engine model in Rust: read settings again so the page (and its next save) has it.
-  // Quietly: the page stays on screen while it reloads.
+  // Quietly: the page stays on screen while it reloads. Only Rust's picker fields are taken, so a field
+  // change whose save is still in flight isn't replaced by the older copy.
   const firstReload = useRef(true);
   useEffect(() => {
     if (firstReload.current) {
@@ -1237,8 +1238,8 @@ export default function Settings({
     }
     void getSettings()
       .then((s) => {
-        latest.current = s;
-        setSettings(s);
+        latest.current = withPickerState(latest.current, s);
+        setSettings(latest.current);
       })
       .catch(() => {});
   }, [reloadKey]);
