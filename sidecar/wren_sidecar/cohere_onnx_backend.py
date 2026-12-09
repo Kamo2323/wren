@@ -288,28 +288,6 @@ def split_audio_energy_spans(
     return [(s, e) for s, e in spans if e > s]
 
 
-def split_audio_energy(
-    audio: np.ndarray,
-    *,
-    sample_rate: int = SAMPLE_RATE,
-    max_clip_s: float = MAX_AUDIO_CLIP_S,
-    search_window_s: float = SPLIT_SEARCH_WINDOW_S,
-    energy_window_samples: int = ENERGY_WINDOW_SAMPLES,
-) -> list[np.ndarray]:
-    """Split audio longer than 35 s at the lowest-energy 100 ms window inside `[30 s, 35 s]`."""
-    x = np.asarray(audio, dtype=np.float32).reshape(-1)
-    return [
-        x[s:e]
-        for s, e in split_audio_energy_spans(
-            x,
-            sample_rate=sample_rate,
-            max_clip_s=max_clip_s,
-            search_window_s=search_window_s,
-            energy_window_samples=energy_window_samples,
-        )
-    ]
-
-
 # --------------------------------------------------------------------------- offline model discovery
 
 
@@ -326,7 +304,8 @@ DYNAMIC_DECODER_FILES = ("decoder_model_merged.onnx", "decoder_model_merged_int8
 DECODER_CANDIDATE_FILES = STATIC_DECODER_FILES + DYNAMIC_DECODER_FILES
 
 
-def _is_cohere_config(folder: Path) -> bool:
+def is_cohere_config(folder: Path) -> bool:
+    """True when `folder` has a Cohere Transcribe 2 `config.json` (`model_type == 'cohere_asr_v2'`)."""
     cfg_path = folder / "config.json"
     if not cfg_path.is_file():
         return False
@@ -349,7 +328,7 @@ def find_decoder_onnx(folder: Path, preferred: str | None = None) -> Path | None
 
 
 def has_cohere_onnx_weights(folder: Path, *, decoder_filename: str | None = None) -> bool:
-    if not _is_cohere_config(folder):
+    if not is_cohere_config(folder):
         return False
     if not all((folder / name).is_file() for name in REQUIRED_BASE_FILES):
         return False

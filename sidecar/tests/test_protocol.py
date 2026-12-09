@@ -523,27 +523,50 @@ def test_handler_routes_transcript_mode_and_ignores_safely_on_legacy_backend():
     assert legacy.calls == 1
 
 
-def test_is_cohere_model_dir(tmp_path):
-    from wren_sidecar.engine import is_cohere_model_dir
+def _cohere_folder(folder, *, weights=True):
+    folder.mkdir()
+    (folder / "config.json").write_text(json.dumps({"model_type": "cohere_asr_v2"}), encoding="utf-8")
+    if weights:
+        for name in ("tokenizer.json", "encoder_model_fp16.onnx", "encoder_model_fp16.onnx_data",
+                     "decoder_static_fp16.onnx", "decoder_static_fp16.onnx_data"):
+            (folder / name).write_bytes(b"stub")
+
+
+def test_is_cohere_config(tmp_path):
+    from wren_sidecar.cohere_onnx_backend import is_cohere_config
 
     cohere_dir = tmp_path / "cohere-transcribe-2.0-nano"
-    cohere_dir.mkdir()
-    (cohere_dir / "config.json").write_text(json.dumps({"model_type": "cohere_asr_v2"}), encoding="utf-8")
-    assert is_cohere_model_dir(cohere_dir) is True
+    _cohere_folder(cohere_dir, weights=False)
+    assert is_cohere_config(cohere_dir) is True
 
     whisper_dir = tmp_path / "large-v3-turbo"
     whisper_dir.mkdir()
     (whisper_dir / "config.json").write_text(json.dumps({"model_type": "whisper"}), encoding="utf-8")
-    assert is_cohere_model_dir(whisper_dir) is False
+    assert is_cohere_config(whisper_dir) is False
 
     bad_json_dir = tmp_path / "bad-json"
     bad_json_dir.mkdir()
     (bad_json_dir / "config.json").write_text("{not json", encoding="utf-8")
-    assert is_cohere_model_dir(bad_json_dir) is False
+    assert is_cohere_config(bad_json_dir) is False
 
     list_json_dir = tmp_path / "list-json"
     list_json_dir.mkdir()
     (list_json_dir / "config.json").write_text("[1, 2, 3]", encoding="utf-8")
-    assert is_cohere_model_dir(list_json_dir) is False
+    assert is_cohere_config(list_json_dir) is False
 
-    assert is_cohere_model_dir(tmp_path / "missing") is False
+    assert is_cohere_config(tmp_path / "missing") is False
+
+
+def test_the_engine_finds_cohere_by_its_weights_like_the_backend(tmp_path):
+    """Finding 9: one detection. A synced Mac name whose own folder holds only config.json uses the
+    complete unsuffixed sibling; a folder with no weights is not a Cohere folder to load."""
+    from wren_sidecar.engine import cohere_cuda_model_dir
+
+    _cohere_folder(tmp_path / "cohere-transcribe-2.0-nano")
+    _cohere_folder(tmp_path / "cohere-transcribe-2.0-nano-8bit", weights=False)
+    assert cohere_cuda_model_dir(tmp_path, "cohere-transcribe-2.0-nano") == tmp_path / "cohere-transcribe-2.0-nano"
+    assert cohere_cuda_model_dir(tmp_path, "cohere-transcribe-2.0-nano-8bit") == tmp_path / "cohere-transcribe-2.0-nano"
+
+    _cohere_folder(tmp_path / "only-config", weights=False)
+    assert cohere_cuda_model_dir(tmp_path, "only-config") is None
+    assert cohere_cuda_model_dir(tmp_path, "missing") is None

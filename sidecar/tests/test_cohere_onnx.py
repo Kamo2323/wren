@@ -68,13 +68,16 @@ def test_build_prompt_ids_switches_clean_and_verbatim():
 def test_split_audio_energy_boundaries_trough_and_multichunk():
     from wren_sidecar import cohere_onnx_backend as cob
 
+    def split(x):
+        return [x[s:e] for s, e in cob.split_audio_energy_spans(x)]
+
     sr = cob.SAMPLE_RATE
     # Empty returns [].
-    assert cob.split_audio_energy(np.zeros(0, dtype=np.float32)) == []
+    assert split(np.zeros(0, dtype=np.float32)) == []
 
     # <= 35.0 s stays unsplit.
     exact_35s = np.ones(35 * sr, dtype=np.float32) * 0.2
-    chunks_35 = cob.split_audio_energy(exact_35s)
+    chunks_35 = split(exact_35s)
     assert len(chunks_35) == 1 and chunks_35[0].shape[0] == 35 * sr
 
     # 45 s loud audio with a 100 ms quiet trough at 32.3 s -> split lands at 32.3 s inside [30s, 35s].
@@ -82,7 +85,7 @@ def test_split_audio_energy_boundaries_trough_and_multichunk():
     audio_45 = (rng.standard_normal(45 * sr) * 0.3).astype(np.float32)
     trough_start = int(32.3 * sr)
     audio_45[trough_start : trough_start + 1600] = 0.0
-    chunks_45 = cob.split_audio_energy(audio_45)
+    chunks_45 = split(audio_45)
     assert len(chunks_45) == 2
     assert 30 * sr <= chunks_45[0].shape[0] <= 35 * sr
     assert abs(chunks_45[0].shape[0] - trough_start) <= 1600
@@ -92,7 +95,7 @@ def test_split_audio_energy_boundaries_trough_and_multichunk():
     audio_85 = (rng.standard_normal(85 * sr) * 0.25).astype(np.float32)
     audio_85[int(33.0 * sr) : int(33.0 * sr) + 1600] = 0.0
     audio_85[int(65.5 * sr) : int(65.5 * sr) + 1600] = 0.0
-    chunks_85 = cob.split_audio_energy(audio_85)
+    chunks_85 = split(audio_85)
     assert len(chunks_85) == 3
     assert all(0 < c.shape[0] <= 35 * sr for c in chunks_85)
     assert np.array_equal(np.concatenate(chunks_85), audio_85)

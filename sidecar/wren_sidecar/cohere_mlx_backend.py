@@ -139,25 +139,9 @@ def _default_read_wav(path: str | Path) -> np.ndarray:
 
 def _run_silero_vad(audio: np.ndarray) -> tuple[np.ndarray, int]:
     """Silero VAD gate, shared with the Whisper and Parakeet backends."""
-    try:
-        from . import mlx_backend
-    except ImportError:
-        mlx_backend = None
-    if mlx_backend is not None:
-        return mlx_backend._run_silero_vad(audio)
-    from faster_whisper.vad import collect_chunks, get_speech_timestamps
+    from . import mlx_backend  # plain Python at import time; MLX itself loads lazily
 
-    chunks = get_speech_timestamps(audio, sampling_rate=SAMPLE_RATE)
-    if not chunks:
-        return np.empty(0, dtype=np.float32), 0
-    speech_samples = sum(max(0, int(c["end"]) - int(c["start"])) for c in chunks)
-    speech_ms = int(round((speech_samples / SAMPLE_RATE) * 1000))
-    if speech_samples < MIN_SAMPLES:
-        return np.empty(0, dtype=np.float32), speech_ms
-    audio_chunks, _ = collect_chunks(audio, chunks, sampling_rate=SAMPLE_RATE)
-    if not audio_chunks or audio_chunks[0].size < MIN_SAMPLES:
-        return np.empty(0, dtype=np.float32), speech_ms
-    return np.asarray(audio_chunks[0], dtype=np.float32), speech_ms
+    return mlx_backend._run_silero_vad(audio)
 
 
 # --------------------------------------------------------------------------- 35 s splitter
