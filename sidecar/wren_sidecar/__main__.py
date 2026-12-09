@@ -81,7 +81,7 @@ def main(argv: list[str] | None = None) -> int:
                 try:
                     msg = protocol.parse(raw)
                 except protocol.ProtocolError as e:
-                    out.send(protocol.error(None, "INTERNAL", f"bad request: {e}"))
+                    out.send(protocol.rejection(e))
                     continue
                 kind = msg["type"]
                 if kind == "shutdown":

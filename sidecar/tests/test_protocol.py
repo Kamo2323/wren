@@ -76,6 +76,26 @@ def test_transcript_mode_rejects_invalid_values_without_echoing_input(kind, bad_
         assert bad_mode not in str(exc_info.value)
 
 
+@pytest.mark.parametrize("kind", ["transcribe", "stream_start"])
+def test_a_rejected_request_is_answered_with_its_own_id(kind):
+    """Finding 21: the error names the request it answers when the id can be read."""
+    base = {"v": 1, "type": kind, "id": "m7", "transcript_mode": "summary"}
+    if kind == "transcribe":
+        base["audio_path"] = "clip.wav"
+    with pytest.raises(ProtocolError) as exc_info:
+        protocol.parse(json.dumps(base))
+    reply = protocol.rejection(exc_info.value)
+    assert reply["type"] == "error" and reply["id"] == "m7" and reply["code"] == "INTERNAL"
+    assert "summary" not in reply["msg"]
+
+
+@pytest.mark.parametrize("line", ["not json", "[1, 2]", '{"v": 2, "type": "ping"}', '{"v": 1, "type": "transcribe", "id": 5}'])
+def test_a_request_whose_id_cannot_be_read_is_answered_with_no_id(line):
+    with pytest.raises(ProtocolError) as exc_info:
+        protocol.parse(line)
+    assert protocol.rejection(exc_info.value)["id"] is None
+
+
 def test_transcribe_requires_id_and_path():
     with pytest.raises(ProtocolError):
         protocol.parse('{"v":1,"type":"transcribe","audio_path":"x.wav"}')
