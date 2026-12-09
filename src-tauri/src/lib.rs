@@ -216,6 +216,16 @@ pub fn run() {
         if let Err(err) = settings.save(&paths.settings_file()) {
             tracing::warn!(%err, "could not save the kept speech model");
         }
+    } else if runtime_setup::configure_fresh_profile_for_tier(
+        &mut settings,
+        settings_existed,
+        runtime_setup::detect_runtime_tier(),
+    ) {
+        tracing::info!(
+            model = %settings.engine.model,
+            compute = %settings.engine.compute_type,
+            "Windows CPU tier detected: defaulting fresh profile to small.en (int8)"
+        );
     }
     let settings = settings;
     if quit {
@@ -464,6 +474,8 @@ pub fn run() {
             commands::engine_restart,
             commands::runtime_setup_status,
             commands::runtime_setup_start,
+            commands::runtime_setup_install_backup_model,
+            commands::runtime_setup_upgrade_to_gpu,
             commands::runtime_setup_cancel,
             commands::speech_models_list,
             commands::speech_model_select,

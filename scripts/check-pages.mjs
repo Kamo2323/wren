@@ -1416,7 +1416,7 @@ await hctx.close();
 await page.goto(`${base}/index.html?setup=needed#home`);
 await page.waitForSelector(".page--setup");
 check("missing speech runtime opens the setup screen", (await page.locator(".page--setup .page__title").textContent()) === "Set up speech recognition");
-check("setup lists what it downloads with sizes", (await page.locator(".setup-part").count()) === 3 && /GB/.test(await page.locator(".setup-space").textContent()));
+check("setup lists what it downloads with sizes", (await page.locator(".setup-part").count()) === 2 && /GB/.test(await page.locator(".setup-space").textContent()));
 const setupWhere = await page.locator(".setup-where").evaluate((el) => {
   getSelection().selectAllChildren(el);
   const picked = getSelection().toString().trim();
@@ -1431,18 +1431,22 @@ await page.waitForFunction(() => performance.getEntriesByName("wren:load-in").le
 const setupRows = await page.evaluate(async () => {
   const moving = document.getAnimations().filter((a) => a.effect.getComputedTiming().endTime !== Infinity); // the load-in
   await Promise.all(moving.map((a) => a.finished.catch(() => {})));
-  return [".setup-part, .setup-total", ".setup-note"].map((s) => [...document.querySelectorAll(s)].map((e) => e.getBoundingClientRect()).map((r) => `${Math.round(r.top)}-${Math.round(r.bottom)}`).join(" "));
+  const parts = [...document.querySelectorAll(".setup-part, .setup-total")];
+  const notes = [...document.querySelectorAll(".setup-note")].slice(0, parts.length);
+  return [parts, notes].map((els) => els.map((e) => e.getBoundingClientRect()).map((r) => `${Math.round(r.top)}-${Math.round(r.bottom)}`).join(" "));
 });
 check("setup's good-to-know points share the install rows' grid", setupRows[0] !== "" && setupRows[0] === setupRows[1], setupRows.join(" | "));
-const setupFirstLines = await page.evaluate(() =>
-  [".setup-row2 .row__title", ".setup-note__lead"].map((s) =>
-    [...document.querySelectorAll(s)].map((e) => {
+const setupFirstLines = await page.evaluate(() => {
+  const titles = [...document.querySelectorAll(".setup-row2 .row__title")];
+  const leads = [...document.querySelectorAll(".setup-note__lead")].slice(0, titles.length);
+  return [titles, leads].map((els) =>
+    els.map((e) => {
       const text = document.createRange();
       text.selectNodeContents(e);
       return Math.round(text.getClientRects()[0].top);
     }).join(" "),
-  ),
-);
+  );
+});
 check("setup's two lower panels have their rows' first lines level", setupFirstLines[0] !== "" && setupFirstLines[0] === setupFirstLines[1], setupFirstLines.join(" | "));
 const setupTotal = await page.evaluate(() => [".setup-total .row__title", ".setup-total__size", ".setup-fact dd"].map((s) => document.querySelector(s).textContent.replace(/\s/g, "")));
 check("setup's install list ends in the total, the same as the download above", setupTotal[0] === "Totaldownload" && setupTotal[1] === setupTotal[2], setupTotal.join(" | "));

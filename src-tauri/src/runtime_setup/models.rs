@@ -8,8 +8,12 @@
 //! picker download kept there would reopen Setup after a cancel or be wiped by a setup run.
 
 use super::download::{self, Cancelled};
+use super::gpu::{self, RuntimeTier};
 use super::manifest::{self, CatalogModel, CatalogPlatform, ModelPins};
-use super::{EMIT_EVERY, Layout, REVISION_MARKER, dir_size, install_model, remove_tree, venv_has_platform_packages};
+use super::{
+    EMIT_EVERY, Layout, REVISION_MARKER, backup_model_installed, dir_size, gpu_upgrade_available_for,
+    install_model, installed_runtime_tier, remove_tree, venv_has_platform_packages,
+};
 use crate::settings::{EngineSettings, Settings};
 use parking_lot::Mutex;
 use serde::Serialize;
@@ -119,6 +123,14 @@ pub struct SpeechModelEntry {
 pub struct SpeechModels {
     /// False where Wren has no pinned runtime for this computer; `models` then holds only `custom`.
     pub supported: bool,
+    /// Installed **Runtime tier** (or the detected hardware tier before first-run setup).
+    pub runtime_tier: RuntimeTier,
+    /// Plain-English summary of the active **Runtime tier** (or GPU upgrade notice).
+    pub runtime_tier_note: String,
+    /// True when the installed runtime is CPU-only on a Windows PC that now has an NVIDIA GPU.
+    pub gpu_upgrade_available: bool,
+    /// True when the `small.en` **Backup model** is on disk.
+    pub backup_model_installed: bool,
     pub models: Vec<SpeechModelEntry>,
     /// `engine.model` now.
     pub active_model: String,
@@ -171,16 +183,39 @@ fn runtime_outdated(layout: &Layout) -> bool {
 /// The Model picker rows for this platform, plus a read-only `custom` row when `engine.model` is
 /// not one of them. Filesystem only (folder sizes are summed, nothing is hashed).
 pub fn catalog_status(layout: &Layout, settings: &Settings, download: &ModelDownloadStatus, locks: Locks) -> SpeechModels {
+    catalog_status_for_tier(layout, settings, download, locks, gpu::detect_runtime_tier())
+}
+
+pub(crate) fn catalog_status_for_tier(
+    layout: &Layout,
+    settings: &Settings,
+    download: &ModelDownloadStatus,
+    locks: Locks,
+    detected: RuntimeTier,
+) -> SpeechModels {
     let engine = &settings.engine;
     let downloading = match download {
         ModelDownloadStatus::Downloading { model_id, .. } => Some(model_id.as_str()),
         _ => None,
     };
     let outdated = runtime_outdated(layout);
+    let installed_tier = installed_runtime_tier(layout, &engine.model);
+    let gpu_upgrade = gpu_upgrade_available_for(layout, &engine.model, detected);
+    let runtime_tier = installed_tier.unwrap_or(detected);
+    let runtime_tier_note = if gpu_upgrade {
+        RuntimeTier::gpu_upgrade_note()
+    } else {
+        runtime_tier.note()
+    }
+    .to_string();
     let mut models = Vec::new();
-    let supported = manifest::platform().is_some();
+    let supported = detected.supported();
     if supported {
         for entry in &manifest::manifest().catalog {
+            // On a CPU-only Windows PC without an NVIDIA GPU, GPU-only models cannot run.
+            if detected == RuntimeTier::WindowsCpu && entry.requires_platform_packages {
+                continue;
+            }
             let Some((_, pick)) = manifest::catalog_entry(&entry.id) else { continue };
             let Some(pins) = manifest::manifest().models.get(&pick.model) else { continue };
             models.push(row(layout, engine, entry, pick, pins, downloading, outdated));
@@ -191,12 +226,16 @@ pub fn catalog_status(layout: &Layout, settings: &Settings, download: &ModelDown
     }
     SpeechModels {
         supported,
+        runtime_tier,
+        runtime_tier_note,
+        gpu_upgrade_available: gpu_upgrade,
+        backup_model_installed: backup_model_installed(&layout.models),
         models,
         active_model: engine.model.clone(),
-        show_upgrade_offer: settings.show_cohere_upgrade_offer(),
+        show_upgrade_offer: detected != RuntimeTier::WindowsCpu && settings.show_cohere_upgrade_offer(),
         meeting_active: locks.meeting_active,
         setup_running: locks.setup_running,
-        runtime_update_needed: supported && outdated,
+        runtime_update_needed: supported && detected != RuntimeTier::WindowsCpu && outdated,
         download: download.clone(),
     }
 }
@@ -206,7 +245,13 @@ pub fn catalog_status(layout: &Layout, settings: &Settings, download: &ModelDown
 pub(crate) fn custom_row(layout: &Layout, engine: &EngineSettings, supported: bool) -> SpeechModelEntry {
     let dir = layout.models.join(&engine.model);
     let installed = dir.exists();
-    let description = if supported { "Your own model, set in settings.json." } else { "Set in settings. This computer can't switch speech models." };
+    let description = if !supported {
+        "Set in settings. This computer can't switch speech models."
+    } else if engine.model == manifest::BACKUP_MODEL {
+        "CPU speech model for PCs without an NVIDIA graphics card."
+    } else {
+        "Your own model, set in settings.json."
+    };
     SpeechModelEntry {
         id: CUSTOM_ID.into(),
         label: Path::new(&engine.model).file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| engine.model.clone()),
@@ -287,6 +332,12 @@ pub fn select_model(settings: &mut Settings, layout: &Layout, model_id: &str, lo
         ));
     }
     let (entry, pick) = lookup(model_id)?;
+    if entry.requires_platform_packages && gpu::detect_runtime_tier() == RuntimeTier::WindowsCpu {
+        return Err(ModelError::new(
+            ModelErrorCode::Unsupported,
+            format!("{} requires an NVIDIA graphics card on Windows.", entry.label),
+        ));
+    }
     let pins = &manifest::manifest().models[&pick.model];
     if !is_installed(layout, &pick.model, pins) {
         return Err(ModelError::new(ModelErrorCode::NotInstalled, format!("{} isn't downloaded yet.", entry.label)));
@@ -458,6 +509,12 @@ impl Downloads {
     /// `app://model-download` events; `after` runs once every file is verified and in place.
     pub fn start(&self, model_id: &str, after: AfterDownload) -> Result<(), ModelError> {
         let (entry, pick) = lookup(model_id)?;
+        if entry.requires_platform_packages && gpu::detect_runtime_tier() == RuntimeTier::WindowsCpu {
+            return Err(ModelError::new(
+                ModelErrorCode::Unsupported,
+                format!("{} requires an NVIDIA graphics card on Windows.", entry.label),
+            ));
+        }
         let pins = &manifest::manifest().models[&pick.model];
         if is_installed(&self.inner.layout, &pick.model, pins) {
             return Err(ModelError::new(ModelErrorCode::AlreadyInstalled, format!("{} is already downloaded.", entry.label)));

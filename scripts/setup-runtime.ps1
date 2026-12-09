@@ -23,24 +23,40 @@
   powershell -ExecutionPolicy Bypass -File scripts\setup-runtime.ps1
 #>
 param(
-    [string]$SidecarDir = (Join-Path $PSScriptRoot '..\sidecar'),
+    [string]$SidecarDir = '',
     [string]$ModelSource = '',
-    [string]$WrenRoot = (Join-Path $env:LOCALAPPDATA 'Wren')
+    [string]$WrenRoot = (Join-Path $env:LOCALAPPDATA 'Wren'),
+    [switch]$Cpu,
+    [switch]$IncludeBackup
 )
 
 $ErrorActionPreference = 'Stop'
 $PythonVersion = '3.12'
+if (-not $SidecarDir) {
+    $SidecarDir = if ($Cpu) { Join-Path $PSScriptRoot '..\sidecar\cpu' } else { Join-Path $PSScriptRoot '..\sidecar' }
+}
 
 # name -> repo + the revision the benchmark tested. Must match sidecar/runtime-manifest.json (the
 # in-app setup's pins); scripts/unit-tests.mjs checks they agree. Files (optional, comma-separated)
 # lists the repo paths to fetch instead of the whole repo; nested ones (onnx/...) land flat in the model
 # folder. An entry written owner/repo@revision:path comes from that other repo and revision.
-$ModelRepos = [ordered]@{
+$GpuModels = [ordered]@{
     'cohere-transcribe-2.0-nano' = @{
         Repo = 'Masterx/cohere-transcribe-2.0-nano-ONNX'; Revision = '631c0c4e359270fa367d66941638e028265efdc4'; Required = 'decoder_static_fp16.onnx_data'
         Files = 'config.json,tokenizer.json,onnx/encoder_model_fp16.onnx,onnx/encoder_model_fp16.onnx_data,Kamo23/cohere-transcribe-2.0-nano-wren-onnx@6921adc6fb75f31880f7eacfd3ce5060b70bfa72:decoder_static_fp16.onnx,Kamo23/cohere-transcribe-2.0-nano-wren-onnx@6921adc6fb75f31880f7eacfd3ce5060b70bfa72:decoder_static_fp16.onnx_data'
     }
+}
+$CpuModels = [ordered]@{
     'small.en' = @{ Repo = 'Systran/faster-whisper-small.en'; Revision = 'd1d751a5f8271d482d14ca55d9e2deeebbae577f'; Required = 'model.bin' }
+}
+$ModelRepos = [ordered]@{}
+if ($Cpu) {
+    foreach ($k in $CpuModels.Keys) { $ModelRepos[$k] = $CpuModels[$k] }
+} else {
+    foreach ($k in $GpuModels.Keys) { $ModelRepos[$k] = $GpuModels[$k] }
+    if ($IncludeBackup) {
+        foreach ($k in $CpuModels.Keys) { $ModelRepos[$k] = $CpuModels[$k] }
+    }
 }
 
 function Write-Step([string]$msg) { Write-Host "==> $msg" -ForegroundColor Cyan }

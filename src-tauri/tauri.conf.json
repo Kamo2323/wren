@@ -37,6 +37,8 @@
       "../sidecar/wren_sidecar/**/*.py",
       "../sidecar/pyproject.toml",
       "../sidecar/uv.lock",
+      "../sidecar/cpu/pyproject.toml",
+      "../sidecar/cpu/uv.lock",
       "../sidecar/macos/pyproject.toml",
       "../sidecar/macos/uv.lock",
       "../sidecar/assets/**/*"

@@ -142,12 +142,15 @@ export interface FixWordResult {
   term: DictionaryEntry | null;
 }
 
+/** Hardware-matched speech runtime tier (`runtime_setup::RuntimeTier`). */
+export type RuntimeTier = "appleSilicon" | "windowsGpu" | "windowsCpu" | "unsupported";
+
 /** Normalised engine status for the UI (see `normaliseEngineStatus` in api.ts). */
 export type EngineStatus =
   | { state: "starting" }
   | { state: "warming" }
   | { state: "ready"; model: string; device: "cuda" | "cpu" | string; vramMb: number }
-  | { state: "failed"; reason: string }
+  | { state: "failed"; reason: string; backupModelMissing?: boolean }
   /** First run: the speech runtime or model isn't installed yet (in-app setup fixes it). */
   | { state: "needsSetup"; reason: string }
   | { state: "unknown" };
@@ -164,6 +167,9 @@ export interface SetupPart {
 export interface SetupPlan {
   supported: boolean;
   platform: "windows" | "macos" | "other";
+  runtimeTier: RuntimeTier;
+  runtimeTierNote: string;
+  gpuUpgradeAvailable: boolean;
   location: string;
   parts: SetupPart[];
   downloadBytes: number;
@@ -222,6 +228,10 @@ export type ModelDownloadStatus =
 /** `speech_models_list` (also returned by `speech_model_select` and `speech_model_remove`). */
 export interface SpeechModels {
   supported: boolean;
+  runtimeTier: RuntimeTier;
+  runtimeTierNote: string;
+  gpuUpgradeAvailable: boolean;
+  backupModelInstalled: boolean;
   models: SpeechModelEntry[];
   activeModel: string;
   showUpgradeOffer: boolean;

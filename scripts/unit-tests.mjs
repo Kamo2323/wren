@@ -512,7 +512,15 @@ test("developer setup scripts pin the same runtime as the in-app setup", () => {
   const sh = readFileSync(join(root, "scripts", "setup-runtime.sh"), "utf8");
   assert.ok(ps1.includes(`$PythonVersion = '${manifest.python}'`), "setup-runtime.ps1 Python version");
   assert.ok(sh.includes(`PYTHON_VERSION="${manifest.python}"`), "setup-runtime.sh Python version");
-  for (const [script, text, platform] of [["setup-runtime.ps1", ps1, "windows-x86_64"], ["setup-runtime.sh", sh, "macos-aarch64"]]) {
+  assert.deepEqual(manifest.platforms["windows-x86_64"].models, ["cohere-transcribe-2.0-nano"], "Windows GPU skips small.en");
+  assert.deepEqual(manifest.platforms["windows-x86_64-cpu"].models, ["small.en"], "Windows CPU installs small.en");
+  assert.equal(manifest.platforms["windows-x86_64-cpu"].project, "cpu");
+  assert.deepEqual(manifest.platforms["macos-aarch64"].models, ["cohere-transcribe-2.0-nano-8bit"], "Apple Silicon skips small.en");
+  for (const [script, text, platform] of [
+    ["setup-runtime.ps1", ps1, "windows-x86_64"],
+    ["setup-runtime.ps1", ps1, "windows-x86_64-cpu"],
+    ["setup-runtime.sh", sh, "macos-aarch64"],
+  ]) {
     for (const name of manifest.platforms[platform].models) {
       const { repo, revision } = manifest.models[name];
       assert.ok(text.includes(repo), `${script} pins ${name} to ${repo}`);
@@ -1718,6 +1726,10 @@ const activeRow = (id, over = {}) => installedRow(id, { active: true, removable:
 const pickList = (models, over = {}) => ({
   supported: true,
   models,
+  runtimeTier: "windowsGpu",
+  runtimeTierNote: "NVIDIA graphics card detected. Wren will install the GPU speech engine and Cohere Transcribe 2 Nano.",
+  gpuUpgradeAvailable: false,
+  backupModelInstalled: false,
   activeModel: models.find((m) => m.active)?.model ?? "",
   showUpgradeOffer: false,
   meetingActive: false,
@@ -1765,12 +1777,23 @@ test("model descriptions: Cohere's says only what Wren measured, and the mock sh
   // Whisper Turbo was never measured against it, so no "most accurate".
   assert.equal(cohere.description, "Fewer errors than Parakeet in Wren's tests. Drops ums from dictation.");
   for (const platform of ["windows", "macos"]) {
-    for (const row of mockSpeechModels(platform, null).models) {
+    const mockList = mockSpeechModels(platform, null);
+    assert.equal(mockList.runtimeTier, platform === "macos" ? "appleSilicon" : "windowsGpu");
+    assert.equal(mockList.gpuUpgradeAvailable, false);
+    assert.ok(mockList.runtimeTierNote.length > 0);
+    for (const row of mockList.models) {
       const entry = manifest.catalog.find((c) => c.id === row.id);
       assert.equal(row.description, entry.description, `${platform} ${row.id}`);
       assert.equal(row.label, entry.label, `${platform} ${row.id}`);
     }
   }
+  const cpuMock = mockSpeechModels("windows", "cpu");
+  assert.equal(cpuMock.runtimeTier, "windowsCpu");
+  assert.equal(cpuMock.gpuUpgradeAvailable, false);
+  assert.equal(cpuMock.activeModel, "small.en");
+  const gpuUpMock = mockSpeechModels("windows", "gpu-upgrade");
+  assert.equal(gpuUpMock.runtimeTier, "windowsCpu");
+  assert.equal(gpuUpMock.gpuUpgradeAvailable, true);
 });
 test("sizeLabel: decimal units like the OS shows disk space", () => {
   assert.equal(sizeLabel(1_105_958_356), "1.1 GB");

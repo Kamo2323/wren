@@ -4,7 +4,7 @@
 # Everything lands under ~/Library/Application Support/Wren (or $WREN_ROOT):
 #   runtime/python   uv-managed CPython 3.12 (Wren's own copy; no system Python is used)
 #   runtime/.venv    the sidecar venv, built from sidecar/macos/pyproject.toml + uv.lock
-#   models/<name>    Cohere Transcribe 2 Nano (8-bit MLX) and backup model folders from Hugging Face (pinned)
+#   models/<name>    Cohere Transcribe 2 Nano (8-bit MLX) folder from Hugging Face (pinned)
 #
 # Idempotent: re-running checks each part and only fetches what is missing or outdated.
 # This is the only step that touches the internet; Wren itself runs strictly offline.
@@ -124,7 +124,9 @@ download_model() {
 }
 
 download_model "$PRIMARY_NAME" "$PRIMARY_REPO" "$PRIMARY_REV" "model.safetensors|weights.npz|weights.safetensors"
-download_model "$FALLBACK_NAME" "$FALLBACK_REPO" "$FALLBACK_REV" "model.bin"
+if [ "${WREN_INCLUDE_BACKUP:-0}" = "1" ]; then
+  download_model "$FALLBACK_NAME" "$FALLBACK_REPO" "$FALLBACK_REV" "model.bin"
+fi
 rm -f "$FETCH_PY"
 
 step "Checking the runtime"
