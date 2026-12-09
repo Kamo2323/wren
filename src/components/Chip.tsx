@@ -1,6 +1,8 @@
 // Pill chips and keys in C2. A chip labels a state ("Enhanced notes ready", "Hands-free"), names an app,
 // or warns. Keys draw a shortcut: <KeyChord keys={["fn", "Control"]} /> is "fn + Control".
 import { Fragment, type ReactNode } from "react";
+import type { DictationShortcut } from "../lib/types";
+import { dictationKeysFor } from "../lib/shortcut";
 
 /** plain: grey. app: an app's name with its icon. soft: soft lavender (secondary states).
  *  accent: lavender (what's new or on). warn and danger: problems only. */
@@ -31,10 +33,10 @@ export function Kbd({ children, className = "" }: { children: ReactNode; classNa
   return <kbd className={`kbd ${className}`}>{children}</kbd>;
 }
 
-/** The dictation hotkey's keys, the one list every hint and empty state draws (Rust's hotkey: left Ctrl + Win
- *  on Windows, fn + Control on the Mac). */
-export function dictationKeys(isMac: boolean): string[] {
-  return isMac ? ["fn", "Control"] : ["Ctrl", "Win"];
+/** The Dictation shortcut's keycap labels, drawn by every hint and empty state.
+ *  Uses the user's configured shortcut when given, falling back to the platform default. */
+export function dictationKeys(isMac: boolean, shortcut?: DictationShortcut | null): string[] {
+  return dictationKeysFor(isMac, shortcut);
 }
 
 export function KeyChord({ keys, className = "" }: { keys: ReactNode[]; className?: string }) {

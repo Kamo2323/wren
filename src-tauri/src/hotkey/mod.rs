@@ -1,16 +1,38 @@
-//! Global dictation chord hotkey (spec §3):
-//! - Windows: Left Ctrl + Left Win (`WH_KEYBOARD_LL` in `hook.rs`).
-//! - macOS: Fn + Left Control (`CGEventTap` in `macos.rs`).
+//! Global dictation shortcut listener (spec §3, ADR-0003):
+//! - Windows: `WH_KEYBOARD_LL` in `hook.rs` (default `Left Ctrl + Left Win`).
+//! - macOS: `CGEventTap` in `macos.rs` (default `fn + Left Control`).
 //!
-//! Both platforms feed the exact same pure [`chord::ChordMachine`].
+//! Both platforms feed the exact same pure [`chord::ChordMachine`] and [`recorder::ShortcutRecorder`].
 
 pub mod chord;
 #[cfg(windows)]
 mod hook;
 #[cfg(target_os = "macos")]
 pub mod macos;
+pub mod macos_flags;
+pub mod recorder;
 
-use chord::ChordOutput;
+use std::sync::atomic::{AtomicU64, Ordering};
+
+use chord::{ChordOutput, TriggerSpec};
+pub use recorder::ShortcutRecordEvent;
+
+#[cfg(target_os = "macos")]
+const DEFAULT_TRIGGER_PACKED: u64 = TriggerSpec::pair(0x00FF, crate::constants::VK_CHORD_CTRL, false).pack();
+#[cfg(not(target_os = "macos"))]
+const DEFAULT_TRIGGER_PACKED: u64 =
+    TriggerSpec::pair(crate::constants::VK_CHORD_CTRL, crate::constants::VK_CHORD_WIN, true).pack();
+
+/// Process-wide active trigger spec, read lock-free by `chord_keys_physically_up()` (paste).
+static ACTIVE_TRIGGER: AtomicU64 = AtomicU64::new(DEFAULT_TRIGGER_PACKED);
+
+pub fn active_trigger() -> TriggerSpec {
+    TriggerSpec::unpack(ACTIVE_TRIGGER.load(Ordering::Relaxed))
+}
+
+pub fn set_active_trigger(spec: TriggerSpec) {
+    ACTIVE_TRIGGER.store(spec.pack(), Ordering::Relaxed);
+}
 
 /// What the session hears from the hotkey.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -63,9 +85,11 @@ mod win_impl {
     };
     use windows::Win32::UI::WindowsAndMessaging::PostMessageW;
 
-    use super::chord::ChordOutput;
+    use super::chord::{ChordOutput, TriggerSpec};
+    use super::recorder::ShortcutRecordEvent;
     use super::{HotkeyEvent, hook};
-    use crate::constants::{INJECT_TAG, VK_CHORD_CTRL, VK_CHORD_WIN, VK_MASK};
+    use crate::constants::{INJECT_TAG, VK_MASK};
+    use crate::settings::DictationShortcut;
 
     /// The running hotkey. Dropping it removes the hook and stops both threads.
     pub struct HotkeyService {
@@ -77,13 +101,20 @@ mod win_impl {
     }
 
     impl HotkeyService {
-        /// Installs the hook and starts sending events to `tx`.
+        /// Installs the hook with the platform default **Dictation shortcut** and sends events to `tx`.
+        pub fn start(tx: Sender<HotkeyEvent>) -> anyhow::Result<Self> {
+            Self::start_with_shortcut(tx, &DictationShortcut::default())
+        }
+
+        /// Installs the hook for `shortcut` and starts sending events to `tx`.
         ///
         /// `tx` must be an **unbounded** channel (`crossbeam_channel::unbounded`). Events are sent
         /// with `try_send`, so with a bounded channel that fills up, events are dropped (and logged)
         /// rather than stalling the Start-menu mask or `Drop`.
-        pub fn start(tx: Sender<HotkeyEvent>) -> anyhow::Result<Self> {
-            let shared = Arc::new(hook::Shared::new());
+        pub fn start_with_shortcut(tx: Sender<HotkeyEvent>, shortcut: &DictationShortcut) -> anyhow::Result<Self> {
+            let spec = TriggerSpec::from_shortcut(shortcut, false);
+            super::set_active_trigger(spec);
+            let shared = Arc::new(hook::Shared::new(spec));
             let (out_tx, out_rx) = crossbeam_channel::unbounded::<ChordOutput>();
             let (ready_tx, ready_rx) = crossbeam_channel::bounded(1);
 
@@ -128,6 +159,27 @@ mod win_impl {
                 .context("spawn hotkey dispatcher")?;
 
             Ok(Self { hwnd, shared, hook_thread: Some(hook_thread), dispatch_thread: Some(dispatch_thread) })
+        }
+
+        /// Hot-reloads the active **Dictation shortcut** immediately without restarting Wren.
+        pub fn set_shortcut(&self, shortcut: &DictationShortcut) {
+            let spec = TriggerSpec::from_shortcut(shortcut, false);
+            super::set_active_trigger(spec);
+            self.shared.trigger.store(spec.pack(), Ordering::Release);
+            self.post(hook::WM_WREN_SET_SHORTCUT);
+        }
+
+        /// Enters press-to-record capture mode: suspends dictation triggering and streams capture
+        /// events onto `tx` until a shortcut is captured, rejected, or cancelled.
+        pub fn start_recording(&self, tx: Sender<ShortcutRecordEvent>) {
+            *self.shared.pending_record_tx.lock() = Some(tx);
+            self.post(hook::WM_WREN_RECORD_START);
+        }
+
+        /// Cancels any active press-to-record capture and resumes normal dictation triggering.
+        pub fn cancel_recording(&self) {
+            *self.shared.pending_record_tx.lock() = None;
+            self.post(hook::WM_WREN_RECORD_CANCEL);
         }
 
         /// Reinstalls the hook and re-reads physical key state (tray "Reinstall hotkey").
@@ -179,9 +231,9 @@ mod win_impl {
         unsafe { GetAsyncKeyState(vk as i32) < 0 }
     }
 
-    /// True when neither Left Ctrl nor Left Win is physically held.
+    /// True when none of the active **Dictation shortcut** trigger keys are physically held.
     pub fn chord_keys_physically_up() -> bool {
-        !key_is_down(VK_CHORD_CTRL) && !key_is_down(VK_CHORD_WIN)
+        super::active_trigger().active_keys().iter().all(|&vk| !key_is_down(vk))
     }
 
     /// Injects the given key downs/ups in one `SendInput` call, tagged so Wren's own hook ignores them.

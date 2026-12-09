@@ -54,6 +54,35 @@ export interface AiCleanupSettings {
   codingStyle: "rewrite" | "tidy";
 }
 
+export type ModifierKey =
+  | "leftCtrl"
+  | "rightCtrl"
+  | "leftAlt"
+  | "rightAlt"
+  | "leftShift"
+  | "rightShift"
+  | "leftMeta"
+  | "rightMeta"
+  | "fn";
+
+export interface DictationShortcut {
+  keys: ModifierKey[];
+}
+
+export interface DictationShortcutPreset {
+  id: string;
+  label: string;
+  shortcut: DictationShortcut;
+  isDefault: boolean;
+}
+
+/** Live press-to-record event from Rust (`hotkey::recorder::ShortcutRecordEvent`, event `app://shortcut-record`). */
+export type ShortcutRecordEvent =
+  | { state: "listening"; held: ModifierKey[] }
+  | { state: "captured"; shortcut: DictationShortcut }
+  | { state: "invalid"; keys: ModifierKey[]; message: string }
+  | { state: "cancelled" };
+
 export interface Settings {
   version: number;
   engine: EngineSettings;
@@ -79,6 +108,8 @@ export interface Settings {
   /** The one-time Cohere Transcribe 2 Nano offer is answered. Only `dismiss_cohere_upgrade_offer` and
    *  `speech_model_select` change it; `save_settings` keeps Rust's value (and Rust's engine model). */
   cohereOfferResolved?: boolean;
+  /** User-configurable Dictation shortcut (1 or 2 modifier keys). */
+  dictationShortcut?: DictationShortcut;
 }
 
 /** Task 4 `Mode`. Serialised in camelCase; "handsfree" is accepted too (it is how the DB stores it). */

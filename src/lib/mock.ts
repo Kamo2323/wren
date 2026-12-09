@@ -1,7 +1,8 @@
 // Made-up sample data for screenshots and for running the UI in a plain browser (no Tauri).
 // Never real transcripts. British English, the sort of thing someone dictates to Claude while coding.
 
-import type { DictionaryEntry, RuntimeTier, SpeechModelEntry, SpeechModels, Stats, TranscriptionRow } from "./types";
+import type { DictionaryEntry, DictationShortcutPreset, RuntimeTier, SpeechModelEntry, SpeechModels, Stats, TranscriptionRow } from "./types";
+import { defaultShortcutPresets } from "./shortcut.ts";
 
 const MIN = 60_000;
 
@@ -382,4 +383,9 @@ export function mockSpeechModels(platform: PickerPlatform, scenario: string | nu
   }
   list.activeModel = list.models.find((m) => m.active)?.model ?? "";
   return list;
+}
+
+/** Curated Dictation shortcut presets for browser mock mode. */
+export function mockShortcutPresets(platform: PickerPlatform): DictationShortcutPreset[] {
+  return defaultShortcutPresets(platform === "macos");
 }

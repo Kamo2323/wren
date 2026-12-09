@@ -30,6 +30,16 @@ import { initials, isMe, otherPeople } from "../src/lib/people.ts";
 import { dictionaryShown } from "../src/lib/dictionary.ts";
 import { wordSpot } from "../src/lib/wordColumns.ts";
 import { whenActiveMeetingChanges } from "../src/lib/activeMeeting.ts";
+import {
+  canonicalizeShortcut,
+  defaultDictationShortcut,
+  defaultShortcutPresets,
+  dictationKeysFor,
+  parseMockShortcut,
+  shortcutLabel,
+  shortcutProse,
+  validateDictationShortcut,
+} from "../src/lib/shortcut.ts";
 import vm from "node:vm";
 import JSZip from "jszip";
 import { readFileSync, readdirSync, statSync } from "node:fs";
@@ -2258,6 +2268,43 @@ test("starfield: the real Mac's traffic lights are kept clear where they were me
   }
   // and it stays inside the 48 px strip above the logo row (frame.css --mac-top)
   assert.ok(MAC_LIGHTS.bottom <= 48);
+});
+
+test("dictation shortcut: defaults, labels, prose, validation and presets match Rust", () => {
+  assert.deepEqual(defaultDictationShortcut(false), { keys: ["leftCtrl", "leftMeta"] });
+  assert.deepEqual(defaultDictationShortcut(true), { keys: ["fn", "leftCtrl"] });
+  assert.deepEqual(dictationKeysFor(false), ["Ctrl", "Win"]);
+  assert.deepEqual(dictationKeysFor(true), ["fn", "Control"]);
+  assert.deepEqual(dictationKeysFor(false, { keys: ["rightAlt"] }), ["Right Alt"]);
+  assert.deepEqual(dictationKeysFor(true, { keys: ["rightAlt"] }), ["Right Option"]);
+  assert.deepEqual(dictationKeysFor(true, { keys: ["rightMeta"] }), ["Right Command"]);
+  assert.deepEqual(dictationKeysFor(false, { keys: ["leftAlt", "leftCtrl"] }), ["Left Ctrl", "Left Alt"]);
+  assert.equal(shortcutLabel(false, { keys: ["leftCtrl", "leftMeta"] }), "Ctrl + Win");
+  assert.equal(shortcutLabel(true, { keys: ["fn"] }), "fn");
+  assert.deepEqual(shortcutProse(false, { keys: ["rightAlt"] }), { hold: "Right Alt", pronoun: "it" });
+  assert.deepEqual(shortcutProse(false, { keys: ["leftCtrl", "leftMeta"] }), {
+    hold: "the left Ctrl and Windows keys",
+    pronoun: "them",
+  });
+  assert.deepEqual(shortcutProse(true, { keys: ["fn", "leftCtrl"] }), {
+    hold: "the fn and Control keys",
+    pronoun: "them",
+  });
+  assert.deepEqual(canonicalizeShortcut({ keys: ["leftMeta", "leftCtrl"] }), { keys: ["leftCtrl", "leftMeta"] });
+  assert.equal(validateDictationShortcut({ keys: ["rightAlt"] }, false), null);
+  assert.ok(validateDictationShortcut({ keys: ["leftShift"] }, false));
+  assert.ok(validateDictationShortcut({ keys: ["fn"] }, false));
+  assert.equal(validateDictationShortcut({ keys: ["fn"] }, true), null);
+  assert.deepEqual(
+    defaultShortcutPresets(false).map((p) => p.label),
+    ["Left Ctrl + Left Win", "Right Alt", "Right Ctrl", "Left Ctrl + Left Alt"],
+  );
+  assert.deepEqual(
+    defaultShortcutPresets(true).map((p) => p.label),
+    ["fn + Left Control", "Right Option", "Right Command", "fn"],
+  );
+  assert.deepEqual(parseMockShortcut("rightAlt", false), { keys: ["rightAlt"] });
+  assert.deepEqual(parseMockShortcut("leftShift", false), { keys: ["leftCtrl", "leftMeta"] });
 });
 
 console.log(failed ? `${failed} test(s) failed` : "all unit tests passed");

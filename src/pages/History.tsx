@@ -8,6 +8,8 @@ import { historyAudioIds, historyRecent, historySearch, onHistoryChanged, subscr
 import { formatNumber, retentionLabel } from "../lib/format";
 import { ALL_DAYS, HISTORY_ALL, daySummary, historyDays, historySpan, rowsOnDay } from "../lib/history";
 import { useConstants } from "../lib/useConstants";
+import { useDictationShortcut } from "../lib/useDictationShortcut";
+import { shortcutProse } from "../lib/shortcut";
 import { useDayGroups, useNewIds, useTranscriptActions } from "../lib/useTranscriptActions";
 import { TranscriptCard } from "../components/TranscriptCard";
 import { ChordKeys, EmptyState, LoadError } from "../components/Empty";
@@ -25,6 +27,8 @@ let lastAll: TranscriptionRow[] | null = null;
 export default function History() {
   const constants = useConstants();
   const isMac = constants.platform === "macos";
+  const shortcut = useDictationShortcut();
+  const { hold } = shortcutProse(isMac, shortcut);
   const kept = retentionLabel(constants.retentionHours);
   const [query, setQuery] = useState("");
   const [dayFilter, setDayFilter] = useState(ALL_DAYS);
@@ -205,13 +209,11 @@ export default function History() {
           </EmptyState>
         ) : (
           <EmptyState
-            art={<ChordKeys />}
+            art={<ChordKeys shortcut={shortcut} />}
             title={`Nothing from the last ${kept}`}
             note="Your stats are kept for good, even after dictations are deleted."
           >
-            {isMac
-              ? `Hold the fn and Control keys and speak. Everything you dictate is kept here for ${kept}, so you can search it and copy it again.`
-              : `Hold the left Ctrl and Windows keys and speak. Everything you dictate is kept here for ${kept}, so you can search it and copy it again.`}
+            Hold {hold} and speak. Everything you dictate is kept here for {kept}, so you can search it and copy it again.
           </EmptyState>
         )
       ) : (

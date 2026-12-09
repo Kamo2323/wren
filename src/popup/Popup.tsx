@@ -4,10 +4,12 @@
 // Timing contract with the session (Task 8): transient states dismiss themselves after the popup*Ms
 // durations from `get_constants` (pill shrinks and fades over EXIT_MS). The session can hide the window
 // at duration + EXIT_MS, or send { kind: "hidden" } at any time. Timestamps in PopupState are epoch ms.
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent, type ReactNode } from "react";
+import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent, type ReactNode } from "react";
 import type { PopupKind, PopupState, UiConstants } from "../lib/types";
 import { inTauri, onPopupLevel, onPopupState, popupCopyText, popupDiscard, popupHitRect, popupOpenMain, popupOpenMicSettings, popupUndoLearned, subscribe } from "../lib/api";
 import { useConstants } from "../lib/useConstants";
+import { useDictationShortcut } from "../lib/useDictationShortcut";
+import { dictationKeysFor } from "../lib/shortcut";
 import { formatTimer } from "../lib/format";
 import { POPUP_SPRING, springEasing, supportsLinearEasing } from "../lib/spring";
 import { Check, CircleAlert, Copy, MicOff, Sparkles, Undo2, WrenMark, X } from "../components/Icon";
@@ -67,6 +69,8 @@ export default function Popup() {
   const mockKind = !inTauri ? (params.get("state") as PopupKind | "demo" | null) : null;
   const holdMock = params.get("hold") === "1";
   const constants = useConstants();
+  const shortcut = useDictationShortcut();
+  const shortcutKeys = useMemo(() => dictationKeysFor(constants.platform === "macos", shortcut), [constants.platform, shortcut]);
   const DISMISS_MS = useMemo(() => dismissDurations(constants), [constants]);
 
   const [state, setState] = useState<PopupState>({ kind: "hidden" });
@@ -403,15 +407,14 @@ export default function Popup() {
   return (
     <div className={`stage ${reduced ? "is-reduced" : ""}`}>
       <div className={`hint ${showHint ? "is-on" : ""}`} aria-hidden={!showHint}>
-        {constants.platform === "macos" ? (
-          <>
-            Tap <kbd>fn</kbd> + <kbd>Control</kbd> to finish
-          </>
-        ) : (
-          <>
-            Tap <kbd>Ctrl</kbd> + <kbd>Win</kbd> to finish
-          </>
-        )}
+        Tap{" "}
+        {shortcutKeys.map((key, i) => (
+          <Fragment key={`${key}-${i}`}>
+            {i > 0 && " + "}
+            <kbd>{key}</kbd>
+          </Fragment>
+        ))}{" "}
+        to finish
       </div>
       <div
         className={`pill pill--${tone} ${shown ? "is-shown" : "is-hidden"} ${clickable ? "is-clickable" : ""}`}

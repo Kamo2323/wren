@@ -11,17 +11,21 @@
 // `?engine=starting` (the engine still loading its model).
 
 import type {
+  DictationShortcut,
+  DictationShortcutPreset,
   DictionaryEntry,
   EngineStatus,
   EntryStatus,
   FixWordResult,
   ModelDownloadStatus,
   ModelError,
+  ModifierKey,
   PopupState,
   RuntimeTier,
   Settings,
   SetupPlan,
   SetupStatus,
+  ShortcutRecordEvent,
   ModelSelected,
   SpeechModels,
   Stats,
@@ -33,6 +37,13 @@ import type {
 import { replaceWord, wordCount } from "./text";
 import { browserCopy, copyTextWith } from "./copy";
 import { markLoadInReady, markWindowShown } from "./loadIn";
+import {
+  canonicalizeShortcut,
+  defaultShortcutPresets,
+  parseMockShortcut,
+  shortcutsEqual,
+  validateDictationShortcut,
+} from "./shortcut";
 import type { ResolvedTheme } from "./theme";
 
 export { replaceWord } from "./text";
@@ -107,6 +118,7 @@ const mock = {
     claudeModel: "claude-opus-5-5",
     saveCallDiagnostics: false,
     cohereOfferResolved: true,
+    dictationShortcut: parseMockShortcut(mockParams.get("shortcut"), detectMockPlatform() === "macos"),
   } as Settings,
 };
 
@@ -153,8 +165,140 @@ export const appVersion = (): Promise<string> => (inTauri ? call("app_version") 
 export const getSettings = (): Promise<Settings> => (inTauri ? call("get_settings") : read(structuredClone(mock.settings)));
 export const saveSettings = (settings: Settings): Promise<void> => {
   if (inTauri) return call("save_settings", { settings });
-  mock.settings = structuredClone(settings);
+  const isMac = detectMockPlatform() === "macos";
+  const next = structuredClone(settings);
+  if (next.dictationShortcut) {
+    const err = validateDictationShortcut(next.dictationShortcut, isMac);
+    if (err) return Promise.reject(new Error(err));
+    next.dictationShortcut = canonicalizeShortcut(next.dictationShortcut);
+  }
+  const changed = !shortcutsEqual(mock.settings.dictationShortcut, next.dictationShortcut);
+  mock.settings = next;
+  if (changed && next.dictationShortcut) emitMockShortcut(next.dictationShortcut);
   return later(undefined);
+};
+
+// ---------- dictation shortcut ----------
+
+const mockShortcutListeners = new Set<(s: DictationShortcut) => void>();
+const mockRecordListeners = new Set<(ev: ShortcutRecordEvent) => void>();
+let stopMockRecord: (() => void) | null = null;
+
+function emitMockShortcut(next: DictationShortcut) {
+  mockShortcutListeners.forEach((h) => h(structuredClone(next)));
+}
+
+function emitMockRecord(ev: ShortcutRecordEvent) {
+  mockRecordListeners.forEach((h) => h(structuredClone(ev)));
+}
+
+function browserEventToModifier(e: KeyboardEvent): ModifierKey | null {
+  switch (e.code) {
+    case "ControlLeft":
+      return "leftCtrl";
+    case "ControlRight":
+      return "rightCtrl";
+    case "AltLeft":
+      return "leftAlt";
+    case "AltRight":
+      return "rightAlt";
+    case "ShiftLeft":
+      return "leftShift";
+    case "ShiftRight":
+      return "rightShift";
+    case "MetaLeft":
+      return "leftMeta";
+    case "MetaRight":
+      return "rightMeta";
+    default:
+      return null;
+  }
+}
+
+export const shortcutPresets = (): Promise<DictationShortcutPreset[]> =>
+  inTauri
+    ? call<DictationShortcutPreset[]>("shortcut_presets")
+    : later(sample ? sample.mockShortcutPresets(detectMockPlatform()) : defaultShortcutPresets(detectMockPlatform() === "macos"));
+
+export const setDictationShortcut = async (shortcut: DictationShortcut): Promise<DictationShortcut> => {
+  if (inTauri) return call<DictationShortcut>("set_dictation_shortcut", { shortcut });
+  const isMac = detectMockPlatform() === "macos";
+  const err = validateDictationShortcut(shortcut, isMac);
+  if (err) throw new Error(err);
+  const canonical = canonicalizeShortcut(shortcut);
+  const changed = !shortcutsEqual(mock.settings.dictationShortcut, canonical);
+  mock.settings.dictationShortcut = structuredClone(canonical);
+  if (changed) emitMockShortcut(canonical);
+  return later(structuredClone(canonical));
+};
+
+export const shortcutRecordStart = async (): Promise<void> => {
+  if (inTauri) return call("shortcut_record_start");
+  if (stopMockRecord) stopMockRecord();
+  const isMac = detectMockPlatform() === "macos";
+  const held = new Set<ModifierKey>();
+  const peak = new Set<ModifierKey>();
+  let active = true;
+
+  const cleanup = () => {
+    if (!active) return;
+    active = false;
+    window.removeEventListener("keydown", onDown, true);
+    window.removeEventListener("keyup", onUp, true);
+    if (stopMockRecord === cleanup) stopMockRecord = null;
+  };
+
+  const onDown = (e: KeyboardEvent) => {
+    if (!active) return;
+    e.preventDefault();
+    if (e.key === "Escape") {
+      cleanup();
+      emitMockRecord({ state: "cancelled" });
+      return;
+    }
+    const mod = browserEventToModifier(e);
+    if (!mod) {
+      cleanup();
+      emitMockRecord({
+        state: "invalid",
+        keys: canonicalizeShortcut({ keys: [...peak] }).keys,
+        message: isMac
+          ? "Only modifier keys can be used for the dictation shortcut. Try a single key like Right Option or fn, or two modifiers together."
+          : "Only modifier keys can be used for the dictation shortcut. Try a single key like Right Alt or Right Ctrl, or two modifiers together.",
+      });
+      return;
+    }
+    held.add(mod);
+    peak.add(mod);
+    emitMockRecord({ state: "listening", held: canonicalizeShortcut({ keys: [...peak] }).keys });
+  };
+
+  const onUp = (e: KeyboardEvent) => {
+    if (!active) return;
+    const mod = browserEventToModifier(e);
+    if (!mod) return;
+    held.delete(mod);
+    if (peak.size === 0 || held.size > 0) return;
+    cleanup();
+    const keys = canonicalizeShortcut({ keys: [...peak] }).keys;
+    const candidate: DictationShortcut = { keys };
+    const err = validateDictationShortcut(candidate, isMac);
+    if (err) emitMockRecord({ state: "invalid", keys, message: err });
+    else emitMockRecord({ state: "captured", shortcut: candidate });
+  };
+
+  stopMockRecord = cleanup;
+  window.addEventListener("keydown", onDown, true);
+  window.addEventListener("keyup", onUp, true);
+  emitMockRecord({ state: "listening", held: [] });
+};
+
+export const shortcutRecordCancel = async (): Promise<void> => {
+  if (inTauri) return call("shortcut_record_cancel");
+  if (stopMockRecord) {
+    stopMockRecord();
+    emitMockRecord({ state: "cancelled" });
+  }
 };
 
 export const setWindowTheme = (theme: ResolvedTheme | null): Promise<void> =>
@@ -879,6 +1023,20 @@ export const onEngineStatus = (h: (s: EngineStatus) => void): Promise<Unlisten> 
   });
 };
 export const onHistoryChanged = (h: () => void) => on<unknown>("app://history-changed", () => h());
+export const onShortcutChanged = (h: (s: DictationShortcut) => void): Promise<Unlisten> => {
+  if (inTauri) return on<DictationShortcut>("app://shortcut-changed", h);
+  mockShortcutListeners.add(h);
+  return Promise.resolve(() => {
+    mockShortcutListeners.delete(h);
+  });
+};
+export const onShortcutRecord = (h: (ev: ShortcutRecordEvent) => void): Promise<Unlisten> => {
+  if (inTauri) return on<ShortcutRecordEvent>("app://shortcut-record", h);
+  mockRecordListeners.add(h);
+  return Promise.resolve(() => {
+    mockRecordListeners.delete(h);
+  });
+};
 export const onRuntimeSetup = (h: (s: SetupStatus) => void): Promise<Unlisten> => {
   if (inTauri) return on<SetupStatus>("app://runtime-setup", h);
   mockSetupListeners.add(h);
